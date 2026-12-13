@@ -44,8 +44,8 @@ It would be a failure if Claude could change the cluster without my approval.
 **Proposing changes (new).** Anything pushed to `main` under `kubernetes/apps/` deploys automatically, so "I approve" has to be enforced by GitHub:
 
 - The pod gets a **deploy key** for this repository only. A deploy key can push branches but cannot open or merge pull requests.
-- A ruleset on `main` blocks updates from anyone not on its bypass list, and requires a pull request. I am on that list as repository admin, so my own direct pushes keep working. Deploy keys are not on it.
-- Argo CD follows `refs/heads/main` by its full name, and a second ruleset stops the deploy key from creating tags. Otherwise a tag named `main` could be deployed in place of the branch.
+- A ruleset on `main` blocks updates from anyone not on its bypass list, and requires a pull request. The only entry is the repository admin role, limited to merging pull requests, so nobody can push straight to `main`, including me. An unrestricted entry is not safe: GitHub also applies it to deploy keys, and a test push from the pod reached `main` that way.
+- Argo CD follows `refs/heads/main` by its full name, and a second ruleset, with no bypass list, stops anyone from creating tags. Otherwise a tag named `main` could be deployed in place of the branch.
 - GitHub Actions is turned off for this repository. It has no workflows, and a workflow pushed on a branch could otherwise give itself permission to merge.
 
 I open and merge each pull request myself.

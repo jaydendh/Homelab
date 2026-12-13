@@ -102,13 +102,14 @@ sudo userdel --remove claude
 
 1. Change the version in the [Dockerfile](../../../images/claude-code/Dockerfile) and in [test.sh](../../../images/claude-code/test.sh).
 2. Build the image, run the test, and push it under a **new** tag.
-3. Change `image:` in [deployment.yaml](deployment.yaml) and push to `main`.
+3. Change `image:` in [deployment.yaml](deployment.yaml) and merge it through a pull request.
 
 ---
 
 ## 🧩 Design Decisions
 
 - **Changes go through Git.** Anything merged to `main` deploys automatically, so the approval has to happen before the merge. That is why the pod can only push branches, and why Argo CD follows `refs/heads/main` by its full name: a tag called `main` could otherwise be deployed in its place.
+- **Nobody pushes straight to `main`, including me.** I first let repository admins skip the rules, and the pod's deploy key turned out to be covered by that exception: GitHub accepted a test push to `main`. Now an admin can only skip them when merging a pull request, and nobody can create tags.
 - **A read-only root filesystem.** A session cannot alter its own tools, and upgrades always come from a new image.
 - **`fsGroupChangePolicy: OnRootMismatch`.** By default, Kubernetes resets the group permissions on every file each time a pod starts. That would make the SSH keys readable by the group, and SSH refuses to use keys like that.
 - **Off the control plane.** A required node affinity rule keeps a heavy session from slowing down the API server.
@@ -152,4 +153,5 @@ Finally, delete the deploy key and the image package on GitHub, sign the session
 - Why a container needs an init process such as `tini`
 - How a ServiceAccount, a ClusterRole and a ClusterRoleBinding fit together
 - What each setting in a security context protects against
+- Why a guardrail needs a real test: GitHub showed my first rules as active, but they did not stop the pod's key
 - How node affinity and a `local-path` volume decide where a pod can run

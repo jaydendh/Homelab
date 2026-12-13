@@ -118,10 +118,10 @@ Expected: five lines ending `created (server dry run)`. Then `grep -rnE 'secrets
 ### Task 4: GitHub guardrails (needs the user's yes)
 
 - [ ] **Step 1: Turn off GitHub Actions** for `jaydendh/Homelab`. Verify that `gh api repos/jaydendh/Homelab/actions/permissions` shows `"enabled":false`.
-- [ ] **Step 2: Create two active rulesets.** Bypass list on both: the Repository admin role only, always.
-  - `protect-main`, on the default branch: restrict updates, require a pull request, block force pushes, block deletion. With updates restricted, only a bypass actor can change `main`, even when a pull request is open.
+- [ ] **Step 2: Create two active rulesets.** Bypass list: on `protect-main`, the Repository admin role only, for pull requests only. On `protect-tags`, nobody. Do not use "always": it also lets the deploy key through.
+  - `protect-main`, on the default branch: restrict updates, require a pull request, block force pushes, block deletion. With updates restricted, only an admin merging a pull request can change `main`.
   - `protect-tags`, on all tags: restrict creation and updates.
-- [ ] **Step 3: Verify** with `gh api repos/jaydendh/Homelab/rulesets` and by reading the ruleset's `bypass_actors`. Expected: one entry in each ruleset, of type `RepositoryRole`.
+- [ ] **Step 3: Verify** with `gh api repos/jaydendh/Homelab/rulesets` and by reading the ruleset's `bypass_actors`. Expected: one `RepositoryRole` entry with mode `pull_request` on `protect-main`, and none on `protect-tags`.
 - [ ] **Step 4: Make Argo CD follow the branch by its full name.** `kubectl apply -f kubernetes/argocd/applicationset.yaml`, then confirm that the live `uptime-kuma` Application shows `refs/heads/main`, Synced and Healthy. Do this before Task 6 adds the deploy key.
 
 ### Task 5: Publish and deploy (needs the user's yes)
