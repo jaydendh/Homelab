@@ -1,0 +1,15 @@
+# Claude's home folder: its login, SSH keys and cloned repositories.
+# local-path keeps this on one node's disk, with no backup.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: claude-code
+  namespace: claude-code
+  labels:
+    app: claude-code
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi

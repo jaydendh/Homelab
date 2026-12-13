@@ -1,0 +1,7 @@
+{
+  "disableClaudeAiConnectors": true,
+  "permissions": {
+    "disableBypassPermissionsMode": "disable",
+    "ask": ["Bash(ssh *)", "Bash(scp *)", "Bash(git push *)"]
+  }
+}

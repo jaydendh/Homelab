@@ -1,0 +1,65 @@
+# An idle container with Claude Code in it. Connect with:
+#   kubectl exec -it -n claude-code deploy/claude-code -- tmux new -A -s main
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: claude-code
+  namespace: claude-code
+  labels:
+    app: claude-code
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate # stop the old pod before starting a new one, as they share a volume
+  selector:
+    matchLabels:
+      app: claude-code
+  template:
+    metadata:
+      labels:
+        app: claude-code
+    spec:
+      serviceAccountName: claude-code
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000 # the image's "node" user
+        runAsGroup: 1000
+        fsGroup: 1000
+        # Without this, every new pod would loosen the file permissions in the
+        # home folder, and SSH refuses to use a private key that others can read.
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      # Stay off the control plane, so a heavy session can't slow the API server
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: node-role.kubernetes.io/control-plane
+                    operator: DoesNotExist
+      containers:
+        - name: claude-code
+          image: ghcr.io/jaydendh/claude-code-pod:0.1.0
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              memory: 4Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: home
+              mountPath: /home/node
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: home
+          persistentVolumeClaim:
+            claimName: claude-code
+        - name: tmp
+          emptyDir: {}
