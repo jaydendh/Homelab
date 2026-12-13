@@ -34,6 +34,8 @@ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
     mode=$(jq -r .permissions.disableBypassPermissionsMode /etc/claude-code/managed-settings.json) \
                                                            || fail "managed settings are not valid JSON"
     [ "$mode" = disable ]                                  || fail "permission prompts can be skipped"
+    [ "$(jq -r .disableClaudeAiConnectors /etc/claude-code/managed-settings.json)" = true ] \
+                                                           || fail "claude.ai connectors are not blocked"
     echo "in-container checks passed"
   '
 

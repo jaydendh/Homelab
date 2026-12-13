@@ -25,7 +25,7 @@ RUN curl -fsSL -o /usr/local/bin/kubectl "https://dl.k8s.io/release/${KUBECTL_VE
   && chmod 0755 /usr/local/bin/kubectl \
   && rm /tmp/kubectl.sha256
 
-# Part 3: Claude Code, installed at a fixed version
+# Claude Code, installed at a fixed version
 ARG CLAUDE_CODE_VERSION=2.1.332
 
 RUN npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
@@ -40,7 +40,7 @@ COPY managed-settings.json /etc/claude-code/managed-settings.json
 ENV DISABLE_AUTOUPDATER=1 \
     LANG=C.UTF-8
 
-# Part 4: run as an ordinary user and stay idle until someone connects
+# Run as an ordinary user and stay idle until someone connects
 # 1000 is the base image's "node" user. Kubernetes needs the number to be
 # able to tell that it isn't root.
 USER 1000:1000
