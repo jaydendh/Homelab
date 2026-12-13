@@ -20,10 +20,6 @@ spec:
         app: claude-code
     spec:
       serviceAccountName: claude-code
-      # The image is private. This Secret holds a read-only registry login and
-      # is created by hand, so it is never in Git.
-      imagePullSecrets:
-        - name: ghcr-pull
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000 # the image's "node" user
