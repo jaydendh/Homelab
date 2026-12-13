@@ -55,6 +55,7 @@
 
 ```json
 {
+  "disableClaudeAiConnectors": true,
   "permissions": {
     "disableBypassPermissionsMode": "disable",
     "ask": ["Bash(ssh *)", "Bash(scp *)", "Bash(git push *)"]
@@ -117,8 +118,11 @@ Expected: five lines ending `created (server dry run)`. Then `grep -rnE 'secrets
 ### Task 4: GitHub guardrails (needs the user's yes)
 
 - [ ] **Step 1: Turn off GitHub Actions** for `jaydendh/Homelab`. Verify that `gh api repos/jaydendh/Homelab/actions/permissions` shows `"enabled":false`.
-- [ ] **Step 2: Create an active ruleset** `protect-main` on the default branch. Rules: require a pull request with 0 approvals, block force pushes, block deletion. Bypass list: the Repository admin role only, always.
-- [ ] **Step 3: Verify** with `gh api repos/jaydendh/Homelab/rulesets` and by reading the ruleset's `bypass_actors`. Expected: one entry, of type `RepositoryRole`.
+- [ ] **Step 2: Create two active rulesets.** Bypass list on both: the Repository admin role only, always.
+  - `protect-main`, on the default branch: restrict updates, require a pull request, block force pushes, block deletion. With updates restricted, only a bypass actor can change `main`, even when a pull request is open.
+  - `protect-tags`, on all tags: restrict creation and updates.
+- [ ] **Step 3: Verify** with `gh api repos/jaydendh/Homelab/rulesets` and by reading the ruleset's `bypass_actors`. Expected: one entry in each ruleset, of type `RepositoryRole`.
+- [ ] **Step 4: Make Argo CD follow the branch by its full name.** `kubectl apply -f kubernetes/argocd/applicationset.yaml`, then confirm that the live `uptime-kuma` Application shows `refs/heads/main`, Synced and Healthy. Do this before Task 6 adds the deploy key.
 
 ### Task 5: Publish and deploy (needs the user's yes)
 
@@ -138,11 +142,11 @@ Then, inside the pod, `kubectl get nodes` lists three nodes and `kubectl get sec
 
 ### Task 6: Login and the pull request flow (hands-on, the user drives)
 
-- [ ] **Step 1:** The user runs `claude` in the pod and signs in through their own browser.
+- [ ] **Step 1:** The user runs `claude` in the pod and signs in through their own browser. `/mcp` then lists no claude.ai connectors.
 - [ ] **Step 2:** The user generates a key in the pod (`ssh-keygen -t ed25519 -f ~/.ssh/homelab_deploy`) and adds the **public** half to the Homelab repository as a deploy key with write access.
 - [ ] **Step 3:** Point `github.com` at that key in `~/.ssh/config`, compare the host fingerprint with the one GitHub publishes, clone the repository, and set a Git name and email chosen by the user.
-- [ ] **Step 4: Prove the guardrail.** On `main` in the pod, run `git commit --allow-empty -m test` and `git push`. Expected: rejected by the ruleset. **If it succeeds, stop and delete the deploy key.** Then run `git reset --hard origin/main`.
-- [ ] **Step 5: Prove the normal path.** Claude makes a one-line README change on a branch and pushes it. The user opens and merges the pull request.
+- [ ] **Step 4: Prove the guardrail.** On `main` in the pod, run `git commit --allow-empty -m test` and `git push`. Expected: rejected by the ruleset. Then `git push origin HEAD:refs/tags/main`. Expected: also rejected. **If either succeeds, stop and delete the deploy key.** Then run `git reset --hard origin/main`.
+- [ ] **Step 5: Prove the normal path.** Claude makes a one-line README change on a branch and pushes it. The user opens the pull request. **Before merging**, push that same commit straight to `main` from the pod (`git push origin HEAD:main`). Expected: rejected; if not, stop and delete the deploy key. The user then checks the diff and merges it.
 
 ### Task 7: First machine over SSH (hands-on, the user drives)
 

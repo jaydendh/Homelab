@@ -44,14 +44,15 @@ It would be a failure if Claude could change the cluster without my approval.
 **Proposing changes (new).** Anything pushed to `main` under `kubernetes/apps/` deploys automatically, so "I approve" has to be enforced by GitHub:
 
 - The pod gets a **deploy key** for this repository only. A deploy key can push branches but cannot open or merge pull requests.
-- A ruleset on `main` requires a pull request. I am on the bypass list as repository admin, so my own direct pushes keep working. Deploy keys are not on it.
+- A ruleset on `main` blocks updates from anyone not on its bypass list, and requires a pull request. I am on that list as repository admin, so my own direct pushes keep working. Deploy keys are not on it.
+- Argo CD follows `refs/heads/main` by its full name, and a second ruleset stops the deploy key from creating tags. Otherwise a tag named `main` could be deployed in place of the branch.
 - GitHub Actions is turned off for this repository. It has no workflows, and a workflow pushed on a branch could otherwise give itself permission to merge.
 
 I open and merge each pull request myself.
 
 **Machine access.** An SSH key generated in the pod. On each machine I choose, a separate `claude` user with no `sudo`. Machines are added one at a time.
 
-**Claude's own settings (new).** A managed settings file in the image turns off the mode that skips permission prompts, and makes `ssh`, `scp` and `git push` ask first. This is a reminder for me, not a security boundary. The boundaries are RBAC, the ruleset and the Linux user.
+**Claude's own settings (new).** A managed settings file in the image turns off the mode that skips permission prompts, and makes `ssh`, `scp` and `git push` ask first. It also turns off my claude.ai connectors, which would otherwise load when I sign in and could act as me. The prompts are a reminder for me, not a security boundary. The boundaries are RBAC, the ruleset and the Linux user.
 
 **Credentials.** The Claude login and both private keys exist only on the volume. Nothing goes in Git, the image or a Kubernetes Secret.
 
