@@ -34,6 +34,7 @@ This lab is a hands-on environment for practicing **infrastructure, networking, 
 | [kubernetes/apps/](kubernetes/apps) | One folder per app deployed on the cluster, with its manifests. Argo CD deploys from here |
 | [kubernetes/argocd/](kubernetes/argocd/README.md) | The Argo CD install and how it manages the apps |
 | [kubernetes/monitoring/](kubernetes/monitoring/README.md) | The Prometheus and Grafana stack: Helm values, components and what is scraped |
+| [images/](images) | Container images I build myself, one folder each |
 
 ---
 
@@ -53,9 +54,11 @@ flowchart TD
         ARGO["Argo CD<br/>GitOps"]
         MON["Prometheus + Grafana"]
         KUMA["Uptime Kuma"]
+        CC["Claude Code<br/>read-only"]
     end
     GH["GitHub<br/>this repository"] -.->|"pulled by"| ARGO
     ARGO -->|"deploys"| KUMA
+    ARGO -->|"deploys"| CC
 ```
 
 ---
@@ -152,6 +155,7 @@ Each project below is deployed on this infrastructure. Some are documented in th
 |---|---|---|
 | **Argo CD** | GitOps controller installed with Helm; deploys the apps in this repository automatically | [kubernetes/argocd](kubernetes/argocd/README.md) |
 | **Uptime Kuma** | Uptime monitoring deployed from hand-written manifests: Deployment, PVC, Service and Ingress | [kubernetes/apps/uptime-kuma](kubernetes/apps/uptime-kuma/README.md) |
+| **Claude Code** | Claude Code in a pod with read-only cluster access; proposes changes through pull requests | [kubernetes/apps/claude-code](kubernetes/apps/claude-code/README.md) |
 | **Media Automation Stack** | Containerized media pipeline (Sonarr, Radarr, Prowlarr, qBittorrent, Jellyseerr) on k3s with automated malware scanning (ClamAV) | _link_ |
 | **Monitoring Stack** | Prometheus + Grafana deployment, dashboards, and alert rules | [kubernetes/monitoring](kubernetes/monitoring/README.md) |
 | _more coming_ | | |
