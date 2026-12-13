@@ -1,0 +1,16 @@
+# Gives the read-only ClusterRole to the claude-code ServiceAccount,
+# and to nothing else.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: claude-code-readonly
+  labels:
+    app: claude-code
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: claude-code-readonly
+subjects:
+  - kind: ServiceAccount
+    name: claude-code
+    namespace: claude-code
