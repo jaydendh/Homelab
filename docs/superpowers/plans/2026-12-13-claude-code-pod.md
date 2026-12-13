@@ -4,7 +4,7 @@
 
 **Goal:** Run Claude Code in a read-only-by-default pod on k3s that can propose changes to this repository through pull requests.
 
-**Architecture:** A public container image holds the tools and no credentials. Argo CD deploys it from `kubernetes/apps/claude-code/`. Limits are enforced outside Claude: RBAC in the cluster, a ruleset and deploy key on GitHub, and an unprivileged Linux user on each machine.
+**Architecture:** A private container image holds the tools and no credentials. Argo CD deploys it from `kubernetes/apps/claude-code/`. Limits are enforced outside Claude: RBAC in the cluster, a ruleset and deploy key on GitHub, and an unprivileged Linux user on each machine.
 
 **Tech Stack:** Docker, Kubernetes (k3s v1.36.2), Argo CD, GHCR, GitHub rulesets.
 
@@ -18,7 +18,7 @@
 - Namespace, Deployment, PVC and ServiceAccount are all named `claude-code`. The ClusterRole and binding are named `claude-code-readonly`. The label is `app: claude-code`.
 - UID and GID 1000, home `/home/node`, read-only root filesystem, all capabilities dropped.
 - RBAC verbs are only `get`, `list`, `watch`. Never `secrets`, never `*`.
-- Nothing under `kubernetes/apps/` reaches `main` before Task 4 is done and the image is public.
+- Nothing under `kubernetes/apps/` reaches `main` before Task 4 is done, the image is published (private) and the `ghcr-pull` Secret exists.
 - Commits carry no AI attribution lines. Local commits are on branch `claude-code-pod`. Every push, merge and GitHub setting needs the user's yes.
 - The user performs every login and handles every credential.
 
@@ -126,8 +126,8 @@ Expected: five lines ending `created (server dry run)`. Then `grep -rnE 'secrets
 
 ### Task 5: Publish and deploy (needs the user's yes)
 
-- [ ] **Step 1: Push the image** as `ghcr.io/jaydendh/claude-code-pod:0.1.0`. The user signs in to GHCR if Docker asks, and sets the package to public.
-- [ ] **Step 2: Confirm an anonymous pull.** `DOCKER_CONFIG=$(mktemp -d) docker manifest inspect ghcr.io/jaydendh/claude-code-pod:0.1.0` succeeds.
+- [ ] **Step 1: Push the image** as `ghcr.io/jaydendh/claude-code-pod:0.1.0`. The user signs in to GHCR if Docker asks, and confirms that the package is marked private.
+- [ ] **Step 2: Confirm it is private, then create the pull Secret.** `DOCKER_CONFIG=$(mktemp -d) docker manifest inspect ghcr.io/jaydendh/claude-code-pod:0.1.0` is refused. The user creates a classic token with only `read:packages`, creates the `claude-code` namespace, and creates the Secret `ghcr-pull` of type `docker-registry` in it, entering the token at a hidden prompt in their own terminal.
 - [ ] **Step 3: Push the branch, then merge it into `main`.** Within about 3 minutes, Argo CD shows `claude-code` as Synced and Healthy, and the pod is on `jayden2` or `jayden3`.
 - [ ] **Step 4: Check permissions** with `kubectl auth can-i`, using `--as=system:serviceaccount:claude-code:claude-code`:
 

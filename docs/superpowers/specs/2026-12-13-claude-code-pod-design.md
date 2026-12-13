@@ -33,7 +33,7 @@ It would be a failure if Claude could change the cluster without my approval.
 
 ## Design
 
-**Image.** `ghcr.io/jaydendh/claude-code-pod`, built from `images/claude-code/` in this repository. Debian (`node:24-bookworm-slim`) with Claude Code, `git`, `kubectl`, `ssh` and `tmux`. Runs as UID 1000. Versions are pinned and auto-update is off, because the root filesystem is read-only. The image is public and contains no credentials.
+**Image.** `ghcr.io/jaydendh/claude-code-pod`, built from `images/claude-code/` in this repository. Debian (`node:24-bookworm-slim`) with Claude Code, `git`, `kubectl`, `ssh` and `tmux`. Runs as UID 1000. Versions are pinned and auto-update is off, because the root filesystem is read-only. The image contains no credentials. It is private, because Claude Code is not open source and its terms do not clearly allow a public image.
 
 **Workload.** A one-replica Deployment in namespace `claude-code`, from `kubernetes/apps/claude-code/`. No Service and no Ingress. It drops all Linux capabilities and has no `sudo`. It is kept off the control-plane node **(new)**, so a heavy session cannot starve the Kubernetes API.
 
@@ -54,7 +54,7 @@ I open and merge each pull request myself.
 
 **Claude's own settings (new).** A managed settings file in the image turns off the mode that skips permission prompts, and makes `ssh`, `scp` and `git push` ask first. It also turns off my claude.ai connectors, which would otherwise load when I sign in and could act as me. The prompts are a reminder for me, not a security boundary. The boundaries are RBAC, the ruleset and the Linux user.
 
-**Credentials.** The Claude login and both private keys exist only on the volume. Nothing goes in Git, the image or a Kubernetes Secret.
+**Credentials.** The Claude login and both private keys exist only on the volume. None of these go in Git, the image or a Kubernetes Secret. The one Secret, `ghcr-pull`, holds a token that can only read packages. The node uses it to pull the image; it is created by hand and Claude cannot read it.
 
 ## Known limits
 

@@ -10,7 +10,7 @@ This project is part of my [Homelab](../../../README.md). I built the image and 
 
 | | |
 |---|---|
-| **Image** | `ghcr.io/jaydendh/claude-code-pod`, built from [images/claude-code](../../../images/claude-code) |
+| **Image** | `ghcr.io/jaydendh/claude-code-pod` (private), built from [images/claude-code](../../../images/claude-code) |
 | **Tools inside** | Claude Code, `kubectl`, `git`, `ssh`, `tmux`, `jq`, `ripgrep` |
 | **Runs on** | A worker node, never the control plane |
 | **Storage** | 10Gi `local-path` volume, mounted as the home folder |
@@ -108,6 +108,7 @@ sudo userdel --remove claude
 
 ## 🧩 Design Decisions
 
+- **A private image.** Claude Code is not open source, so I share the Dockerfile rather than the built image. The node pulls it with a token that can only read packages, stored in a Secret named `ghcr-pull`. I create that Secret by hand, so it is not in this repository and has to exist before the first deployment.
 - **Changes go through Git.** Anything merged to `main` deploys automatically, so the approval has to happen before the merge. That is why the pod can only push branches, and why Argo CD follows `refs/heads/main` by its full name: a tag called `main` could otherwise be deployed in its place.
 - **A read-only root filesystem.** A session cannot alter its own tools, and upgrades always come from a new image.
 - **`fsGroupChangePolicy: OnRootMismatch`.** By default, Kubernetes resets the group permissions on every file each time a pod starts. That would make the SSH keys readable by the group, and SSH refuses to use keys like that.
@@ -142,7 +143,7 @@ kubectl delete clusterrolebinding claude-code-readonly
 kubectl delete clusterrole claude-code-readonly
 ```
 
-Finally, delete the deploy key and the image package on GitHub, sign the session out in my Claude account settings, and remove the `claude` user from each machine. Deleting the volume does not cancel the login or the keys by itself.
+Finally, delete the deploy key, the image package and the pull token on GitHub, sign the session out in my Claude account settings, and remove the `claude` user from each machine. Deleting the volume does not cancel the login or the keys by itself.
 
 ---
 
