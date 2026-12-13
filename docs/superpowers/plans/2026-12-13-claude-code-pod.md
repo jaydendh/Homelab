@@ -133,7 +133,7 @@ Expected: five lines ending `created (server dry run)`. Then `grep -rnE 'secrets
 | `get secrets -A`, `list secrets -A`, `create pods -A`, `create pods --subresource=exec -A`, `delete deployments.apps -A` | no |
 
 Then, inside the pod, `kubectl get nodes` lists three nodes and `kubectl get secrets -A` is Forbidden.
-- [ ] **Step 5: Check persistence.** Create `~/persist-test`, run `kubectl rollout restart deploy/claude-code -n claude-code`, confirm the file is still there, then remove it.
+- [ ] **Step 5: Check persistence.** Create `~/persist-test`, run `kubectl rollout restart deploy/claude-code -n claude-code`, confirm the file is still there, then remove it. Also create a throwaway SSH key before the restart and confirm that it is still mode 0600 and loads afterwards.
 - [ ] **Step 6: Check reconnecting.** Start a `tmux` session running `sleep 600`, close the terminal, reconnect, and confirm it is still running.
 
 ### Task 6: Login and the pull request flow (hands-on, the user drives)
