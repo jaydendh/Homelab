@@ -196,7 +196,7 @@ The old pod was stopped before the new one started, because the Deployment uses 
 
 - **HTTP only.** The Ingress has no TLS certificate, so the login is not encrypted in transit. Access is limited to the lab network and tailnet.
 - **The Application is not in Git.** It was created in the web interface, so it would have to be recreated by hand on a new cluster.
-- **Only one app is managed.** The monitoring stack and Argo CD itself are still installed directly with Helm.
+- **Not everything is managed yet.** The monitoring stack and Argo CD itself are still installed directly with Helm.
 
 ---
 
