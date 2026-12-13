@@ -11,7 +11,8 @@ spec:
   generators:
     - git:
         repoURL: https://github.com/jaydendh/Homelab.git
-        revision: main
+        # The full name, so that a tag called "main" can't be deployed instead
+        revision: refs/heads/main
         directories:
           - path: kubernetes/apps/*
   template:
@@ -21,7 +22,7 @@ spec:
       project: default
       source:
         repoURL: https://github.com/jaydendh/Homelab.git
-        targetRevision: main
+        targetRevision: refs/heads/main
         path: '{{ .path.path }}'
       destination:
         server: https://kubernetes.default.svc
