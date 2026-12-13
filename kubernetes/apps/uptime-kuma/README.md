@@ -52,7 +52,7 @@ Argo CD watches this folder, so a change is deployed by pushing it. Nothing is a
 
 1. Edit a manifest.
 2. Validate it against the live API without changing anything: `kubectl apply -f <file> --dry-run=server`
-3. Commit and push to `main`.
+3. Commit to a branch, then merge it into `main` through a pull request.
 4. Argo CD picks up the commit within about three minutes and syncs it.
 
 The first change made this way added resource requests and limits to the Deployment. It was running on the cluster about two minutes after the push, and the new pod came up with the same data.
