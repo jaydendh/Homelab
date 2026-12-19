@@ -1,0 +1,24 @@
+# Settings for the upstream chart go under "headlamp:", because it is a
+# dependency of this wrapper chart. Only values that differ from the
+# chart's defaults are listed.
+headlamp:
+  # The chart binds cluster-admin to Headlamp's own pod by default. Headlamp
+  # doesn't need it: every request it makes uses the token you log in with.
+  clusterRoleBinding:
+    create: false
+
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+    hosts:
+      - host: headlamp.home.lan
+        paths:
+          - path: /
+            type: Prefix
+
+  resources:
+    requests:
+      cpu: 25m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
