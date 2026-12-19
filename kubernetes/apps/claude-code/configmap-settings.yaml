@@ -1,0 +1,26 @@
+# Extra managed settings for Claude Code, added to the ones in the image.
+# The pod mounts these read-only, so a session cannot change them.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: claude-code-settings
+  namespace: claude-code
+  labels:
+    app: claude-code
+data:
+  # Every "kubectl delete" asks me first, in the Claude app
+  50-restart.json: |
+    {
+      "permissions": {
+        "ask": ["Bash(kubectl delete *)", "Bash(kubectl * delete *)"]
+      }
+    }
+  # Commits and pull requests carry only my name
+  60-attribution.json: |
+    {
+      "attribution": {
+        "commit": "",
+        "pr": "",
+        "sessionUrl": false
+      }
+    }

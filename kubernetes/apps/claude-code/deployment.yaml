@@ -57,9 +57,16 @@ spec:
               mountPath: /home/node
             - name: tmp
               mountPath: /tmp
+            # Claude Code adds every file in this folder to its managed settings
+            - name: settings
+              mountPath: /etc/claude-code/managed-settings.d
+              readOnly: true
       volumes:
         - name: home
           persistentVolumeClaim:
             claimName: claude-code
         - name: tmp
           emptyDir: {}
+        - name: settings
+          configMap:
+            name: claude-code-settings
