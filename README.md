@@ -54,7 +54,7 @@ flowchart TD
         ARGO["Argo CD<br/>GitOps"]
         MON["Prometheus + Grafana"]
         KUMA["Uptime Kuma"]
-        CC["Claude Code<br/>read-only"]
+        CC["Claude Code<br/>reads, restarts pods"]
     end
     GH["GitHub<br/>this repository"] -.->|"pulled by"| ARGO
     ARGO -->|"deploys"| KUMA
@@ -155,7 +155,7 @@ Each project below is deployed on this infrastructure. Some are documented in th
 |---|---|---|
 | **Argo CD** | GitOps controller installed with Helm; deploys the apps in this repository automatically | [kubernetes/argocd](kubernetes/argocd/README.md) |
 | **Uptime Kuma** | Uptime monitoring deployed from hand-written manifests: Deployment, PVC, Service and Ingress | [kubernetes/apps/uptime-kuma](kubernetes/apps/uptime-kuma/README.md) |
-| **Claude Code** | Claude Code in a pod with read-only cluster access; proposes changes through pull requests | [kubernetes/apps/claude-code](kubernetes/apps/claude-code/README.md) |
+| **Claude Code** | Claude Code in a pod that I use from the Claude app; reads the cluster, restarts apps after asking, and proposes changes through pull requests | [kubernetes/apps/claude-code](kubernetes/apps/claude-code/README.md) |
 | **Headlamp** | Kubernetes web UI, installed by Argo CD from the upstream Helm chart through a small wrapper chart | [kubernetes/apps/headlamp](kubernetes/apps/headlamp/README.md) |
 | **Media Automation Stack** | Containerized media pipeline (Sonarr, Radarr, Prowlarr, qBittorrent, Jellyseerr) on k3s with automated malware scanning (ClamAV) | _link_ |
 | **Monitoring Stack** | Prometheus + Grafana deployment, dashboards, and alert rules | [kubernetes/monitoring](kubernetes/monitoring/README.md) |

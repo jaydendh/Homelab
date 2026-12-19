@@ -15,7 +15,7 @@ Run Claude Code in a container on the k3s cluster, so it can work on the homelab
 
 ## Non-goals
 
-- Cluster-admin, or any direct write access to the cluster.
+- Cluster-admin, or any direct write access to the cluster. *(2026-12-19: deleting pods became the one exception, see [the Remote Control design](2026-12-19-claude-code-remote-control-design.md).)*
 - Access to Kubernetes Secrets.
 - A web interface, an Ingress, or anything reachable from the internet.
 - Scheduled or unattended runs.
