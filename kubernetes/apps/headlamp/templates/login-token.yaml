@@ -1,0 +1,12 @@
+# A long-lived token for the login account. The cluster fills in the token
+# itself; nothing secret is stored in Git.
+apiVersion: v1
+kind: Secret
+type: kubernetes.io/service-account-token
+metadata:
+  name: headlamp-login-token
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: headlamp
+  annotations:
+    kubernetes.io/service-account.name: headlamp-login
