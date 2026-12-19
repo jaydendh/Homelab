@@ -1,0 +1,6 @@
+# Deploys the k3s MCP server from its own repository, pinned to one commit.
+# To release a change: merge it in jaydendh/k3s-mcp, then update the ref here.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - https://github.com/jaydendh/k3s-mcp//k8s?ref=3cad8903db127dff95ca016295a8f699260ea6d0
