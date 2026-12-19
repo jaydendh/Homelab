@@ -1,0 +1,15 @@
+# The one thing Claude can change directly: it can delete a pod. Kubernetes
+# then starts a fresh one, so this is how Claude restarts an app.
+#
+# "kubectl rollout restart" would need "patch" on Deployments instead. That
+# cannot be limited to restarts: it would let Claude rewrite any app.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: claude-code-restart
+  labels:
+    app: claude-code
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["delete"]

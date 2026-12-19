@@ -1,4 +1,5 @@
-# An idle container with Claude Code in it. Connect with:
+# Claude Code, reached from the Claude app as "homelab" through Remote Control.
+# To sign in, or to use it from a terminal, connect with:
 #   kubectl exec -it -n claude-code deploy/claude-code -- tmux new -A -s main
 apiVersion: apps/v1
 kind: Deployment
@@ -41,6 +42,18 @@ spec:
       containers:
         - name: claude-code
           image: ghcr.io/jaydendh/claude-code-pod:0.1.0
+          # "args" and not "command", so the image's tini still runs first.
+          # If Remote Control stops, for example because the login expired, the
+          # pod stays up so I can connect and fix it, and it tries again.
+          args:
+            - sh
+            - -c
+            - |
+              while true; do
+                cd /home/node/Homelab && claude remote-control --name homelab --spawn same-dir --permission-mode default
+                echo "Remote Control stopped. Trying again in 30 seconds."
+                sleep 30
+              done
           resources:
             requests:
               cpu: 100m
@@ -57,9 +70,16 @@ spec:
               mountPath: /home/node
             - name: tmp
               mountPath: /tmp
+            # Claude Code adds every file in this folder to its managed settings
+            - name: settings
+              mountPath: /etc/claude-code/managed-settings.d
+              readOnly: true
       volumes:
         - name: home
           persistentVolumeClaim:
             claimName: claude-code
         - name: tmp
           emptyDir: {}
+        - name: settings
+          configMap:
+            name: claude-code-settings

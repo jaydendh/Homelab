@@ -14,9 +14,9 @@ I first deployed it by hand with `kubectl apply`. It is now managed by [Argo CD]
 
 | | |
 |---|---|
-| **Cluster** | k3s `v1.36.2+k3s1`, 1 control-plane node and 2 workers, Ubuntu 26.04 |
+| **Cluster** | k3s `v1.36.8+k3s1`, 1 control-plane node and 2 workers, Ubuntu 26.04 |
 | **App** | Uptime Kuma `2.5.6` (image `louislam/uptime-kuma:2`) |
-| **Ingress controller** | Traefik `3.7` (bundled with k3s) |
+| **Ingress controller** | Traefik `3.8` (bundled with k3s) |
 | **Storage** | `local-path` StorageClass (bundled with k3s) |
 | **Deployed by** | Argo CD, automated sync from this folder on `main` |
 | **URL** | `http://kuma.home.lan` (lab network and tailnet only) |

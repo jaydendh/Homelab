@@ -1,8 +1,8 @@
 # 🤖 Claude Code on k3s
 
-> A container with [Claude Code](https://claude.com/claude-code) in it, running inside my k3s cluster. It can read the state of the cluster and propose changes to this repository, but it cannot change the cluster itself.
+> A container with [Claude Code](https://claude.com/claude-code) in it, running inside my k3s cluster. I talk to it from the Claude app on my phone, my desktop or a browser. It can read the state of the cluster, restart an app after asking me, and propose changes to this repository. It cannot change what is deployed by itself.
 
-This project is part of my [Homelab](../../../README.md). I built the image and the manifests step by step to learn Dockerfiles, RBAC and pod security.
+This project is part of my [Homelab](../../../README.md). I built the image and the manifests step by step to learn Dockerfiles, RBAC and pod security. The designs are in the specs for [the pod](../../../docs/superpowers/specs/2026-12-13-claude-code-pod-design.md) and for [using it from the Claude app](../../../docs/superpowers/specs/2026-12-19-claude-code-remote-control-design.md).
 
 ---
 
@@ -15,7 +15,10 @@ This project is part of my [Homelab](../../../README.md). I built the image and 
 | **Runs on** | A worker node, never the control plane |
 | **Storage** | 10Gi `local-path` volume, mounted as the home folder |
 | **Deployed by** | [Argo CD](../../argocd/README.md), from this folder on `main` |
-| **Network access** | `kubectl exec` only. No Service, no Ingress, no open ports |
+| **Reached from** | The Claude app, as the session **homelab**, or a terminal with `kubectl exec` |
+| **Network access** | Outbound only, through Claude Code's Remote Control. No Service, no Ingress, no open ports |
+| **Paid for by** | My Claude subscription. There is no API key in the pod |
+| **Needs** | k3s `v1.36.8` or newer on Ubuntu 26.04. See [Known Limitations](#️-known-limitations) |
 
 ---
 
@@ -23,8 +26,10 @@ This project is part of my [Homelab](../../../README.md). I built the image and 
 
 ```mermaid
 flowchart LR
-    ME["My PC"] -->|"kubectl exec"| P["Pod claude-code"]
-    P -->|"read only"| API["Kubernetes API"]
+    APP["Claude app<br/>phone, desktop, browser"] <-->|"Remote Control"| AN["Anthropic"]
+    P["Pod claude-code"] -->|"outbound connection"| AN
+    ME["My PC"] -->|"kubectl exec"| P
+    P -->|"reads, and deletes pods"| API["Kubernetes API"]
     P -->|"pushes a branch"| GH["GitHub"]
     ME -->|"merges the pull request"| GH
     GH -->|"main is pulled by"| A["Argo CD"]
@@ -37,6 +42,9 @@ flowchart LR
 | [serviceaccount.yaml](serviceaccount.yaml) | Who is this pod? |
 | [clusterrole.yaml](clusterrole.yaml) | What can be read? |
 | [clusterrolebinding.yaml](clusterrolebinding.yaml) | Who gets that permission? |
+| [clusterrole-restart.yaml](clusterrole-restart.yaml) | What can be changed directly? |
+| [clusterrolebinding-restart.yaml](clusterrolebinding-restart.yaml) | Who gets that permission? |
+| [configmap-settings.yaml](configmap-settings.yaml) | What must it ask me about first, and whose name goes on commits? |
 | [pvc.yaml](pvc.yaml) | Where do its files live? |
 | [deployment.yaml](deployment.yaml) | How does it run? |
 
@@ -47,18 +55,43 @@ flowchart LR
 | Can | Cannot |
 |---|---|
 | Read workloads, logs, events, ConfigMaps, metrics and Argo CD status | Read Secrets |
+| Restart an app by deleting its pod, after asking me | Create, edit or scale anything, or run `kubectl rollout restart` |
 | Push a branch to this repository | Push to `main` or merge a pull request |
 | Log in to machines I have added, as an unprivileged user | Use `sudo` there, or reach machines I have not added over SSH |
 | Use the tools in its container | Use the connectors on my Claude account, such as email |
 | Write to its home folder and `/tmp` | Change anything else in its container, or run as root |
 
-The limits on the cluster, GitHub and other machines are enforced outside Claude: by RBAC, by GitHub rulesets and by the Linux user. The connectors are turned off in Claude's [managed settings](../../../images/claude-code/managed-settings.json), which a session cannot edit. Claude's own permission prompts are a reminder for me, not a security boundary.
+The limits on the cluster, GitHub and other machines are enforced outside Claude: by RBAC, by GitHub rulesets and by the Linux user. The connectors are turned off in Claude's [managed settings](../../../images/claude-code/managed-settings.json), which a session cannot edit. [configmap-settings.yaml](configmap-settings.yaml) adds two more settings: every `kubectl delete` asks me first, and commits carry only my name. Claude's own permission prompts are a reminder for me, not a security boundary.
 
 ---
 
 ## 🚀 Using It
 
-### Connect
+### From my phone, desktop or a browser
+
+1. Open the Claude app, or [claude.ai/code](https://claude.ai/code), signed in to the same Claude account as the pod.
+2. Open the session called **homelab**.
+3. Ask in plain words:
+
+| I say | What happens |
+|---|---|
+| "Is anything unhealthy in the cluster?" | It looks and answers. Nothing changes. |
+| "Restart Uptime Kuma" | It asks me first, then deletes the pod. Kubernetes starts a new one. |
+| "Give Uptime Kuma more memory" | It pushes a branch and gives me a link. I open and merge the pull request, and Argo CD deploys it. |
+
+This works from any network, because the pod connects out to Anthropic and nothing connects in. The session starts with the pod and comes back by itself after a restart.
+
+### If homelab is missing from the app
+
+Look at what Remote Control says:
+
+```bash
+kubectl logs -n claude-code deploy/claude-code --tail=20
+```
+
+If it says that I am not signed in, I connect from a terminal and follow [First login](#first-login). It tries again every 30 seconds, so nothing needs a restart.
+
+### From a terminal
 
 ```bash
 kubectl exec -it -n claude-code deploy/claude-code -- tmux new -A -s main
@@ -68,7 +101,11 @@ kubectl exec -it -n claude-code deploy/claude-code -- tmux new -A -s main
 
 ### First login
 
-Run `claude` and follow the link it prints to sign in. The login is saved on the volume, so it survives a restart.
+Connect from a terminal, run `claude`, and follow the link it prints to sign in. The login is saved on the volume, so it survives a restart.
+
+On a new, empty volume, two more things are needed once. Clone this repository to `~/Homelab`, then run `claude remote-control` in that folder and answer its questions about trusting the folder and turning on Remote Control. After that, stop it with `Ctrl+C` and the pod takes over.
+
+I never set `ANTHROPIC_API_KEY` in this pod. Claude Code would use it instead of my subscription, and I would be billed for API usage.
 
 ### Changing the cluster
 
@@ -110,6 +147,9 @@ sudo userdel --remove claude
 
 - **Changes go through Git.** Anything merged to `main` deploys automatically, so the approval has to happen before the merge. That is why the pod can only push branches, and why Argo CD follows `refs/heads/main` by its full name: a tag called `main` could otherwise be deployed in its place.
 - **Nobody pushes straight to `main`, including me.** I first let repository admins skip the rules, and the pod's deploy key turned out to be covered by that exception: GitHub accepted a test push to `main`. Now an admin can only skip them when merging a pull request, and nobody can create tags.
+- **Restarting means deleting a pod.** `kubectl rollout restart` needs permission to edit Deployments, and Kubernetes cannot limit that to restarts. With it, Claude could rewrite any app and use it to read Secrets. Deleting a pod only makes Kubernetes start the same one again.
+- **The approval rule is a ConfigMap, not part of the image.** I can change it through Git without building a new image, and the pod mounts it read-only.
+- **A loop, not a probe.** If Remote Control stops, the pod stays up and tries again, so I can still connect and sign in.
 - **A read-only root filesystem.** A session cannot alter its own tools, and upgrades always come from a new image.
 - **`fsGroupChangePolicy: OnRootMismatch`.** By default, Kubernetes resets the group permissions on every file each time a pod starts. That would make the SSH keys readable by the group, and SSH refuses to use keys like that.
 - **Off the control plane.** A required node affinity rule keeps a heavy session from slowing down the API server.
@@ -119,6 +159,11 @@ sudo userdel --remove claude
 
 ## ⚠️ Known Limitations
 
+- **Whoever can use my Claude account can use this.** The account needs a strong sign-in. Claude's "Require trusted devices" setting adds another check.
+- **The approval prompt can be bypassed.** A Claude that avoided `kubectl` could delete pods without asking. Deleting pods is still the most it can do in the cluster.
+- **Deleting pods can cause short outages,** including for DNS, Traefik or Argo CD.
+- **It can end its own chat** by deleting its own pod. The session comes back, but that conversation may not.
+- **It needs k3s `v1.36.8` or newer on Ubuntu 26.04.** Older versions stop the processes in a pod from signalling each other ([k3s issue 15079](https://github.com/k3s-io/k3s/issues/15079)), so Claude could not stop a command that hangs.
 - **It goes down with the cluster.** It cannot help to repair a cluster that is not running.
 - **Data is tied to one node, with no backup.** If that node's disk is lost, I sign in again and create new keys.
 - **Logs and ConfigMaps are readable.** A password that an app puts in either would be visible to Claude.
@@ -139,8 +184,8 @@ Then delete the objects:
 
 ```bash
 kubectl delete namespace claude-code   # also deletes the volume and everything on it
-kubectl delete clusterrolebinding claude-code-readonly
-kubectl delete clusterrole claude-code-readonly
+kubectl delete clusterrolebinding claude-code-readonly claude-code-restart
+kubectl delete clusterrole claude-code-readonly claude-code-restart
 ```
 
 Finally, delete the deploy key and the image package on GitHub, sign the session out in my Claude account settings, and remove the `claude` user from each machine. Deleting the volume does not cancel the login or the keys by itself.
