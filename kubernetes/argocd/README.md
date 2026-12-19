@@ -12,7 +12,7 @@ This project is part of my [Homelab](../../README.md). It follows the [Uptime Ku
 
 | | |
 |---|---|
-| **Cluster** | k3s `v1.36.2+k3s1`, 1 control-plane node and 2 workers |
+| **Cluster** | k3s `v1.36.8+k3s1`, 1 control-plane node and 2 workers |
 | **Argo CD** | `v3.5.4` |
 | **Installed with** | Helm `v4.3.0`, chart `argo/argo-cd` `10.10.2` |
 | **Namespace** | `argocd` |
