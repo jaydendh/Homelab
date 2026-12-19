@@ -3,4 +3,4 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - https://github.com/jaydendh/k3s-mcp//k8s?ref=3cad8903db127dff95ca016295a8f699260ea6d0
+  - https://github.com/jaydendh/k3s-mcp//k8s?ref=4ecc0b0573e91ae3ff9e3dd11b2445dd76f1670a
