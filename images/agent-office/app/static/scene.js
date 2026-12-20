@@ -5,6 +5,8 @@
 // `now` is always the browser's Date.now(). Crew counts every duration from the moment it
 // first sees a change, never from the server's times.
 
+import { look, hash } from './looks.js';
+
 /* ---------- sizes and timing ---------- */
 
 const HALL = 22;      // width of the hall with the elevator, on the left
@@ -26,37 +28,13 @@ const BREAK_STAY = [12000, 26000];  // and this long at the coffee corner, in th
 
 /* ---------- small helpers ---------- */
 
-const hash = (text) => [...String(text)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 const between = ([low, high], seed) => low + (hash(seed) % (high - low));   // always the same for the same seed
 const range = (from, to) => Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i);
 
-const COLORS = ['red', 'blue', 'green', 'yellow', 'purple', 'orange', 'pink', 'cyan'];
-const HATS = ['cap', 'helmet', 'glasses', 'graduation', 'beanie', 'headphones', 'crown', 'chef', 'bow'];
-const DEFAULT_LOOK = {
-  scout: { color: 'blue', hat: 'cap' },
-  builder: { color: 'orange', hat: 'helmet' },
-  reviewer: { color: 'purple', hat: 'glasses' },
-  tutor: { color: 'green', hat: 'graduation' },
-};
-
 /* ---------- look, describe, ago ---------- */
 
-// Color, hat, hair and skin of a person (or of a team entry). The agent's own color and hat win.
-// A helper looks like its name, so the same agent always looks the same. A session looks like its
-// own id, so two sessions look different.
-export function look(who, agent = null) {
-  const isSession = who.parent === null;
-  const name = who.role ?? who.name;
-  const seed = isSession ? who.id : name;
-  const own = agent ?? (who.name !== undefined ? who : null);
-  const known = isSession ? { color: 'clay', hat: 'none' } : Object.hasOwn(DEFAULT_LOOK, name) ? DEFAULT_LOOK[name] : null;
-  return {
-    color: own?.color || known?.color || COLORS[hash(name) % COLORS.length],
-    hat: own?.hat || known?.hat || HATS[hash(name + 'hat') % HATS.length],
-    hair: hash('hair' + seed) % 6,
-    skin: hash('skin' + seed) % 4,
-  };
-}
+// look() lives in looks.js with the names of everything: it is exported from here as well, for the pages and tests that import it from here.
+export { look };
 
 const THE = {
   office: 'their office', files: 'the file room', meeting: 'the meeting room', coffee: 'the coffee corner',

@@ -9,11 +9,12 @@
 //  - Whoever has the keyboard keeps it when a button moves or goes away, and focus() never scrolls the page (one exception: the form's field with a mistake, so that the dialog shows it and its message).
 //  - Inside another page (the homepage's tab) the wheel and swipes stay with that page until somebody steps in.
 
-import { Crew, look, describe, ago, plan as planFor, STATE_TEXT } from './scene.js';
+import { Crew, describe, ago, plan as planFor, STATE_TEXT } from './scene.js';
 import { Staff, atWork as isAtWork, jobOf as cardJob } from './staff.js';
 import { World } from './world.js';
 import { bestColumns, terraces } from './space.js';
-import { COLORS, HATS, colorOf, portrait } from './people.js';
+import { portrait } from './people.js';
+import { COLORS, HATS, CUTS, HAIR, SKIN, colorOf, labelOf, look, sameLook } from './looks.js';
 import { tidyName, check, request } from './request.js';
 
 const $ = (id) => document.getElementById(id);
@@ -39,7 +40,7 @@ const NOBODY_IN = 'Nobody in';
 
 /* ---------- what we know ---------- */
 
-let data = { now: 0, people: [], teams: {} };    // the newest news, with everybody in the building
+let data = { now: 0, people: [], teams: {}, looks: {} };    // the newest news, with everybody in the building
 let receivedAt = performance.now();              // when it arrived, to age the server's clock
 let selected = null;                             // { kind: 'person', id, role } or { kind: 'desk', machine } (a session's empty office)
 const staff = new Staff();
@@ -50,6 +51,11 @@ const serverNow = () => data.now + (performance.now() - receivedAt);
 
 const teamOf = (machine) => (Object.hasOwn(data.teams, machine) ? data.teams[machine] : []);
 const agentOf = (machine, name) => teamOf(machine).find((a) => a.name === name) ?? null;
+// The look somebody saved for a name on a machine, or null. The names come from the server: only own entries count ('__proto__' is not one).
+const savedOf = (machine, name) => {
+  const mine = Object.hasOwn(data.looks, machine) ? data.looks[machine] : null;
+  return mine && typeof mine === 'object' && Object.hasOwn(mine, name) ? mine[name] : null;
+};
 const personById = (id) => data.people.find((p) => p.id === id) ?? null;
 const working = (person) => isAtWork(person.state);       // resting (after Stop) and on a break are not at work
 
@@ -60,12 +66,16 @@ const stateOf = (figure, person) => (figure && !figure.leaving ? figure.doing : 
 
 /* ---------- who looks like what ---------- */
 
-const styleOf = (person) => look(person, person.parent === null ? null : agentOf(person.machine, person.role));
+const styleOf = (person) => look(person, person.parent === null ? null : agentOf(person.machine, person.role), savedOf(person.machine, person.role));
+// The same without the saved look: what "Back to default" goes back to.
+const defaultOf = (person) => look(person, person.parent === null ? null : agentOf(person.machine, person.role));
 
 // The color of whoever an office belongs to: the person in it, or else a Claude session.
 function tintOf(room) {
   const person = room.occupant && (personById(room.occupant) ?? crew.figures().find((f) => f.id === room.occupant)?.person);
-  return colorOf(person ? styleOf(person).color : 'clay');
+  if (person) return colorOf(styleOf(person).color);
+  // An empty office of a session (its id starts with 'desk:', as in scene.js) wears Claude's saved look, else clay. Every room has its machine.
+  return room.id.startsWith('desk:') ? colorOf(look({ parent: null, id: room.id, role: 'claude' }, null, savedOf(room.machine, 'claude')).color) : colorOf('clay');
 }
 
 // What a person is called: the sign of their office ("claude: Homelab", "builder 2"), or their role.
@@ -239,6 +249,10 @@ function buildCard(now) {
   const parts = { face, title, where, state };
   const close = el('button', { type: 'button', className: 'btn icon close', ariaLabel: 'Close', onclick: closeCard }, icon('M6 6l12 12M18 6 6 18'));
   const kids = [el('div', { className: 'hd' }, face, el('div', {}, title, where, state), close)];
+  if (now.mode !== 'gone') {                                                       // somebody who has left can't be dressed
+    parts.change = el('button', { type: 'button', className: 'btn quiet change', textContent: 'Change look', onclick: openLook });
+    kids.push(parts.change);
+  }
   if (now.mode === 'person') {
     for (const name of ['job', 'now', 'task', 'call']) parts[name] = el('dd');
     parts.taskTitle = el('dt');
@@ -302,7 +316,7 @@ function refreshCard() {
     set(parts.title, 'claude');
     set(parts.where, machineText(now.machine));
     set(parts.note, 'A free office for a Claude session. The light goes on when you start Claude on this machine.');
-    paintFace(parts, look({ parent: null, id: now.room, role: 'claude' }));
+    paintFace(parts, look({ parent: null, id: now.room, role: 'claude' }, null, savedOf(now.machine, 'claude')));
   } else {
     parts.state.className = 'state off';
     set(parts.state, 'Gone home');
@@ -324,7 +338,7 @@ function paintSteps(list, steps) {
 
 // Escape closes the card first; with no card and no form open it gives the wheel back to the page around us.
 document.addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape' || $('add').open) return;
+  if (event.key !== 'Escape' || $('add').open || $('lookdlg').open) return;
   if (selected) closeCard(); else if (framed && document.documentElement.classList.contains('inside')) stepIn(false);
 });
 
@@ -421,8 +435,9 @@ function listen() {
     let news;
     try { news = JSON.parse(event.data); } catch { return; }
     if (!Array.isArray(news.people) || typeof news.teams !== 'object' || news.teams === null) return;
+    const looks = typeof news.looks === 'object' && news.looks !== null && !Array.isArray(news.looks) ? news.looks : {};      // an older server has none: nobody has a saved look
     const first = data.people.length === 0;
-    try { data = { now: Number(news.now) || 0, people: staff.everyone(news), teams: news.teams }; } catch (error) { console.error(error); return; }   // news in a shape we don't know: ignore it
+    try { data = { now: Number(news.now) || 0, people: staff.everyone(news), teams: news.teams, looks }; } catch (error) { console.error(error); return; }   // news in a shape we don't know: ignore it
     receivedAt = performance.now();
     // The number of columns follows the size of the team, not the visitors who come and go: those must not move everybody.
     const size = Object.values(data.teams).reduce((n, list) => n + (Array.isArray(list) ? list.length : 0), 0);
@@ -455,7 +470,7 @@ function loop(time) {
   if (world && inSight && worldFailures < 3) {
     try {
       if (plan.height > 0) {                                  // place() needs a plan with at least one floor
-        const teamsText = JSON.stringify(data.teams) + new Date().getMonth();
+        const teamsText = JSON.stringify(data.teams) + JSON.stringify(data.looks) + new Date().getMonth();      // a saved look is part of it: the wall and the rug follow the jumper
         if (plan !== builtPlan || teamsText !== builtTeams) { world.build(plan, tintOf); builtPlan = plan; builtTeams = teamsText; }
         world.render(figures, view, time / 1000);
       } else if (builtPlan) {                                  // everybody has gone: the old building goes with them
@@ -481,12 +496,27 @@ const FORM_COLORS = Object.keys(COLORS).filter((c) => c !== 'clay');
 const chosen = (name) => form.querySelector(`input[name="${name}"]:checked`).value;
 const HINTS = { namehint: 'Small letters, numbers and dashes.', jobhint: 'Claude uses this to decide when to call them in.' };
 
-$('colors').append(...FORM_COLORS.map((c) => {
-  const swatch = el('i');
-  swatch.style.background = COLORS[c];
-  return el('label', {}, el('input', { type: 'radio', name: 'color', id: 'color-' + c, value: c, checked: c === 'red' }), swatch, c[0].toUpperCase() + c.slice(1));
-}));
-$('hats').append(...Object.keys(HATS).map((h) => el('label', {}, el('input', { type: 'radio', name: 'hat', id: 'hat-' + h, value: h, checked: h === 'none' }), HATS[h])));
+// The groups of choices that the two forms share. `swatch`: a list of colors to show next to the name; `labels`: a list of names.
+const GROUPS = {
+  color: { legend: 'Jumper', list: COLORS, swatch: true },
+  hat: { legend: 'Wears', list: HATS, labels: HATS },
+  cut: { legend: 'Hair', list: CUTS, labels: CUTS },
+  hair: { legend: 'Hair color', list: HAIR, swatch: true },
+  skin: { legend: 'Skin', list: SKIN, swatch: true },
+};
+
+// The radio buttons of one group, as chips. `prefix` keeps the ids of the two forms apart; `skip`: names not to offer.
+function chipsOf(key, prefix, checked, skip = []) {
+  const { list, swatch, labels } = GROUPS[key];
+  return Object.keys(list).filter((name) => !skip.includes(name)).map((name) => {
+    const parts = [el('input', { type: 'radio', name: prefix + key, id: `${prefix}${key}-${name}`, value: name, checked: name === checked })];
+    if (swatch) { const dot = el('i'); dot.style.background = list[name]; parts.push(dot); }
+    return el('label', {}, ...parts, labelOf(name, labels));
+  });
+}
+
+$('colors').append(...chipsOf('color', '', 'red', ['clay']));
+$('hats').append(...chipsOf('hat', '', 'none'));
 
 // The face in the form looks the way the real agent will look: color and hat from the form, hair and skin from the name.
 function paintFormFace() {
@@ -567,6 +597,101 @@ $('copyask').onclick = () => {
 };
 $('resultback').onclick = () => { showPane('form'); $('newname').focus(keep); };
 $('resultdone').onclick = () => { form.reset(); hint('namehint', ''); hint('jobhint', ''); dialog.close(); };
+
+/* ---------- changing how somebody looks ---------- */
+
+const lookForm = $('lookform'), lookDialog = $('lookdlg'), lookMessage = $('lookmsg');
+const LOOK_KEYS = Object.keys(GROUPS);
+let subject = null;        // who the open form is for: { machine, name, def }. Copied when it opened: news that comes in meanwhile changes nothing here
+const UNSURE = 'The office did not answer, so it may not be saved. Try again.';
+let sending = null;        // the request on its way, so that a second tap does nothing
+
+$('lookchoices').append(...LOOK_KEYS.map((key) => el('fieldset', {}, el('legend', { textContent: GROUPS[key].legend }), el('div', { className: 'chips' }, ...chipsOf(key, 'look-', null)))));
+
+const picked = () => Object.fromEntries(LOOK_KEYS.map((key) => [key, lookForm.querySelector(`input[name="look-${key}"]:checked`)?.value]));
+
+// Puts the choices to a look. A word that isn't on the list (an agent file with a color we don't have) checks the first one.
+function setChoices(style) {
+  for (const key of LOOK_KEYS) {
+    const radios = [...lookForm.querySelectorAll(`input[name="look-${key}"]`)];
+    (radios.find((r) => r.value === style[key]) ?? radios[0]).checked = true;
+  }
+}
+
+function paintLookFace() {
+  const canvas = $('lookface');
+  try { portrait(canvas, picked()); canvas.hidden = false; } catch { canvas.hidden = true; }
+}
+
+function tell(text, bad = false) { lookMessage.className = bad ? 'lookmsg bad' : 'lookmsg'; set(lookMessage, text); }
+
+function openLook() {
+  const now = shown;
+  if (!now || now.mode === 'gone') return;
+  const person = now.mode === 'person' ? now.person : null;
+  const machine = person ? person.machine : now.machine, name = person ? person.role : 'claude';
+  const session = { parent: null, id: now.room, role: 'claude' };
+  subject = { machine, name, def: person ? defaultOf(person) : look(session) };
+  set($('looktitle'), `Change look: ${name}`);
+  set($('lookwho'), name === 'claude' ? 'This look is for every Claude session on this machine.' : `This look is for everyone called ${name}.`);
+  setChoices(person ? styleOf(person) : look(session, null, savedOf(machine, 'claude')));
+  tell('');
+  paintLookFace();
+  lookDialog.showModal();
+  (lookForm.querySelector('input[name="look-color"]:checked') ?? lookForm.querySelector('input')).focus(keep);
+}
+
+lookForm.addEventListener('input', () => { paintLookFace(); if (!sending) tell(''); });
+$('lookdefault').onclick = () => { if (!subject) return; setChoices(subject.def); paintLookFace(); tell(''); };
+$('lookcancel').onclick = () => lookDialog.close();
+// Cancel, Escape and a saved look all end here: the keyboard goes back to the button that opened the form.
+lookDialog.addEventListener('close', () => {
+  sending?.abort();
+  subject = null;
+  tell('');
+  (who.querySelector('.change') ?? who.querySelector('.close') ?? $('addopen')).focus(keep);
+});
+
+// Keeps the saved look in what we know at once, so that the card shows it before the next news does.
+function remember(machine, name, saved) {
+  const mine = Object.entries(Object.hasOwn(data.looks, machine) ? data.looks[machine] : {}).filter(([other]) => other !== name);
+  if (saved) mine.push([name, saved]);
+  const others = Object.entries(data.looks).filter(([other]) => other !== machine);
+  if (mine.length) others.push([machine, Object.fromEntries(mine)]);
+  data = { ...data, looks: Object.fromEntries(others) };
+}
+
+lookForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (sending || !subject) return;
+  const { machine, name, def } = subject, choice = picked(), saved = sameLook(choice, def) ? null : choice;
+  const controller = new AbortController(), giveUp = setTimeout(() => { controller.timedOut = true; controller.abort(); }, 15000);
+  sending = controller;
+  $('looksave').setAttribute('aria-disabled', 'true');           // not "disabled": that would take the keyboard away from the button
+  tell('Saving...');
+  let problem = '';
+  try {
+    const answer = await fetch('api/look', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ machine, name, look: saved }), signal: controller.signal });
+    if (answer.status === 204) {
+      remember(machine, name, saved);
+      lookDialog.close();
+      refreshUi();
+      return;
+    }
+    problem = answer.status === 404 ? `${name} is not in the office any more. Nothing was saved.`
+      : answer.status === 413 || answer.status === 422 ? 'The office did not accept this look. Nothing was saved. Reload the page and try again.'
+      : answer.status === 503 ? 'The office could not save it. Nothing was changed. Try again.'
+      : UNSURE;                                                          // 502, 504, ...: the office may have saved it
+  } catch {
+    if (controller.signal.aborted && !controller.timedOut) return;       // the form was closed meanwhile
+    problem = UNSURE;
+  } finally {
+    clearTimeout(giveUp);
+    if (sending === controller) sending = null;
+    $('looksave').removeAttribute('aria-disabled');
+  }
+  if (lookDialog.open) tell(problem, true);
+});
 
 /* ---------- go ---------- */
 

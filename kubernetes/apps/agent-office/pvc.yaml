@@ -1,0 +1,15 @@
+# Where the office keeps the looks I chose (one small JSON file). The default storage class
+# makes the volume on the node where the pod first starts, and the pod stays with it.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: agent-office
+  namespace: agent-office
+  labels:
+    app: agent-office
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 100Mi

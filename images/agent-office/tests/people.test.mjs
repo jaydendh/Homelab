@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { COLORS, HATS, Person, colorOf } from '../app/static/people.js';
+import { CUTS, HAIR, SKIN } from '../app/static/looks.js';
 import { look } from '../app/static/scene.js';
 
 // What the server accepts for a color and a hat, read from its own source so that the two can't drift apart.
@@ -22,7 +23,7 @@ test('people: COLORS and HATS have a value for everything the server accepts', (
 
 test('people: every pose can be drawn for every hat, standing, seated and carrying something', () => {
   for (const hat of Object.keys(HATS)) {
-    const person = new Person({ color: 'blue', hat, hair: 1, skin: 2 });
+    const person = new Person({ color: 'blue', hat, cut: 'bun', hair: 'black', skin: 'brown' });
     for (const pose of POSES) {
       person.pose(pose, flat);
       person.pose(pose, { ...flat, pace: 0.05, carry: 'folder' });
@@ -33,25 +34,25 @@ test('people: every pose can be drawn for every hat, standing, seated and carryi
 });
 
 test('people: every hair and skin works, and the same style builds the same person', () => {
-  for (let hair = 0; hair < 6; hair++) for (let skin = 0; skin < 4; skin++) new Person({ color: 'red', hat: 'cap', hair, skin }).pose('stand', flat);
-  const count = (hat) => new Person({ color: 'red', hat, hair: 0, skin: 0 }).head.children.length;
+  for (const hair of Object.keys(HAIR)) for (const skin of Object.keys(SKIN)) for (const cut of Object.keys(CUTS)) new Person({ color: 'red', hat: 'cap', cut, hair, skin }).pose('stand', flat);
+  const count = (hat) => new Person({ color: 'red', hat, cut: 'long', hair: 'brown', skin: 'light' }).head.children.length;
   assert.equal(count('cap'), count('cap'));
   assert.ok(count('crown') > count('none'), 'a crown is something');
 });
 
 test('people: an unknown color gives clay and an unknown hat gives nothing', () => {
-  const jumper = (color) => new Person({ color, hat: 'none', hair: 0, skin: 0 }).body.children[0].material.color.getHexString();
+  const jumper = (color) => new Person({ color, hat: 'none', cut: 'long', hair: 'brown', skin: 'light' }).body.children[0].material.color.getHexString();
   assert.equal(jumper('no-such-color'), jumper('clay'));
   assert.equal(jumper(undefined), jumper('clay'));
   assert.equal(jumper('__proto__'), jumper('clay'));
   assert.notEqual(jumper('blue'), jumper('clay'));
   assert.equal(colorOf('toString'), COLORS.clay);
   assert.equal(colorOf('blue'), COLORS.blue);
-  const parts = (hat) => new Person({ color: 'red', hat, hair: 0, skin: 0 }).head.children.length;
+  const parts = (hat) => new Person({ color: 'red', hat, cut: 'long', hair: 'brown', skin: 'light' }).head.children.length;
   assert.equal(parts('no-such-hat'), parts('none'));
   assert.equal(parts('__proto__'), parts('none'));
   assert.equal(parts(undefined), parts('none'));
-  new Person({ color: 'no-such-color', hat: 'no-such-hat', hair: 99, skin: 99 }).pose('walk', flat);   // too big a number for hair or skin still works
+  new Person({ color: 'no-such-color', hat: 'no-such-hat', cut: 'no-such-cut', hair: 'no-such-hair', skin: 99 }).pose('walk', flat);   // a word we don't know for hair or skin still works
 });
 
 test('people: what scene.js calls a look can always be built', () => {
@@ -64,7 +65,7 @@ test('people: what scene.js calls a look can always be built', () => {
 });
 
 test('people: persons share their shapes and paint, so a person who leaves leaves nothing to free', () => {
-  const a = new Person({ color: 'green', hat: 'chef', hair: 0, skin: 0 }), b = new Person({ color: 'green', hat: 'chef', hair: 0, skin: 0 });
+  const a = new Person({ color: 'green', hat: 'chef', cut: 'long', hair: 'brown', skin: 'light' }), b = new Person({ color: 'green', hat: 'chef', cut: 'long', hair: 'brown', skin: 'light' });
   assert.equal(a.body.children[0].geometry, b.body.children[0].geometry);
   assert.equal(a.body.children[0].material, b.body.children[0].material);
 });

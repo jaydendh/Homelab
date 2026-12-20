@@ -1,14 +1,11 @@
-// The people of the office in 3D. A person is built from a "style": { color, hat, hair, skin } (what
-// look() in scene.js returns), and is moved by pose(). Sizes are metres; a person looks toward +z.
+// The people of the office in 3D. A person is built from a "style": { color, hat, cut, hair, skin } (what
+// look() in looks.js returns, all words), and is moved by pose(). Sizes are metres; a person looks toward +z.
 
 import * as THREE from './vendor/three.js';
 
-export const COLORS = { red: '#d9503f', orange: '#ee9433', yellow: '#e3b93a', green: '#57a36c', cyan: '#45b3bd', blue: '#4b86cf', purple: '#8f70d0', pink: '#e27fa8', clay: '#cf6d4c' };
-export const HATS = { none: 'Nothing', cap: 'Cap', helmet: 'Helmet', glasses: 'Glasses', graduation: 'Graduation hat', beanie: 'Beanie', headphones: 'Headphones', crown: 'Crown', chef: 'Chef hat', bow: 'Bow' };
-// The color of a name, or clay for one we don't know ('__proto__' included).
-export const colorOf = (name) => (Object.hasOwn(COLORS, name) ? COLORS[name] : COLORS.clay);
-const HAIR = ['#4a3021', '#2a2126', '#8a5a2b', '#d0a050', '#6b4470', '#a84a2f'];
-const SKIN = ['#f6cfae', '#dda57c', '#b07550', '#80513a'];
+import { COLORS, HATS, CUTS, HAIR, SKIN, colorOf } from './looks.js';
+
+export { COLORS, HATS, colorOf };      // the names live in looks.js; others go on importing them from here
 
 const HIP = 0.34, SHOULDER = 0.72, HEAD = 1.1;
 
@@ -108,7 +105,9 @@ export class Person extends THREE.Group {
     super();
     const shirt = new THREE.Color(colorOf(style.color));
     const knit = paint('#' + shirt.getHexString(), 0.9), trim = paint('#' + shirt.clone().offsetHSL(0, -0.05, 0.1).getHexString(), 0.95);
-    const skin = paint(SKIN[style.skin % SKIN.length], 0.6), hair = paint(HAIR[style.hair % HAIR.length], 0.8), trousers = paint('#4a4356', 0.9), shoe = paint('#5b3a2a', 0.6);
+    // A word we don't know gives the first of its list (as hair 99 once did), and a cut we don't know is a long one.
+    const hairAt = Math.max(0, Object.keys(HAIR).indexOf(style.hair)), skinAt = Math.max(0, Object.keys(SKIN).indexOf(style.skin)), cut = Object.hasOwn(CUTS, style.cut) ? style.cut : 'long';
+    const skin = paint(Object.values(SKIN)[skinAt], 0.6), hair = paint(Object.values(HAIR)[hairAt], 0.8), trousers = paint('#4a4356', 0.9), shoe = paint('#5b3a2a', 0.6);
     this.body = new THREE.Group();
     this.add(this.body);
 
@@ -123,9 +122,9 @@ export class Person extends THREE.Group {
     const hat = Object.hasOwn(HATS, style.hat) ? style.hat : 'none';                // a hat we don't know is no hat
     const hatless = hat === 'none' || hat === 'glasses' || hat === 'bow' || hat === 'headphones';
     mesh(this.head, sphere(), hair, [0, 0.075, -0.075], [0.345, 0.32, 0.325]);
-    if (style.hair % 3 === 0) for (const s of [-1, 1]) mesh(this.head, sphere(), hair, [s * 0.27, -0.12, -0.1], [0.11, 0.2, 0.16]);          // long at the sides
-    if (style.hair % 3 === 1 && hatless) mesh(this.head, sphere(), hair, [0, 0.4, -0.13], [0.13, 0.12, 0.13]);                            // a bun
-    if (hatless || hat === 'crown') mesh(this.head, sphere(), hair, [style.hair % 2 ? 0.09 : -0.09, 0.2, 0.17], [0.2, 0.1, 0.12], [0.5, 0, style.hair % 2 ? -0.25 : 0.25]);   // a fringe
+    if (cut === 'long') for (const s of [-1, 1]) mesh(this.head, sphere(), hair, [s * 0.27, -0.12, -0.1], [0.11, 0.2, 0.16]);          // long at the sides
+    if (cut === 'bun' && hatless) mesh(this.head, sphere(), hair, [0, 0.4, -0.13], [0.13, 0.12, 0.13]);                            // a bun
+    if (hatless || hat === 'crown') mesh(this.head, sphere(), hair, [hairAt % 2 ? 0.09 : -0.09, 0.2, 0.17], [0.2, 0.1, 0.12], [0.5, 0, hairAt % 2 ? -0.25 : 0.25]);   // a fringe
     const dark = paint('#2a1d1c', 0.25), shine = paint('#ffffff', 0.4, 0.5);
     this.eyes = new THREE.Group();
     this.eyes.position.set(0, -0.02, 0);
@@ -148,7 +147,7 @@ export class Person extends THREE.Group {
     this.things = {};
     this.sit = 0;
     this.phase = 0;
-    this.seed = (style.hair * 7 + style.skin * 13 + (style.color?.length ?? 0) * 5 + (style.hat?.length ?? 0) * 3) % 17;
+    this.seed = (hairAt * 7 + skinAt * 13 + (style.color?.length ?? 0) * 5 + (style.hat?.length ?? 0) * 3) % 17;
   }
 
   // What they carry is made the first time they need it.
