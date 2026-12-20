@@ -155,6 +155,7 @@ Each project below is deployed on this infrastructure. Some are documented in th
 |---|---|---|
 | **Argo CD** | GitOps controller installed with Helm; deploys the apps in this repository automatically | [kubernetes/argocd](kubernetes/argocd/README.md) |
 | **Uptime Kuma** | Uptime monitoring deployed from hand-written manifests: Deployment, PVC, Service and Ingress | [kubernetes/apps/uptime-kuma](kubernetes/apps/uptime-kuma/README.md) |
+| **Anytype** | Self-hosted sync server for my notes and to-do lists, deployed by Argo CD with a StatefulSet, a LoadBalancer Service and a nightly copy of its data | [kubernetes/apps/anytype](kubernetes/apps/anytype/README.md) |
 | **Claude Code** | Claude Code in a pod that I use from the Claude app; reads the cluster, restarts apps after asking, and proposes changes through pull requests | [kubernetes/apps/claude-code](kubernetes/apps/claude-code/README.md) |
 | **Headlamp** | Kubernetes web UI, installed by Argo CD from the upstream Helm chart through a small wrapper chart | [kubernetes/apps/headlamp](kubernetes/apps/headlamp/README.md) |
 | **Media Automation Stack** | Containerized media pipeline (Sonarr, Radarr, Prowlarr, qBittorrent, Jellyseerr) on k3s with automated malware scanning (ClamAV) | _link_ |

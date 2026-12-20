@@ -24,7 +24,8 @@
 
 - **The server only starts inside a container.** It checks for a file that Docker or Podman creates. The image already contains one (`/.dockerenv`), so k3s needs nothing extra. The trial run in Task 2 confirms it.
 - **Exit code 0 means a clean stop.** Any failure while stopping gives 1. The start script uses this to decide whether a copy is safe.
-- **The address and the storage limit are saved on first start.** Changing them later means editing `/data/bundle-config.yml`. The default limit is 1 TiB per space, far more than a node has, so the Deployment sets 10 GiB.
+- **The address and the storage limit are saved on first start.** Changing them later means editing `/data/bundle-config.yml`. The default limit is 1 TiB per space, far more than a node has, so the StatefulSet sets 10 GiB.
+- **Two pods must never share the data.** In the trial run, a Deployment started the new pod about a second before it began stopping the old one, also with `Recreate`, which only covers updates and not a deleted pod. MongoDB refused to start and the pod restarted once. A StatefulSet waits until the old pod is gone, and passed the same test three times. After a failed update it also keeps waiting for the broken pod, so reverting in Git is not enough: the pod has to be deleted too (tested).
 
 One small change from the spec: at night the server restarts inside its pod, instead of the pod restarting. The result is the same, and nothing needs permission to delete pods.
 
@@ -33,7 +34,7 @@ One small change from the spec: at night the server restarts inside its pod, ins
 1. The disk is full, so the copy fails: the server still starts again (Task 1).
 2. The pod is stopped halfway through a copy: the half copy is never sent as a backup (Task 1).
 3. TrueNAS is off at night: notes keep syncing, and Uptime Kuma shows the backup as down (Task 4).
-4. The phone is on mobile data, not at home: it syncs over Tailscale (Task 3).
+4. The phone is on mobile data or on the home Wi-Fi, not in the lab: it syncs over Tailscale (Task 3).
 5. The server crashes: it comes back with the same notes and the same network (Task 2).
 
 ---
@@ -126,11 +127,11 @@ One small change from the spec: at night the server restarts inside its pod, ins
 ### Task 2: The server's manifests and a trial run
 
 **Files:**
-- Create in `kubernetes/apps/anytype/`: `kustomization.yaml`, `pvc.yaml`, `service.yaml`, `deployment.yaml`
+- Create in `kubernetes/apps/anytype/`: `kustomization.yaml`, `pvc.yaml`, `service.yaml`, `statefulset.yaml`
 
 **Interfaces:**
 - Consumes: both scripts from Task 1.
-- Produces: PVC `anytype` with folders `data` and `backups`; ConfigMap `anytype-scripts` with keys `run.sh` and `send.sh`; Service and Deployment `anytype`.
+- Produces: PVC `anytype` with folders `data` and `backups`; ConfigMap `anytype-scripts` with keys `run.sh` and `send.sh`; Service and StatefulSet `anytype`, with the pod `anytype-0`.
 
 The cluster has already accepted drafts of these files in a check that creates nothing.
 
@@ -138,7 +139,7 @@ The cluster has already accepted drafts of these files in a check that creates n
 
 - [ ] **Step 2: `pvc.yaml` and `service.yaml`.** Same shape as Uptime Kuma's. The PVC asks for 20Gi. The Service has `type: LoadBalancer` and two ports: `sync-tcp` (33010, TCP) and `sync-udp` (33020, UDP).
 
-- [ ] **Step 3: `deployment.yaml`.** Same shape as Uptime Kuma's (one replica, `Recreate`), with these differences:
+- [ ] **Step 3: `statefulset.yaml`.** One replica, `serviceName: anytype`, and a pod shaped like Uptime Kuma's, with these differences:
 
   ```yaml
       spec:
@@ -165,7 +166,7 @@ The cluster has already accepted drafts of these files in a check that creates n
             startupProbe: { tcpSocket: { port: 33010 }, periodSeconds: 5, failureThreshold: 60 }
             readinessProbe: { tcpSocket: { port: 33010 }, periodSeconds: 10 }
             resources:
-              requests: { cpu: 100m, memory: 512Mi }
+              requests: { cpu: 100m, memory: 256Mi }
               limits: { memory: 1536Mi }
             volumeMounts:
               - { name: data, mountPath: /data, subPath: data }
@@ -185,7 +186,7 @@ The cluster has already accepted drafts of these files in a check that creates n
 
   If it cannot run as user 1000, stop and bring the owner the error and the options.
 
-- [ ] **Step 5: Crash test.** Note the `networkId` in `/data/client-config.yml`. Kill the `any-sync-bundle` process in the pod. Expected: one restart, Ready again, same `networkId`.
+- [ ] **Step 5: Crash and restart test.** Note the `networkId` in `/data/client-config.yml`. Kill the `any-sync-bundle` process in the pod. Expected: one restart, Ready again, same `networkId`. Then delete the pod. Expected: never two pods at once, 0 restarts in the new one, same `networkId`.
 
 - [ ] **Step 6: Measure memory** with `kubectl top pod`. Set the request to about what it uses, and keep the limit at least twice that.
 
@@ -204,12 +205,12 @@ The cluster has already accepted drafts of these files in a check that creates n
 - [ ] **Step 3: Save the connection file on the PC.** It holds addresses and public ids, not keys. `Set-Content` matters: a plain `>` can save it in a form Anytype cannot read.
 
   ```powershell
-  kubectl -n anytype exec deploy/anytype -- cat /data/client-config.yml | Set-Content -Encoding ascii "$HOME\Downloads\anytype-client-config.yml"
+  kubectl -n anytype exec anytype-0 -- cat /data/client-config.yml | Set-Content -Encoding ascii "$HOME\Downloads\anytype-client-config.yml"
   ```
 
 - [ ] **Step 4: PC.** If there are notes in Anytype already, export them first. Then log out, open the gear on the first screen, choose **Self-hosted**, pick the file, save, and create a new account. The owner writes down the recovery phrase and keeps it outside the cluster.
 - [ ] **Step 5: Phone.** Tailscale on, same steps, but log in with the recovery phrase instead of creating an account.
-- [ ] **Step 6: Prove it.** With the phone on mobile data, write a note on it. Expected: it shows up on the PC. Then edit it on the PC, and the change shows up on the phone.
+- [ ] **Step 6: Prove it.** With the phone on mobile data, write a note on it. Expected: it shows up on the PC. Then edit it on the PC, and the change shows up on the phone. Afterwards, remove "Not in daily use yet" from the README and tick "Connect my phone and PC".
 
 Until Task 5 is done, important notes also stay somewhere else.
 
@@ -236,10 +237,10 @@ Until Task 5 is done, important notes also stay somewhere else.
 **Files:**
 - Modify: `kubernetes/apps/anytype/README.md` (restore steps as they really worked, and the limits)
 
-- [ ] **Step 1: Restore into a test copy.** In namespace `anytype-test`, with the Deployment at 0 replicas, unpack the newest archive from TrueNAS into the test volume's `data` folder. Give the test Service port 43010 in front of 33010, then scale to 1. Expected: `bundle_ready`, and the same `networkId` as the real server.
+- [ ] **Step 1: Restore into a test copy.** In namespace `anytype-test`, with the StatefulSet at 0 replicas, unpack the newest archive from TrueNAS into the test volume's `data` folder. Give the test Service port 43010 in front of 33010, then scale to 1. Expected: `bundle_ready`, and the same `networkId` as the real server.
 - [ ] **Step 2: Read the notes from it.** In a copy of the connection file, keep only the TCP address and change its port to 43010. On the PC, check that everything is synced, log out, and log in with that file. Expected: the notes are there, read from the restored copy.
 - [ ] **Step 3: Go back.** Log out, log in with the normal file, check the notes, and delete `anytype-test`.
-- [ ] **Step 4: Write the restore steps in the README,** review, pull request, merge. From here the notes can live only in Anytype.
+- [ ] **Step 4: Write the restore steps in the README.** For the real server they start with `replicas: 0` through Git, because Argo CD undoes a manual scale-down within seconds, and end with `replicas: 1`. Then review, pull request, merge. From here the notes can live only in Anytype.
 
 ## Not covered
 

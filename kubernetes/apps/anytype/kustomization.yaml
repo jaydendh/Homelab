@@ -1,0 +1,19 @@
+# Deploys the Anytype sync server and builds its ConfigMap from the scripts in scripts/.
+# The name suffix is off because Argo CD does not prune here, so each script change would
+# leave an old ConfigMap behind. After a script change, delete the pod once to load it.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - pvc.yaml
+  - statefulset.yaml
+  - service.yaml
+configMapGenerator:
+  - name: anytype-scripts
+    namespace: anytype
+    files:
+      - scripts/run.sh
+      - scripts/send.sh
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    app: anytype
