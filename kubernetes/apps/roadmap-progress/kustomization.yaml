@@ -1,0 +1,18 @@
+# Deploys the roadmap counter and builds its ConfigMap from progress.py.
+# The name suffix is off because Argo CD does not prune here, so each change to the program
+# would leave an old ConfigMap behind. After a change to progress.py, delete the pod once to load it.
+# The tests folder is not listed on purpose: it is not deployed.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - deployment.yaml
+  - service.yaml
+configMapGenerator:
+  - name: roadmap-progress-code
+    namespace: roadmap-progress
+    files:
+      - progress.py
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    app: roadmap-progress
