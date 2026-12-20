@@ -16,7 +16,7 @@ This project is part of my [Homelab](../../../README.md). It's plain manifests, 
 | **Deployed by** | [Argo CD](../../argocd/README.md), from this folder on `main` |
 | **Configuration** | One ConfigMap, mounted as a folder |
 
-The page has three tabs. `Home` has four groups:
+The page has five tabs. `Home` has four groups:
 
 | Group | Shows |
 |---|---|
@@ -25,7 +25,7 @@ The page has three tabs. `Home` has four groups:
 | Cluster | Nodes ready, pods with a problem, alerts firing, and the fullest disk |
 | Links | GitHub, the Homelab and k3s-mcp repositories, Claude, the Tailscale admin page, and the Cloudflare dashboard |
 
-The second tab, `Dashboards`, shows two [Grafana](../../monitoring/README.md) dashboards inside the page, *Compute Resources / Cluster* and *Node Exporter / Nodes*. The third tab, `Office`, shows the [agent office](../agent-office/README.md), a 3D office where the Claude in my homelab and its helpers are people, and agents with nothing to do are on a break.
+The second tab, `Anytype`, has one card for the Anytype server. The third tab, `Progress`, has one card with the progress of each area of my roadmap. The fourth tab, `Dashboards`, shows two [Grafana](../../monitoring/README.md) dashboards inside the page, *Compute Resources / Cluster* and *Node Exporter / Nodes*. The fifth tab, `Office`, shows the [agent office](../agent-office/README.md), a 3D office where the Claude in my homelab and its helpers are people, and agents with nothing to do are on a break.
 
 ---
 
@@ -58,9 +58,38 @@ bash kubernetes/apps/homepage/test.sh
 
 It expects `all checks passed`.
 
-- **Each app's dot** comes from `siteMonitor`, which asks the app at its address inside the cluster. Homepage's own Kubernetes status would only say that a pod is running, not that it answers. The Claude card is the one exception: it shows whether the pod runs, because the dot can't see an expired login.
+- **Each app's dot** comes from `siteMonitor`, which asks the app at its address inside the cluster. Homepage's own Kubernetes status would only say that a pod is running, not that it answers. Two cards are the exception, and their dot only shows whether the pod runs. The Claude card, because the dot can't see an expired login. The Anytype card, because its port doesn't speak HTTP, so `siteMonitor` can't ask it.
 - **Cluster numbers** are Prometheus queries in the `Cluster health` card.
 - **A value like `{{HOMEPAGE_VAR_OPNSENSE_URL}}` must be in quotes.** Without quotes the page still loads, but until the Secret exists the link is broken, because YAML reads the braces as an object. `test.sh` fails if a quote is missing.
+
+---
+
+## 🗒️ The Anytype tab
+
+The tab is the `Anytype` group, with one card, `Anytype server`. A click on it opens the Anytype app on the PC or the phone (the link is `anytype:`, and it opens in the same window). Anytype has no web page, so the card can't show any notes. The link has no two slashes on purpose: with `anytype://` the desktop app treats it as a page and replaces an open note with an empty one, and without them it only comes to the front.
+
+The card shows four numbers from Prometheus, refreshed every 15 seconds:
+
+| Number | Means |
+|---|---|
+| Answered, 24 h | How much of the last 24 hours the server's port answered, as a percent. A server that is gone counts as not answering. In the first day after installing, it covers only the time since then |
+| Up for | How long since the pod started |
+| Restarts | How many times the current pod's container restarted. It starts at 0 again when the pod is replaced |
+| Memory | What the pod uses now |
+
+The dot only says that the pod runs. It can't say whether the server answers, so `Answered, 24 h` is the number to read for that. The pod counts as ready while its port answers a check every 10 seconds, so a stop of a few seconds may not show.
+
+---
+
+## 📊 The Progress tab
+
+The tab is the `Roadmap` group, with one card, `Progress by area`. It lists each area of my private roadmap with its finished tasks, such as `Cooking   3 of 10 (30%)`. It has no link.
+
+The numbers come from the [roadmap-progress](../roadmap-progress/README.md) program in the cluster. The card is a `customapi` widget that reads `http://roadmap-progress.roadmap-progress.svc.cluster.local/progress.json` every 5 minutes. The program checks GitHub every 10 minutes, so a number can be up to about 15 minutes old. While GitHub can't be read, the program keeps the old numbers for up to an hour. The card doesn't show that they are old. The list has no limit on the number of lines. The names of the areas are not in this repository.
+
+If the program can't read GitHub for more than an hour, or it has no key yet, the card shows an error instead of numbers. The [program's README](../roadmap-progress/README.md) lists the errors and what to do. A click on the error opens the reason.
+
+The homepage has no login, so anyone on the lab network or the tailnet can see the names of the areas and the numbers.
 
 ---
 
@@ -121,7 +150,7 @@ The pod runs as user 1000 with a read-only root, no Linux capabilities and no pr
 ## ⚠️ Known Limitations
 
 - **HTTP only.** There's no TLS certificate yet.
-- **No login.** Anyone on the lab network or tailnet can open the page, and see the Grafana dashboards and the agent office.
+- **No login.** Anyone on the lab network or tailnet can open the page, and see the Grafana dashboards, the agent office and the names and numbers of my roadmap's areas.
 - **The Dashboards tab needs Grafana.** If Grafana is down, the two frames are empty.
 - **The Office tab needs the agent office.** If it is down, the frame is empty.
 - **Homepage refuses hosts it doesn't know.** The page works as `home.home.lan`, not as `localhost` through a port-forward, unless that name is added to `HOMEPAGE_ALLOWED_HOSTS` in the Deployment.
