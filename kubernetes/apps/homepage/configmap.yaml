@@ -31,7 +31,7 @@ data:
       Links:
         tab: Home
         style: row
-        columns: 5
+        columns: 6
       Grafana:
         tab: Dashboards
         style: row
@@ -100,6 +100,9 @@ data:
         - Tailscale:
             - abbr: TS
               href: https://login.tailscale.com/admin/machines
+        - Cloudflare:
+            - abbr: CF
+              href: https://dash.cloudflare.com
 
   services.yaml: |
     - Apps:

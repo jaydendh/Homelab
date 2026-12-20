@@ -23,7 +23,7 @@ The page has three tabs. `Home` has four groups:
 | Apps | Argo CD, Headlamp, Grafana, Uptime Kuma, Prometheus, k3s MCP, the agent office and the Claude pod, each with a dot that says whether it answers |
 | Machines | The three nodes with CPU, memory and disk, OPNsense, and a dimmed card for megatron |
 | Cluster | Nodes ready, pods with a problem, alerts firing, and the fullest disk |
-| Links | GitHub, the Homelab and k3s-mcp repositories, Claude, and the Tailscale admin page |
+| Links | GitHub, the Homelab and k3s-mcp repositories, Claude, the Tailscale admin page, and the Cloudflare dashboard |
 
 The second tab, `Dashboards`, shows two [Grafana](../../monitoring/README.md) dashboards inside the page, *Compute Resources / Cluster* and *Node Exporter / Nodes*. The third tab, `Office`, shows the [agent office](../agent-office/README.md), a 3D office where the Claude in my homelab and its helpers are people, and agents with nothing to do are on a break.
 
