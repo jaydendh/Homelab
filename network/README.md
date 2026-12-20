@@ -62,6 +62,7 @@ The wildcard means a new service needs no DNS change. Any hostname ending in `.h
 | `argocd.home.lan` | [Argo CD](../kubernetes/argocd/README.md) |
 | `home.home.lan` | [Homepage](../kubernetes/apps/homepage/README.md) |
 | `office.home.lan` | [Agent office](../kubernetes/apps/agent-office/README.md) |
+| `progress.home.lan` | [Roadmap progress dashboard](../kubernetes/apps/roadmap-progress/README.md) |
 | `grafana.home.lan` | [Grafana](../kubernetes/monitoring/README.md) |
 
 ---

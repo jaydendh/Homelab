@@ -90,6 +90,8 @@ data:
     #dash-cluster iframe, #dash-nodes iframe { height: 70vh; }
     /* The agent office takes 80% of the window's height. */
     #office iframe { height: 80vh; }
+    /* The progress dashboard takes 80% of the window's height. */
+    #progress iframe { height: 80vh; }
 
   bookmarks.yaml: |
     - Links:
@@ -292,21 +294,14 @@ data:
                 query: 'sum(container_memory_working_set_bytes{namespace="anytype",container!=""})'
 
     - Roadmap:
-      # The numbers come from the roadmap-progress program in this cluster, which
-      # counts tasks in my private roadmap. The names of the areas are not in this
-      # repository: they come from that program's answer.
-      - Progress by area:
-          icon: mdi-progress-check
-          description: Finished tasks in each area
+      # The page comes from the roadmap-progress program in this cluster. The
+      # names and numbers are drawn by that page, not by this repository.
+      - Progress:
+          id: progress
           widget:
-            type: customapi
-            url: http://roadmap-progress.roadmap-progress.svc.cluster.local/progress.json
-            refreshInterval: 300000
-            display: dynamic-list
-            mappings:
-              items: areas
-              name: name
-              label: label
+            type: iframe
+            name: Progress
+            src: http://progress.home.lan
 
     - Grafana:
       - Cluster:

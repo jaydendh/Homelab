@@ -1,0 +1,21 @@
+# Gives the dashboard its own address in the lab. The homepage shows it in a frame.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: roadmap-progress
+  namespace: roadmap-progress
+  labels:
+    app: roadmap-progress
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: progress.home.lan
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: roadmap-progress
+                port:
+                  number: 80
