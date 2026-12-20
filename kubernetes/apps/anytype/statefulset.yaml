@@ -1,0 +1,84 @@
+apiVersion: apps/v1
+# A StatefulSet, not a Deployment: when a pod is deleted, a Deployment starts the new one before
+# the old one has stopped, and two servers on one data folder make MongoDB refuse to start.
+kind: StatefulSet
+metadata:
+  name: anytype
+  namespace: anytype
+  labels:
+    app: anytype
+spec:
+  serviceName: anytype
+  replicas: 1
+  selector:
+    matchLabels:
+      app: anytype
+  template:
+    metadata:
+      labels:
+        app: anytype
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 90 # the server asks for at least 70
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: anytype
+          image: ghcr.io/grishy/any-sync-bundle:1.7.1-2026-12-11@sha256:6fa97114dac9ee86af38a11ae7bb89d5ef3df76cc933dcd144aff76e2707b616
+          command: [sh, /scripts/run.sh]
+          env:
+            - name: ANY_SYNC_BUNDLE_INIT_EXTERNAL_ADDRS
+              value: anytype.home.lan
+            # 10 GiB per space, because the default of 1 TiB could fill the disk of the node.
+            - name: ANY_SYNC_BUNDLE_INIT_FILENODE_DEFAULT_LIMIT
+              value: "10737418240"
+            - name: BACKUP_HOUR_UTC
+              value: "09"
+          ports:
+            - containerPort: 33010
+            - containerPort: 33020
+              protocol: UDP
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          # No liveness probe on purpose: it would restart the pod during the nightly copy.
+          # If the server dies, run.sh exits and Kubernetes restarts the container.
+          startupProbe:
+            tcpSocket:
+              port: 33010
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            tcpSocket:
+              port: 33010
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 1536Mi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+              subPath: data
+            - name: data
+              mountPath: /backups
+              subPath: backups
+            - name: scripts
+              mountPath: /scripts
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: anytype
+        - name: scripts
+          configMap:
+            name: anytype-scripts

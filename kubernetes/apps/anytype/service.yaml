@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: anytype
+  namespace: anytype
+  labels:
+    app: anytype
+spec:
+  type: LoadBalancer
+  selector:
+    app: anytype
+  ports:
+    - name: sync-tcp
+      port: 33010
+      targetPort: 33010
+      protocol: TCP
+    - name: sync-udp
+      port: 33020
+      targetPort: 33020
+      protocol: UDP

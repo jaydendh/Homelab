@@ -51,13 +51,14 @@ OPNsense runs Unbound as the resolver for the lab. Two kinds of names matter.
 | `*.home.lan` | Unbound wildcard host override | The control-plane node, where Traefik listens |
 | Cluster-internal names, such as `monitoring-grafana.monitoring.svc.cluster.local` | CoreDNS inside the cluster | The Service's cluster IP |
 
-The wildcard means a new service needs no DNS change. Any hostname ending in `.home.lan` already reaches Traefik, and the Ingress for that hostname decides which app gets the request.
+The wildcard means a new service needs no DNS change. Any hostname ending in `.home.lan` already reaches Traefik, and the Ingress for that hostname decides which app gets the request. Anytype is the exception: its name points at the same node, but its own LoadBalancer Service answers there on TCP 33010 and UDP 33020.
 
 ### Services by hostname
 
 | Hostname | Service |
 |---|---|
 | `kuma.home.lan` | [Uptime Kuma](../kubernetes/apps/uptime-kuma/README.md) |
+| `anytype.home.lan` | [Anytype sync server](../kubernetes/apps/anytype/README.md), TCP 33010 and UDP 33020 |
 | `argocd.home.lan` | [Argo CD](../kubernetes/argocd/README.md) |
 | `home.home.lan` | [Homepage](../kubernetes/apps/homepage/README.md) |
 | `grafana.home.lan` | [Grafana](../kubernetes/monitoring/README.md) |
@@ -98,7 +99,7 @@ flowchart LR
     S -->|"4. forward to a pod IP"| P["Pod"]
 ```
 
-Traefik picks the app from the hostname in the request, not from a port, which is why every service can share ports 80 and 443.
+Traefik picks the app from the hostname in the request, not from a port, which is why every web service can share ports 80 and 443.
 
 ### Still on a node port
 
