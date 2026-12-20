@@ -25,7 +25,7 @@ The page has five tabs. `Home` has four groups:
 | Cluster | Nodes ready, pods with a problem, alerts firing, and the fullest disk |
 | Links | GitHub, the Homelab and k3s-mcp repositories, Claude, the Tailscale admin page, and the Cloudflare dashboard |
 
-The second tab, `Anytype`, has one card for the Anytype server. The third tab, `Progress`, has one card with the progress of each area of my roadmap. The fourth tab, `Dashboards`, shows two [Grafana](../../monitoring/README.md) dashboards inside the page, *Compute Resources / Cluster* and *Node Exporter / Nodes*. The fifth tab, `Office`, shows the [agent office](../agent-office/README.md), a 3D office where the Claude in my homelab and its helpers are people, and agents with nothing to do are on a break.
+The second tab, `Anytype`, has one card for the Anytype server. The third tab, `Progress`, shows a [dashboard](../roadmap-progress/README.md) of the finished tasks in my roadmap. The fourth tab, `Dashboards`, shows two [Grafana](../../monitoring/README.md) dashboards inside the page, *Compute Resources / Cluster* and *Node Exporter / Nodes*. The fifth tab, `Office`, shows the [agent office](../agent-office/README.md), a 3D office where the Claude in my homelab and its helpers are people, and agents with nothing to do are on a break.
 
 ---
 
@@ -83,13 +83,13 @@ The dot only says that the pod runs. It can't say whether the server answers, so
 
 ## 📊 The Progress tab
 
-The tab is the `Roadmap` group, with one card, `Progress by area`. It lists each area of my private roadmap with its finished tasks, such as `Cooking   3 of 10 (30%)`. It has no link.
+The tab is the `Roadmap` group, with one `iframe` widget, the service `Progress` with `id: progress`. `custom.css` makes its frame 80% of the window's height. The browser loads `http://progress.home.lan` directly, so Homepage never proxies it.
 
-The numbers come from the [roadmap-progress](../roadmap-progress/README.md) program in the cluster. The card is a `customapi` widget that reads `http://roadmap-progress.roadmap-progress.svc.cluster.local/progress.json` every 5 minutes. The program checks GitHub every 10 minutes, so a number can be up to about 15 minutes old. While GitHub can't be read, the program keeps the old numbers for up to an hour. The card doesn't show that they are old. The list has no limit on the number of lines. The names of the areas are not in this repository.
+The page comes from the [roadmap-progress](../roadmap-progress/README.md) program in the cluster. It shows how much of my private roadmap is done: overall, over the last 12 weeks, and for each area with its sections. The names and numbers come from the page, not from this repository.
 
-If the program can't read GitHub for more than an hour, or it has no key yet, the card shows an error instead of numbers. The [program's README](../roadmap-progress/README.md) lists the errors and what to do. A click on the error opens the reason.
+The homepage has no login, so anyone on the lab network or the tailnet can see the names of the areas and sections and their numbers. The text of a task is never shown.
 
-The homepage has no login, so anyone on the lab network or the tailnet can see the names of the areas and the numbers.
+If the program is down, the frame is empty or shows an error page of the ingress. If the key is missing or GitHub can't be reached, the page says so itself. The [program's README](../roadmap-progress/README.md) lists the errors and what to do.
 
 ---
 
@@ -150,8 +150,9 @@ The pod runs as user 1000 with a read-only root, no Linux capabilities and no pr
 ## ⚠️ Known Limitations
 
 - **HTTP only.** There's no TLS certificate yet.
-- **No login.** Anyone on the lab network or tailnet can open the page, and see the Grafana dashboards, the agent office and the names and numbers of my roadmap's areas.
+- **No login.** Anyone on the lab network or tailnet can open the page, and see the Grafana dashboards, the agent office and the names and numbers of my roadmap's areas and sections.
 - **The Dashboards tab needs Grafana.** If Grafana is down, the two frames are empty.
 - **The Office tab needs the agent office.** If it is down, the frame is empty.
+- **The Progress tab needs the roadmap-progress program.** If it is down, the frame is empty or shows an error page.
 - **Homepage refuses hosts it doesn't know.** The page works as `home.home.lan`, not as `localhost` through a port-forward, unless that name is added to `HOMEPAGE_ALLOWED_HOSTS` in the Deployment.
 - **One copy.** If the pod restarts, the page is away for a few seconds.

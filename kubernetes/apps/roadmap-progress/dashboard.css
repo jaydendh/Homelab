@@ -1,0 +1,173 @@
+/* Styles for the progress dashboard. The page's security policy forbids style attributes,
+   so everything that can be fixed lives here; only measured sizes are set from dashboard.js. */
+:root {
+  color-scheme: dark;
+  --bg: #1e293b;
+  --ink: #e2e8f0;
+  --soft: #b6c4d8;
+  --card: #2a3547;
+  --line: #3d4a5f;
+  --sky: #7dd3fc;
+  --mark: #5aa0f0;
+}
+
+* { box-sizing: border-box; min-width: 0; }
+
+body {
+  margin: 0;
+  padding: 8px;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  overflow-x: clip;
+}
+
+:focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
+
+/* A heading for screen readers that needs no room on the page. */
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Names come from outside: long words and unbroken strings wrap instead of widening the page. */
+.name { overflow-wrap: anywhere; }
+
+/* The panels: 12 columns on a wide page, stacked on a narrow one. */
+.dash {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+}
+.pan {
+  grid-column: span 12;
+  background: var(--card);
+  border-radius: 6px;
+  padding: 16px;
+  box-shadow: 0 2px 5px #0f172a55;
+}
+.pan h2 { margin: 0 0 10px; font-size: 15px; font-weight: 600; line-height: 1.35; }
+@media (min-width: 860px) {
+  .s4 { grid-column: span 4; }
+  .s8 { grid-column: span 8; }
+}
+
+/* The overall number and its bar. */
+.big { font-size: clamp(60px, 7vw, 92px); font-weight: 700; line-height: 1; overflow-wrap: anywhere; }
+.big + p { margin: 6px 0 14px; color: var(--soft); }
+.bar { height: 12px; border-radius: 0 4px 4px 0; background: #3a4d6b; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--mark); border-radius: 0 4px 4px 0; }
+
+.facts { list-style: none; margin: 16px 0 0; padding: 0; }
+.facts li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+  font-size: 15px;
+}
+.facts span { flex: none; color: var(--soft); white-space: nowrap; }
+.facts b { text-align: right; font-weight: 600; overflow-wrap: anywhere; }
+
+/* The charts. The numbers are drawn by dashboard.js as SVG. */
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; overflow: visible; border-radius: 4px; touch-action: pan-y; }
+.chart text { font: 500 13px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; fill: var(--soft); }
+.chart text.v { fill: var(--ink); font-weight: 700; font-size: 15px; }
+.chart.cols svg.hot path { opacity: .55; }
+.chart.cols svg.hot path.on { opacity: 1; }
+.tip {
+  position: absolute;
+  top: 0;
+  pointer-events: none;
+  background: #0f172a;
+  border: 1px solid #475569;
+  border-radius: 6px;
+  padding: 7px 10px;
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.tip b { display: block; font-size: 15px; }
+
+/* By area: one row per area that opens to show its sections. */
+details { border-radius: 4px; }
+summary { cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+.area { border-top: 1px solid var(--line); }
+.area:first-of-type { border: 0; }
+.area summary,
+.sec {
+  display: grid;
+  grid-template-columns: minmax(110px, 1.1fr) minmax(90px, 2fr) 92px 14px;
+  gap: 14px;
+}
+.area summary { min-height: 48px; font-size: 15px; font-weight: 600; }
+.area summary > span:first-child { align-self: center; padding-block: 4px; }
+.area summary > .bar { align-self: center; }
+.area summary small { display: block; font-size: 13px; font-weight: 500; color: var(--soft); }
+.area summary > b, .sec > b { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; align-self: center; }
+.area summary::after {
+  content: "";
+  align-self: center;
+  width: 8px;
+  height: 8px;
+  border: solid var(--soft);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg) translate(-2px, -2px);
+  transition: transform .15s;
+}
+.area[open] summary::after { transform: rotate(225deg) translate(-2px, -2px); }
+.area summary:hover { background: #ffffff0a; }
+.sec { align-items: center; min-height: 34px; font-size: 14px; font-weight: 400; color: #cfe3ff; padding-left: 14px; }
+.sec .bar { height: 6px; }
+.secs { padding-bottom: 10px; }
+.none { margin: 0; color: var(--soft); font-size: 14px; }
+
+/* "Show the numbers" under the line chart. */
+.plain summary {
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  font-weight: 500;
+  color: var(--soft);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+table { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 5px 8px; border-top: 1px solid var(--line); }
+th:first-child, td:first-child { text-align: left; }
+
+/* Notes and the panels that stand in for the dashboard. */
+.warn {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  background: #4a3a12;
+  border-radius: 6px;
+  padding: 12px 16px;
+  margin-bottom: 8px;
+  color: #fef3c7;
+}
+.warn p { margin: 0; }
+.warn b { flex: none; }
+.wait { background: var(--card); border-radius: 6px; padding: 44px 20px; text-align: center; }
+.wait p { margin: 6px auto 0; max-width: 52ch; color: var(--soft); overflow-wrap: anywhere; }
+
+@media (max-width: 600px) {
+  .area summary,
+  .sec { grid-template-columns: minmax(0, 1fr) auto 14px; gap: 6px 12px; padding-block: 8px; }
+  .sec { grid-template-columns: minmax(0, 1fr) auto; }
+  .area summary > .bar { grid-column: 1 / -1; grid-row: 2; }
+  .sec > .bar { grid-column: 1 / -1; grid-row: 2; }
+  .sec { padding-left: 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}

@@ -97,14 +97,11 @@ for n in '"href":"anytype:"' 'kube_statefulset_status_replicas_ready{namespace=\
   grep -qF -- "$n" "$work/services" || fail "/api/services lacks the Anytype card: $n"
 done
 grep -q "tab: Anytype" "$work/config/settings.yaml" || fail "settings.yaml has no Anytype tab"
-# The Progress tab: the card's widget type and display, as /api/services returns
-# them. Homepage removes a customapi widget's url before it answers, so the
-# address is checked in the file the pod reads.
-for n in 'dynamic-list' '"type":"customapi"'; do
-  grep -qF -- "$n" "$work/services" || fail "/api/services lacks the Progress card: $n"
-done
-grep -qF "url: http://roadmap-progress.roadmap-progress.svc.cluster.local/progress.json" "$work/config/services.yaml" || fail "services.yaml does not read the roadmap-progress program's progress.json"
+# The Progress tab: its group and the frame, like the Office tab.
 grep -q "tab: Progress" "$work/config/settings.yaml" || fail "settings.yaml has no Progress tab"
+for n in "\"id\":\"progress\"" "\"src\":\"http://progress.home.lan\""; do
+  grep -q -F "$n" "$work/services" || fail "/api/services lacks the progress frame: $n"
+done
 [ "$(get wrong.example "$work/wrong" /api/services)" != 200 ] || fail "a wrong host got 200"
 
 # 6. The log must show no write failures.
