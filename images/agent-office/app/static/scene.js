@@ -123,7 +123,9 @@ function assignOffices(machine, people, agents, oldRooms) {
 
   // 3. Everyone who has no office yet takes a free standing one, or gets a new office for a visitor.
   const seated = new Set(slots.filter(Boolean).map((o) => o.occupant));
-  for (const p of people) {
+  // The agents of the team go first: a helper who comes before them in `people` must not take their standing office.
+  const ofTeam = (p) => agents.some((name) => p.id === `agent:${enc(machine)}:${enc(name)}`);
+  for (const p of [...people.filter(ofTeam), ...people.filter((p) => !ofTeam(p))]) {
     if (seated.has(p.id)) continue;
     const isSession = p.parent === null, role = isSession ? 'claude' : p.role;
     const free = slots.filter((o) => o && o.occupant === null && o.isSession === isSession && o.role === role).sort((a, b) => a.n - b.n)[0];

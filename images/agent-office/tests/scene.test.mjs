@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { plan, Crew, look, describe, ago } from '../app/static/scene.js';
 import { CUTS, HAIR, SKIN } from '../app/static/looks.js';
+import { Staff } from '../app/static/staff.js';
 
 /* ---------- helpers ---------- */
 
@@ -985,4 +986,68 @@ test('crew: the report of a leaving helper lasts 4 seconds', () => {
   assert.ok(w.until(() => w.fig('s1:h').place === 'lift', 30000));
   const stayed = w.now - arrived;
   assert.ok(stayed >= 3950 && stayed <= 4200, `stayed ${stayed} ms`);
+});
+
+/* ---------- one person, one office (with the staff in front of the crew, like the page) ---------- */
+
+const officeOf = (crew) => new Map(crew.floor().rooms.filter((r) => r.kind === 'office' && r.occupant).map((r) => [r.occupant, r]));
+const noTwoOffices = (crew, label) => {
+  const seen = new Set();
+  for (const r of crew.floor().rooms) if (r.kind === 'office' && r.occupant) {
+    assert.ok(!seen.has(r.occupant), `${label}: ${r.occupant} has two offices`);
+    seen.add(r.occupant);
+  }
+};
+
+test('plan: a page opened while a builder and a helper of the same name work shows "builder" and "builder 2" in every round', () => {
+  const teams = { homelab: team('builder', 'reviewer', 'scout', 'tutor') };
+  const boss = session('s', { machine: 'homelab' });
+  const b1 = helper('1', 's', 'builder', { machine: 'homelab', state: 'typing' }), b2 = helper('2', 's', 'builder', { machine: 'homelab', state: 'typing' });
+  const staff = new Staff(), crew = new Crew({ width: 352 });
+  let count = null;
+  for (const [round, state] of ['working', 'working', 'reading', 'working'].entries()) {
+    crew.update({ people: staff.everyone({ people: [{ ...boss, state }, b1, b2], teams }), teams }, 1_000_000 + round * 1000);
+    const mine = [...officeOf(crew).values()].filter((r) => r.role === 'builder');
+    assert.deepEqual(mine.map((r) => [r.occupant, r.sign]).sort(), [['agent:homelab:builder', 'builder'], ['s:2', 'builder 2']], `round ${round}`);
+    noTwoOffices(crew, `round ${round}`);
+    const n = crew.floor().rooms.filter((r) => r.kind === 'office').length;
+    assert.equal(count ?? n, n, `round ${round}: the number of offices`);
+    count = n;
+  }
+});
+
+test('plan: with made-up news, nobody has two offices and nobody who stays changes their office', () => {
+  const next = rng(20261220);
+  const chance = (p) => next() < p, pick = (list) => list[Math.floor(next() * list.length)];
+  const machines = ['pc', 'homelab'], roles = ['builder', 'scout', 'tutor'];
+  const sessions = ['s1', 's2', 's3'].map((id) => ({ id, machine: pick(machines), project: 'P' + id }));
+  const helpers = Array.from({ length: 9 }, (_, i) => ({ id: `${pick(sessions).id}:h${i}`, role: pick(roles) }));
+  const teams = { pc: ['builder'], homelab: ['builder', 'scout'] };
+  let staff = new Staff(), crew = new Crew({ width: 352 }), last = null;
+  for (let round = 0; round < 400; round++) {
+    for (const m of machines) {                                  // agents join and leave the team
+      if (chance(0.15)) { const r = pick(roles); teams[m] = teams[m].includes(r) ? teams[m].filter((x) => x !== r) : [...teams[m], r]; }
+    }
+    const here = sessions.filter(() => chance(0.8));
+    const people = [
+      ...here.map((s) => person({ id: s.id, machine: s.machine, project: s.project, state: pick(['working', 'reading', 'thinking']) })),
+      ...helpers.filter((h) => here.some((s) => h.id.startsWith(s.id + ':')) && chance(0.6)).map((h) => {
+        const parent = sessions.find((s) => h.id.startsWith(s.id + ':'));
+        return person({ id: h.id, parent: parent.id, machine: parent.machine, role: h.role, state: 'typing' });
+      }),
+    ];
+    const news = Object.fromEntries(machines.filter((m) => teams[m].length || chance(0.5)).map((m) => [m, team(...teams[m])]));
+    if (chance(0.05)) { staff = new Staff(); crew = new Crew({ width: 352 }); last = null; }   // a new page is opened
+    const everyone = staff.everyone({ people, teams: news }), listed = new Set(everyone.map((p) => p.id));
+    crew.update({ people: everyone, teams: news }, 1_000_000 + round * 1000);
+    noTwoOffices(crew, `round ${round}`);
+    const now = new Map([...officeOf(crew)].filter(([id]) => listed.has(id)));   // somebody who was not in the news may have left the building for good
+    if (last) for (const [id, old] of last) {
+      const room = now.get(id);
+      if (!room || room.id === old.id) continue;
+      const back = old.id.startsWith('office:') && old.id.endsWith(':1') && now.get(`agent:${old.machine}:${old.role}`)?.id === old.id;   // the agent of the team takes their own office back
+      assert.ok(back, `round ${round}: ${id} moved from ${old.id} (${old.sign}) to ${room.id} (${room.sign})`);
+    }
+    last = now;
+  }
 });
