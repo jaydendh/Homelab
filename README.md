@@ -163,6 +163,8 @@ Each project below is deployed on this infrastructure. Some are documented in th
 | **Agent office** | A cozy 3D office building that shows my homelab's Claude agents as people, fed by Claude Code hooks | [kubernetes/apps/agent-office](kubernetes/apps/agent-office/README.md) |
 | **Roadmap progress** | A small Python program that counts the finished tasks in my private roadmap on GitHub and shows my progress as a dashboard in the homepage's Progress tab | [kubernetes/apps/roadmap-progress](kubernetes/apps/roadmap-progress/README.md) |
 | **Headlamp** | Kubernetes web UI, installed by Argo CD from the upstream Helm chart through a small wrapper chart | [kubernetes/apps/headlamp](kubernetes/apps/headlamp/README.md) |
+| **cert-manager** | Gets and renews TLS certificates from Let's Encrypt for the lab, installed by Argo CD from the upstream Helm chart through a small wrapper chart | [kubernetes/apps/cert-manager](kubernetes/apps/cert-manager/README.md) |
+| **https** | The wildcard certificate for `*.lab.crimsonbadger.org` and the Traefik setting that serves it, deployed by Argo CD from plain manifests | [kubernetes/apps/https](kubernetes/apps/https/README.md) |
 | **Media Automation Stack** | Containerized media pipeline (Sonarr, Radarr, Prowlarr, qBittorrent, Jellyseerr) on k3s with automated malware scanning (ClamAV) | _link_ |
 | **Monitoring Stack** | Prometheus + Grafana deployment, dashboards, and alert rules | [kubernetes/monitoring](kubernetes/monitoring/README.md) |
 | _more coming_ | | |

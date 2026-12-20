@@ -1,0 +1,11 @@
+# A wrapper chart. Argo CD sees Chart.yaml in this folder, renders it with
+# Helm, and pulls the upstream cert-manager chart in as a dependency.
+apiVersion: v2
+name: cert-manager-homelab
+description: cert-manager, which gets and renews TLS certificates for the lab
+type: application
+version: 0.1.0
+dependencies:
+  - name: cert-manager
+    version: v1.21.4
+    repository: https://charts.jetstack.io
