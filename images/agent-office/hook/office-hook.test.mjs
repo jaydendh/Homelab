@@ -1235,8 +1235,10 @@ test("new-token.ps1: without -KeepOnThisPc kubectl never gets a file (no --from-
     assert.equal(r.status, 0, r.stdout + r.stderr);
     const log = readFileSync(join(k.state, "log"), "utf8");
     assert.ok(!log.includes("--from-file"), log);
-    assert.match(log, /apply -n agent-office -f -/);
-    assert.match(log, /apply -n claude-code -f -/);
+    assert.match(log, /apply --server-side --force-conflicts --field-manager=new-token -n agent-office -f -/);
+    assert.match(log, /annotate secret agent-office-token -n agent-office kubectl\.kubernetes\.io\/last-applied-configuration-/);
+    assert.match(log, /apply --server-side --force-conflicts --field-manager=new-token -n claude-code -f -/);
+    assert.match(log, /annotate secret agent-office-token -n claude-code kubectl\.kubernetes\.io\/last-applied-configuration-/);
     assert.ok(!readFileSync(join(k.state, "applied-agent-office"), "utf8").includes("namespace:"), "no namespace line: apply -n sets it");
   } finally {
     rmSync(root, { recursive: true, force: true });
