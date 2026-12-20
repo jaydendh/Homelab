@@ -1,0 +1,95 @@
+# The homepage at http://home.home.lan. Its configuration is the ConfigMap "homepage".
+#
+# Optional Secret that is NOT in Git, with the addresses that must stay private
+# (create it once with kubectl, then restart the pod so it is read):
+#   kubectl -n homepage create secret generic homepage-addresses \
+#     --from-literal=HOMEPAGE_VAR_OPNSENSE_URL=<address of OPNsense, with http://>
+#   kubectl -n homepage rollout restart deploy/homepage
+# Without it the page still loads, with OPNsense shown as down.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: homepage
+  namespace: homepage
+  labels:
+    app: homepage
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: homepage
+  template:
+    metadata:
+      labels:
+        app: homepage
+    spec:
+      serviceAccountName: homepage
+      enableServiceLinks: false   # no HOMEPAGE_PORT-style variables made from Services
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: homepage
+          image: ghcr.io/gethomepage/homepage:v2.10.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            # MY_POD_IP must come first: Kubernetes only fills in $(MY_POD_IP)
+            # from variables listed before it.
+            - name: MY_POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            # Homepage refuses any host it doesn't know. The pod's own address is
+            # for the probes, home.home.lan for the browser.
+            - name: HOMEPAGE_ALLOWED_HOSTS
+              value: "$(MY_POD_IP):3000,home.home.lan"
+            - name: LOG_TARGETS
+              value: stdout
+          envFrom:
+            - secretRef:
+                name: homepage-addresses
+                optional: true
+          readinessProbe:
+            httpGet:
+              path: /api/healthcheck
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/healthcheck
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: config
+              mountPath: /app/config   # the whole folder, so a changed ConfigMap shows up by itself
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+            - name: next-cache
+              mountPath: /app/.next/cache
+      volumes:
+        - name: config
+          configMap:
+            name: homepage
+        - name: tmp
+          emptyDir: {}
+        - name: next-cache
+          emptyDir: {}

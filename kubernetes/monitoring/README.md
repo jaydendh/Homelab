@@ -12,7 +12,7 @@ This project is part of my [Homelab](../../README.md). It was the first thing I 
 |---|---|
 | **Chart** | `prometheus-community/kube-prometheus-stack` `88.1.5` |
 | **Release** | `monitoring`, in the `monitoring` namespace |
-| **Installed with** | Helm, one revision, running since August 2026 |
+| **Installed with** | Helm, running since August 2026; changed since with `helm upgrade` (see Upgrading below) |
 | **Managed by Argo CD** | Not yet; this release is installed directly |
 
 One chart installs the whole stack and wires the pieces together, so Prometheus already scrapes the cluster and Grafana already has dashboards on first start.
@@ -65,14 +65,33 @@ The Grafana admin password is passed on the command line and is deliberately not
 | `grafana.persistence` | Enabled, 2Gi on `local-path` | Dashboards and settings made in the interface survive a pod restart |
 | `prometheus.prometheusSpec.retention` | `15d` | Keeps two weeks of metrics, which bounds disk use |
 | `prometheus.prometheusSpec.storageSpec` | 20Gi on `local-path`, `ReadWriteOnce` | Metrics are kept on a volume instead of inside the pod |
+| `grafana.ingress` | Traefik, host `grafana.home.lan` | A hostname besides a node port, so the [homepage](../apps/homepage/README.md) can show it |
+| `grafana.grafana.ini` | `root_url`, `allow_embedding: true`, anonymous access as `Viewer` | Grafana may be shown inside another page, and dashboards can be viewed without a login |
+| `grafana.service`, `prometheus.service` | `NodePort`, `32537` and `31939` | Set by hand on the live Services before they were in this file. Without these lines an upgrade turns both node ports off, and Uptime Kuma checks Grafana through its port |
+| `kubeScheduler`, `kubeControllerManager`, `kubeProxy` | `enabled: false` | k3s runs these inside its own process, so Prometheus can't find them as separate pods. Their three "Down" alerts fired all the time |
 
 Everything else is the chart's default.
 
 ---
 
+## ⬆️ Upgrading
+
+The values file changed after the first install, so the release has more than one revision. I apply a change by hand:
+
+```bash
+helm upgrade monitoring prometheus-community/kube-prometheus-stack \
+  --version 88.1.5 -n monitoring --reuse-values -f values.yaml
+```
+
+`--reuse-values` keeps everything I set at install time, including the Grafana admin password, which is not in this repository. A dry run (`--dry-run`) prints the rendered Secret, so it needs `--hide-secret`. Anything changed by hand on an object of this release is lost at the next upgrade, so it belongs in [values.yaml](values.yaml).
+
+To see what a change would do before applying it, render the chart with the old and the new values (`helm template`, with `--set grafana.adminPassword=dummy`) and compare the objects.
+
+---
+
 ## 🎯 What Is Scraped
 
-Prometheus finds its targets through `ServiceMonitor` objects. The chart creates 13 of them.
+Prometheus finds its targets through `ServiceMonitor` objects. The chart creates 10 of them.
 
 | Job | Targets | What it reports |
 |---|---|---|
@@ -83,7 +102,9 @@ Prometheus finds its targets through `ServiceMonitor` objects. The chart creates
 | `kube-state-metrics` | 1 | State of Deployments, pods, PVCs and other objects |
 | Prometheus, Alertmanager, Grafana, the operator | 6 | The monitoring stack watching itself |
 
-The chart also ships 35 `PrometheusRule` objects with alert and recording rules, and 29 Grafana dashboards covering nodes, pods, namespaces and the control plane.
+One more job is not from the chart: `scrapeConfig/monitoring/proxmox-node`. It is a `ScrapeConfig` called `proxmox-node` in the `monitoring` namespace, made by hand, so it is not in Git. It watches megatron (the Proxmox host), which is out of service, so its `TargetDown` alert fires. The [homepage](../apps/homepage/README.md) skips that one alert in its count.
+
+The chart also ships 31 `PrometheusRule` objects with alert and recording rules, and 26 Grafana dashboards covering nodes, pods, namespaces and the control plane.
 
 The machine details in [hardware/](../../hardware/README.md) came from this data: node-exporter reports each node's model, memory and disks.
 
@@ -91,12 +112,14 @@ The machine details in [hardware/](../../hardware/README.md) came from this data
 
 ## 🌐 Access
 
-Both interfaces are exposed as `NodePort` Services, reachable on any cluster node from the lab network or the tailnet.
-
-| Interface | Port |
+| Interface | How |
 |---|---|
-| Grafana | `32537` |
-| Prometheus | `31939` |
+| Grafana | `http://grafana.home.lan` through Traefik, or the `NodePort` `32537` on any cluster node |
+| Prometheus | The `NodePort` `31939` on any cluster node |
+
+Both are reachable from the lab network or the tailnet.
+
+**Anyone on the network can view Grafana's dashboards without a login.** Anonymous access is on, as `Viewer`, so they can't change anything. The admin login still works for editing. Prometheus has never needed a login either.
 
 Grafana's `/api/health` endpoint is checked every minute by [Uptime Kuma](../apps/uptime-kuma/README.md).
 
@@ -124,7 +147,9 @@ The stack uses roughly 1.5 GB of the cluster's 24 GB of memory.
 
 ## ⚠️ Known Limitations
 
-- **Reached by port, not hostname.** It was installed before the Traefik Ingress setup, so there is no `grafana.home.lan` yet.
+- **Prometheus is still reached by port.** Only Grafana has a hostname so far.
+- **Open to the whole network.** Anonymous viewing, and `allow_embedding`, let any website opened in a browser on this network show the dashboards in a frame, without being able to read them. A visitor without a login can also send their own queries to Prometheus through Grafana, which is no new exposure, since Prometheus has no login either.
+- **No scheduler, controller manager or kube-proxy metrics.** Those checks are off because k3s runs them inside its own process, so their dashboards and alerts are gone too.
 - **Data is tied to one node.** With `local-path`, losing that node's disk loses the metrics history and the Grafana settings.
 - **Not in GitOps.** Upgrades are run by hand with `helm upgrade`.
 
@@ -132,7 +157,8 @@ The stack uses roughly 1.5 GB of the cluster's 24 GB of memory.
 
 ## 🔭 Next Steps
 
-- [ ] Ingress hostnames for Grafana and Prometheus, replacing the node ports
+- [x] An Ingress hostname for Grafana (`grafana.home.lan`)
+- [ ] An Ingress hostname for Prometheus, replacing its node port
 - [ ] A `ServiceMonitor` for Uptime Kuma's `/metrics` endpoint, with a Grafana dashboard for it
 - [ ] Alertmanager notifications to Discord
 - [ ] Move the release under Argo CD

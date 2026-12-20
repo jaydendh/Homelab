@@ -59,6 +59,8 @@ The wildcard means a new service needs no DNS change. Any hostname ending in `.h
 |---|---|
 | `kuma.home.lan` | [Uptime Kuma](../kubernetes/apps/uptime-kuma/README.md) |
 | `argocd.home.lan` | [Argo CD](../kubernetes/argocd/README.md) |
+| `home.home.lan` | [Homepage](../kubernetes/apps/homepage/README.md) |
+| `grafana.home.lan` | [Grafana](../kubernetes/monitoring/README.md) |
 
 ---
 
@@ -100,12 +102,12 @@ Traefik picks the app from the hostname in the request, not from a port, which i
 
 ### Still on a node port
 
-These were installed before the Ingress setup and are reached by port on any node.
+Prometheus was installed before the Ingress setup and is reached by port on any node. Grafana has a hostname now (`grafana.home.lan`) and keeps its port too.
 
 | Service | Port |
 |---|---|
-| Grafana | `32537` |
 | Prometheus | `31939` |
+| Grafana (also has a hostname) | `32537` |
 
 ---
 
