@@ -32,6 +32,14 @@ data:
         tab: Home
         style: row
         columns: 6
+      Anytype:
+        tab: Anytype
+        style: row
+        columns: 1
+      Roadmap:
+        tab: Progress
+        style: row
+        columns: 1
       Grafana:
         tab: Dashboards
         style: row
@@ -42,7 +50,7 @@ data:
         columns: 1
 
   kubernetes.yaml: |
-    # Pod status for the Claude card, read with the pod's own ServiceAccount.
+    # Pod status for the Claude and Anytype cards, read with the pod's own ServiceAccount.
     # Ingress discovery stays off: whoever can edit an Ingress could change this page.
     mode: cluster
     ingress: false
@@ -249,6 +257,56 @@ data:
               - label: Fullest disk
                 format: {type: percent, options: {maximumFractionDigits: 0}}
                 query: 'max(1 - node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) * 100'
+
+    - Anytype:
+      # Anytype has no web page, so the card can't show notes. A click opens the
+      # app. The link is "anytype:" WITHOUT the two slashes on purpose: with them
+      # the desktop app treats it as a page and replaces an open note with an
+      # empty one; without them it only comes to the front. Don't "repair" it.
+      # The dot only says the pod runs (the port doesn't speak HTTP, so
+      # siteMonitor can't ask it); the first number says whether it answered.
+      - Anytype server:
+          icon: anytype
+          description: "Notes server: a click opens the app (green: the pod runs)"
+          href: "anytype:"
+          target: _self
+          namespace: anytype
+          app: anytype
+          podSelector: app=anytype
+          widget:
+            type: prometheusmetric
+            url: http://monitoring-kube-prometheus-prometheus.monitoring.svc.cluster.local:9090
+            refreshInterval: 15000
+            metrics:
+              - label: Answered, 24 h
+                format: {type: percent, options: {maximumFractionDigits: 0}}
+                query: 'avg_over_time(max(kube_statefulset_status_replicas_ready{namespace="anytype",statefulset="anytype"})[24h:1m]) * 100'
+              - label: Up for
+                format: {type: duration}
+                query: 'time() - max(kube_pod_start_time{namespace="anytype"})'
+              - label: Restarts
+                format: {type: number}
+                query: 'sum(kube_pod_container_status_restarts_total{namespace="anytype"})'
+              - label: Memory
+                format: {type: bytes}
+                query: 'sum(container_memory_working_set_bytes{namespace="anytype",container!=""})'
+
+    - Roadmap:
+      # The numbers come from the roadmap-progress program in this cluster, which
+      # counts tasks in my private roadmap. The names of the areas are not in this
+      # repository: they come from that program's answer.
+      - Progress by area:
+          icon: mdi-progress-check
+          description: Finished tasks in each area
+          widget:
+            type: customapi
+            url: http://roadmap-progress.roadmap-progress.svc.cluster.local/progress.json
+            refreshInterval: 300000
+            display: dynamic-list
+            mappings:
+              items: areas
+              name: name
+              label: label
 
     - Grafana:
       - Cluster:

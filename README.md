@@ -161,6 +161,7 @@ Each project below is deployed on this infrastructure. Some are documented in th
 | **Claude Code** | Claude Code in a pod that I use from the Claude app; reads the cluster, restarts apps after asking, and proposes changes through pull requests | [kubernetes/apps/claude-code](kubernetes/apps/claude-code/README.md) |
 | **Homepage** | One page for the lab: apps with status dots, machines, cluster numbers and links | [kubernetes/apps/homepage](kubernetes/apps/homepage/README.md) |
 | **Agent office** | A cozy 3D office building that shows my homelab's Claude agents as people, fed by Claude Code hooks | [kubernetes/apps/agent-office](kubernetes/apps/agent-office/README.md) |
+| **Roadmap progress** | A small Python program that counts the finished tasks in my private roadmap on GitHub and gives the homepage's Progress tab one line per area | [kubernetes/apps/roadmap-progress](kubernetes/apps/roadmap-progress/README.md) |
 | **Headlamp** | Kubernetes web UI, installed by Argo CD from the upstream Helm chart through a small wrapper chart | [kubernetes/apps/headlamp](kubernetes/apps/headlamp/README.md) |
 | **Media Automation Stack** | Containerized media pipeline (Sonarr, Radarr, Prowlarr, qBittorrent, Jellyseerr) on k3s with automated malware scanning (ClamAV) | _link_ |
 | **Monitoring Stack** | Prometheus + Grafana deployment, dashboards, and alert rules | [kubernetes/monitoring](kubernetes/monitoring/README.md) |
