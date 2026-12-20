@@ -100,7 +100,7 @@ The tests of the page also check the rooms in `look/`, the breaks and the places
 The image check is a bash script. On Windows, run it in **Git Bash**: `bash` in an ordinary PowerShell window is the one from WSL, which can't see Docker Desktop the same way.
 
 ```bash
-bash test.sh ghcr.io/jaydendh/agent-office:0.2.0
+bash test.sh ghcr.io/jaydendh/agent-office:0.2.1
 ```
 
 `test.sh` needs Docker and `curl`. It runs the image with user 1000, a read-only root (only `/tmp` and a mounted folder for `/data` can be written), no capabilities and 128 MB, and checks that:
@@ -119,7 +119,7 @@ It ends with `all checks passed`.
 ## 📦 Build it
 
 ```bash
-docker build --platform linux/amd64 -t ghcr.io/jaydendh/agent-office:0.2.0 .
+docker build --platform linux/amd64 -t ghcr.io/jaydendh/agent-office:0.2.1 .
 ```
 
 The image runs one uvicorn worker, because who is in the office is in memory (and a second worker would write the looks file too), and `--timeout-graceful-shutdown 2`, because an open stream never ends by itself. Pushing the image is a separate step, done by me.
