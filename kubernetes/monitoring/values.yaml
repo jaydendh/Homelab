@@ -7,8 +7,48 @@ grafana:
     enabled: true
     size: 2Gi
     storageClassName: local-path
+  # Set by hand on the live Service before this was in the file. Without these
+  # lines an upgrade turns the node port off, and Uptime Kuma checks Grafana
+  # through it.
+  service:
+    type: NodePort
+    nodePort: 32537
+  # A hostname for Grafana through Traefik, so the homepage can show it.
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+    hosts:
+      - grafana.home.lan
+  grafana.ini:
+    server:
+      root_url: http://grafana.home.lan
+    security:
+      # Lets the homepage show dashboards inside its own page.
+      allow_embedding: true
+    auth.anonymous:
+      # Anyone on the lab network or tailnet can view dashboards without a login,
+      # but can't change them.
+      enabled: true
+      org_role: Viewer
+
+# k3s runs the scheduler, the controller manager and kube-proxy inside its own
+# process, so Prometheus can't find them as separate pods. Their "Down" alerts
+# would fire all the time, so the three checks (and their empty dashboards)
+# are off.
+kubeScheduler:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeProxy:
+  enabled: false
 
 prometheus:
+  # Set by hand on the live Service before this was in the file. Without these
+  # lines an upgrade turns the node port off. The number is explicit because
+  # the chart's default is a different one.
+  service:
+    type: NodePort
+    nodePort: 31939
   prometheusSpec:
     retention: 15d
     storageSpec:

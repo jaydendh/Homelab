@@ -1,0 +1,251 @@
+# Homepage's whole configuration. The folder is mounted read-only at /app/config,
+# so every one of the nine files must exist, even the ones that only hold a comment.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: homepage
+  namespace: homepage
+  labels:
+    app: homepage
+data:
+  settings.yaml: |
+    title: Homelab
+    theme: dark
+    headerStyle: clean
+    statusStyle: dot
+    hideVersion: true
+    target: _blank
+    layout:
+      Apps:
+        tab: Home
+        style: row
+        columns: 4
+      Machines:
+        tab: Home
+        style: row
+        columns: 4
+      Cluster:
+        tab: Home
+        style: row
+        columns: 1
+      Links:
+        tab: Home
+        style: row
+        columns: 5
+      Grafana:
+        tab: Dashboards
+        style: row
+        columns: 1
+
+  kubernetes.yaml: |
+    # Pod status for the Claude card, read with the pod's own ServiceAccount.
+    # Ingress discovery stays off: whoever can edit an Ingress could change this page.
+    mode: cluster
+    ingress: false
+
+  widgets.yaml: |
+    - kubernetes:
+        cluster:
+          show: true
+          cpu: true
+          memory: true
+          showLabel: true
+          label: cluster
+        nodes:
+          show: true
+          cpu: true
+          memory: true
+          showLabel: true
+    - datetime:
+        text_size: xl
+        format:
+          timeStyle: short
+          dateStyle: long
+
+  docker.yaml: |
+    # Not used: nothing here talks to Docker. The file must exist.
+
+  proxmox.yaml: |
+    # Not used: megatron is out of service. The file must exist.
+
+  custom.js: |
+    // Not used. The file must exist.
+
+  custom.css: |
+    /* Dims the card for megatron, which is out of service. */
+    #megatron { opacity: 0.6; }
+    /* The two Grafana dashboards take 70% of the window's height. */
+    #dash-cluster iframe, #dash-nodes iframe { height: 70vh; }
+
+  bookmarks.yaml: |
+    - Links:
+        - GitHub:
+            - abbr: GH
+              href: https://github.com/jaydendh
+        - Homelab:
+            - abbr: HL
+              href: https://github.com/jaydendh/Homelab
+        - k3s-mcp:
+            - abbr: MC
+              href: https://github.com/jaydendh/k3s-mcp
+        - Claude:
+            - abbr: CL
+              href: https://claude.ai
+        - Tailscale:
+            - abbr: TS
+              href: https://login.tailscale.com/admin/machines
+
+  services.yaml: |
+    - Apps:
+      - Argo CD:
+          icon: argo-cd
+          description: "GitOps: deploys this repository"
+          href: http://argocd.home.lan
+          siteMonitor: http://argocd-server.argocd.svc.cluster.local/healthz
+      - Headlamp:
+          icon: headlamp
+          description: Kubernetes web UI
+          href: http://headlamp.home.lan
+          siteMonitor: http://headlamp.headlamp.svc.cluster.local/
+      - Grafana:
+          icon: grafana
+          description: Dashboards
+          href: http://grafana.home.lan
+          siteMonitor: http://monitoring-grafana.monitoring.svc.cluster.local/api/health
+      - Uptime Kuma:
+          icon: uptime-kuma
+          description: Uptime checks
+          href: http://kuma.home.lan
+          siteMonitor: http://uptime-kuma.uptime-kuma.svc.cluster.local:3001/
+      - Prometheus:
+          icon: prometheus
+          description: Metrics
+          siteMonitor: http://monitoring-kube-prometheus-prometheus.monitoring.svc.cluster.local:9090/-/healthy
+      - k3s MCP:
+          icon: mdi-robot
+          description: Lets Claude read the cluster
+          siteMonitor: http://k3s-mcp.k3s-mcp.svc.cluster.local/healthz
+      - Claude homelab:
+          icon: claude-ai
+          href: https://claude.ai/code
+          description: "Claude Code in the cluster (green: the pod runs)"
+          namespace: claude-code
+          app: claude-code
+          podSelector: app=claude-code
+
+    - Machines:
+      - jayden1:
+          icon: mdi-server
+          description: k3s control plane
+          widget:
+            type: prometheusmetric
+            url: http://monitoring-kube-prometheus-prometheus.monitoring.svc.cluster.local:9090
+            refreshInterval: 15000
+            metrics:
+              - label: CPU
+                format: {type: percent, options: {maximumFractionDigits: 0}}
+                query: '(1 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m]) * on(namespace, pod) group_left(node) kube_pod_info{node="jayden1"})) * 100'
+              - label: Memory
+                format: {type: percent, options: {maximumFractionDigits: 0}}
+                query: 'avg((1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * on(namespace, pod) group_left(node) kube_pod_info{node="jayden1"}) * 100'
+              - label: Disk
+                format: {type: percent, options: {maximumFractionDigits: 0}}
+                query: 'avg((1 - node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) * on(namespace, pod) group_left(node) kube_pod_info{node="jayden1"}) * 100'
+      - jayden2:
+          icon: mdi-server
+          description: k3s worker
+          widget:
+            type: prometheusmetric
+            url: http://monitoring-kube-prometheus-prometheus.monitoring.svc.cluster.local:9090
+            refreshInterval: 15000
+            metrics:
+              - label: CPU
+                format: {type: percent, options: {maximumFractionDigits: 0}}
+                query: '(1 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m]) * on(namespace, pod) group_left(node) kube_pod_info{node="jayden2"})) * 100'
+              - label: Memory
+                format: {type: percent, options: {maximumFractionDigits: 0}}
+                query: 'avg((1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * on(namespace, pod) group_left(node) kube_pod_info{node="jayden2"}) * 100'
+              - label: Disk
+                format: {type: percent, options: {maximumFractionDigits: 0}}
+                query: 'avg((1 - node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) * on(namespace, pod) group_left(node) kube_pod_info{node="jayden2"}) * 100'
+      - jayden3:
+          icon: mdi-server
+          description: k3s worker
+          widget:
+            type: prometheusmetric
+            url: http://monitoring-kube-prometheus-prometheus.monitoring.svc.cluster.local:9090
+            refreshInterval: 15000
+            metrics:
+              - label: CPU
+                format: {type: percent, options: {maximumFractionDigits: 0}}
+                query: '(1 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m]) * on(namespace, pod) group_left(node) kube_pod_info{node="jayden3"})) * 100'
+              - label: Memory
+                format: {type: percent, options: {maximumFractionDigits: 0}}
+                query: 'avg((1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * on(namespace, pod) group_left(node) kube_pod_info{node="jayden3"}) * 100'
+              - label: Disk
+                format: {type: percent, options: {maximumFractionDigits: 0}}
+                query: 'avg((1 - node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) * on(namespace, pod) group_left(node) kube_pod_info{node="jayden3"}) * 100'
+      - OPNsense:
+          icon: opnsense
+          description: Firewall and router
+          href: "{{HOMEPAGE_VAR_OPNSENSE_URL}}"
+          siteMonitor: "{{HOMEPAGE_VAR_OPNSENSE_URL}}"
+      - megatron:
+          id: megatron
+          icon: mdi-server-off
+          description: "Out of service: Proxmox, TrueNAS, Jellyfin"
+      # When megatron is back, delete the megatron card above and un-comment these.
+      # Each address comes from the Secret homepage-addresses, built like OPNsense's.
+      # - Proxmox:
+      #     icon: proxmox
+      #     description: Hypervisor
+      #     href: "{{HOMEPAGE_VAR_PROXMOX_URL}}"
+      #     siteMonitor: "{{HOMEPAGE_VAR_PROXMOX_URL}}"
+      # - TrueNAS:
+      #     icon: truenas
+      #     description: Storage
+      #     href: "{{HOMEPAGE_VAR_TRUENAS_URL}}"
+      #     siteMonitor: "{{HOMEPAGE_VAR_TRUENAS_URL}}"
+      # - Jellyfin:
+      #     icon: jellyfin
+      #     description: Media server
+      #     href: "{{HOMEPAGE_VAR_JELLYFIN_URL}}"
+      #     siteMonitor: "{{HOMEPAGE_VAR_JELLYFIN_URL}}"
+
+    - Cluster:
+      - Cluster health:
+          icon: mdi-heart-pulse
+          description: From Prometheus
+          widget:
+            type: prometheusmetric
+            url: http://monitoring-kube-prometheus-prometheus.monitoring.svc.cluster.local:9090
+            refreshInterval: 15000
+            metrics:
+              - label: Nodes ready
+                format: {type: number}
+                query: 'sum(kube_node_status_condition{condition="Ready",status="true"})'
+              - label: Pods with a problem
+                format: {type: number}
+                query: 'count(group by (namespace, pod) (kube_pod_status_phase{phase=~"Pending|Failed|Unknown"} > 0 or kube_pod_container_status_waiting_reason > 0)) or vector(0)'
+              - label: Alerts firing
+                format: {type: number}
+                # The "unless" part skips the one alert for megatron, which is out of
+                # service. It goes away when megatron is back.
+                query: 'count(ALERTS{alertstate="firing",severity=~"warning|critical"} unless ALERTS{alertname="TargetDown",job="scrapeConfig/monitoring/proxmox-node"}) or vector(0)'
+              - label: Fullest disk
+                format: {type: percent, options: {maximumFractionDigits: 0}}
+                query: 'max(1 - node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) * 100'
+
+    - Grafana:
+      - Cluster:
+          id: dash-cluster
+          widget:
+            type: iframe
+            name: Cluster
+            src: "http://grafana.home.lan/d/efa86fd1d0c121a26444b636a3f509a8/?kiosk&theme=dark&refresh=30s"
+      - Nodes:
+          id: dash-nodes
+          widget:
+            type: iframe
+            name: Nodes
+            src: "http://grafana.home.lan/d/7d57716318ee0dddbac5a7f451fb7753/?kiosk&theme=dark&refresh=30s"
