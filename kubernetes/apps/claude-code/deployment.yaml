@@ -74,6 +74,13 @@ spec:
             - name: settings
               mountPath: /etc/claude-code/managed-settings.d
               readOnly: true
+            # The agent office hook script and its token (see configmap-office-hook.yaml)
+            - name: office-hook
+              mountPath: /etc/agent-office/hook
+              readOnly: true
+            - name: office-token
+              mountPath: /etc/agent-office/token
+              readOnly: true
       volumes:
         - name: home
           persistentVolumeClaim:
@@ -83,3 +90,13 @@ spec:
         - name: settings
           configMap:
             name: claude-code-settings
+        - name: office-hook
+          configMap:
+            name: claude-code-office-hook
+        # Made by hand, not in Git. Optional: without it the pod starts anyway and
+        # the hook quietly does nothing. 0440 so that group 1000 (fsGroup) can read it.
+        - name: office-token
+          secret:
+            secretName: agent-office-token
+            optional: true
+            defaultMode: 0440

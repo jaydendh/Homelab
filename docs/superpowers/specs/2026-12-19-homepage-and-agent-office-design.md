@@ -1,6 +1,6 @@
 # A homepage for the lab, with a pixel office for my agents: design
 
-Status: approach and outline approved 2026-12-19. Items marked *my call* were filled in by Claude.
+Status: approach and outline approved 2026-12-19. The office has since become a 3D building: see [the 3D look design](2026-12-19-office-3d-look-design.md). This page is the history. Items marked *my call* were filled in by Claude.
 
 ## Intent
 

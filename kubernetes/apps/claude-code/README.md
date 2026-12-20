@@ -16,7 +16,7 @@ This project is part of my [Homelab](../../../README.md). I built the image and 
 | **Storage** | 10Gi `local-path` volume, mounted as the home folder |
 | **Deployed by** | [Argo CD](../../argocd/README.md), from this folder on `main` |
 | **Reached from** | The Claude app, as the session **homelab**, or a terminal with `kubectl exec` |
-| **Network access** | Outbound only, through Claude Code's Remote Control. No Service, no Ingress, no open ports |
+| **Network access** | Outbound only, through Claude Code's Remote Control, and to the [agent office](../agent-office/README.md) inside the cluster. No Service, no Ingress, no open ports |
 | **Paid for by** | My Claude subscription. There is no API key in the pod |
 | **Needs** | k3s `v1.36.8` or newer on Ubuntu 26.04. See [Known Limitations](#️-known-limitations) |
 
@@ -44,7 +44,8 @@ flowchart LR
 | [clusterrolebinding.yaml](clusterrolebinding.yaml) | Who gets that permission? |
 | [clusterrole-restart.yaml](clusterrole-restart.yaml) | What can be changed directly? |
 | [clusterrolebinding-restart.yaml](clusterrolebinding-restart.yaml) | Who gets that permission? |
-| [configmap-settings.yaml](configmap-settings.yaml) | What must it ask me about first, and whose name goes on commits? |
+| [configmap-settings.yaml](configmap-settings.yaml) | What must it ask me about first, whose name goes on commits, and which hooks report to the agent office? |
+| [configmap-office-hook.yaml](configmap-office-hook.yaml) | The script that reports to the agent office |
 | [pvc.yaml](pvc.yaml) | Where do its files live? |
 | [deployment.yaml](deployment.yaml) | How does it run? |
 
@@ -61,7 +62,20 @@ flowchart LR
 | Use the tools in its container | Use the connectors on my Claude account, such as email |
 | Write to its home folder and `/tmp` | Change anything else in its container, or run as root |
 
-The limits on the cluster, GitHub and other machines are enforced outside Claude: by RBAC, by GitHub rulesets and by the Linux user. The connectors are turned off in Claude's [managed settings](../../../images/claude-code/managed-settings.json), which a session cannot edit. [configmap-settings.yaml](configmap-settings.yaml) adds two more settings: every `kubectl delete` asks me first, and commits carry only my name. Claude's own permission prompts are a reminder for me, not a security boundary.
+The limits on the cluster, GitHub and other machines are enforced outside Claude: by RBAC, by GitHub rulesets and by the Linux user. The connectors are turned off in Claude's [managed settings](../../../images/claude-code/managed-settings.json), which a session cannot edit. [configmap-settings.yaml](configmap-settings.yaml) adds three more: every `kubectl delete` asks me first, commits carry only my name, and hooks report to the [agent office](#-the-agent-office). Claude's own permission prompts are a reminder for me, not a security boundary.
+
+---
+
+## 🏢 The Agent Office
+
+This pod is the one place that reports to the [agent office](../agent-office/README.md): my PC does not. Claude and its agents here (`scout`, `builder`, `reviewer` and `tutor` today, from `~/.claude/agents/` in the pod) show up as people in the building, at `http://office.home.lan` and in the Office tab of the [homepage](../homepage/README.md).
+
+- **How:** [70-office.json](configmap-settings.yaml) in the managed settings runs a small Node script on each Claude Code hook event. The script is in [configmap-office-hook.yaml](configmap-office-hook.yaml), mounted read-only at `/etc/agent-office/hook/`. It runs in the background, prints nothing and gives up after two seconds, so Claude does not wait for it. The one exception is the goodbye when a session closes, which runs in the foreground and may take one second at most.
+- **What is sent:** the machine name `homelab`; a hash of the session ID and, for a helper, a hash of its own ID; the helper's type (`claude` for the main session); the project folder's name; the event's name and the time; the tool's name and, for an `Agent` call, the type of helper asked for; a short cleaned description (the description Claude writes for a command or a helper, a file's name without its folder, or a skill's name); and a task text (the session's title or the title in Claude's task list). Never a prompt, a command, file content, a web address or a search. It goes to `http://agent-office.agent-office.svc.cluster.local`, inside the cluster. It also sends, for each file in `~/.claude/agents/`, the agent's name, the first sentence of its description, and its `color` and `hat`, and nothing from its instructions.
+- **The token** comes from the Secret `agent-office-token`, mounted read-only at `/etc/agent-office/token/`. It is made by [new-token.ps1](../../../images/agent-office/hook/new-token.ps1) on my PC (which keeps no copy) and is not in Git. The Secret is optional: without it, or when the office is down, the pod works exactly as before and the script does nothing. A new token, or one made after the pod started, is picked up by itself within a couple of minutes: Kubernetes refreshes a mounted Secret, and the script reads the file on every event. The pod needs no restart (deleting it would end the open homelab chat).
+- **A new agent** is made in the homelab chat: the form on the office page writes the request, and I paste it there.
+- **Permissions:** unchanged. The hooks only send; they allow or block nothing, and the pod gets no new rights.
+- **Changing the script:** edit [office-hook.mjs](../../../images/agent-office/hook/office-hook.mjs), then renew the copy with `node images/agent-office/hook/copies.test.mjs --renew`. `node --test images/agent-office/hook/` fails when the copy or the settings differ from their originals.
 
 ---
 
@@ -166,6 +180,8 @@ sudo userdel --remove claude
 - **It needs k3s `v1.36.8` or newer on Ubuntu 26.04.** Older versions stop the processes in a pod from signalling each other ([k3s issue 15079](https://github.com/k3s-io/k3s/issues/15079)), so Claude could not stop a command that hangs.
 - **It goes down with the cluster.** It cannot help to repair a cluster that is not running.
 - **Data is tied to one node, with no backup.** If that node's disk is lost, I sign in again and create new keys.
+- **No `Interrupt` in the office.** Claude Code 2.1.332 in this pod does not know that hook event (it needs 2.1.335), so after Esc a person here stays busy, or keeps a raised hand, until the next message or until they leave by themself.
+- **Anyone on my network can see the office.** That includes short, cleaned sentences about what this pod's sessions are doing.
 - **Logs and ConfigMaps are readable.** A password that an app puts in either would be visible to Claude.
 - **No NetworkPolicy.** The pod can reach every other pod and the whole lab subnet.
 - **Root on its node can read the credentials.** They are ordinary files on that node's disk.

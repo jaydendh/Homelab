@@ -24,3 +24,253 @@ data:
         "sessionUrl": false
       }
     }
+  # Reports what each session and helper does to the agent office, so they
+  # show up there as people. Needs 2 more mounts in deployment.yaml. Without the
+  # Secret agent-office-token the script finds no token and quietly does nothing.
+  # Interrupt is left out: this Claude Code version (2.1.332) does not know it.
+  70-office.json: |
+    {
+      "hooks": {
+        "SessionStart": [
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node",
+                "args": [
+                  "/etc/agent-office/hook/office-hook.mjs",
+                  "--url",
+                  "http://agent-office.agent-office.svc.cluster.local",
+                  "--machine",
+                  "homelab",
+                  "--token-file",
+                  "/etc/agent-office/token/OFFICE_TOKEN"
+                ],
+                "async": true
+              }
+            ]
+          }
+        ],
+        "UserPromptSubmit": [
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node",
+                "args": [
+                  "/etc/agent-office/hook/office-hook.mjs",
+                  "--url",
+                  "http://agent-office.agent-office.svc.cluster.local",
+                  "--machine",
+                  "homelab",
+                  "--token-file",
+                  "/etc/agent-office/token/OFFICE_TOKEN"
+                ],
+                "async": true
+              }
+            ]
+          }
+        ],
+        "PreToolUse": [
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node",
+                "args": [
+                  "/etc/agent-office/hook/office-hook.mjs",
+                  "--url",
+                  "http://agent-office.agent-office.svc.cluster.local",
+                  "--machine",
+                  "homelab",
+                  "--token-file",
+                  "/etc/agent-office/token/OFFICE_TOKEN"
+                ],
+                "async": true
+              }
+            ]
+          }
+        ],
+        "PostToolUse": [
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node",
+                "args": [
+                  "/etc/agent-office/hook/office-hook.mjs",
+                  "--url",
+                  "http://agent-office.agent-office.svc.cluster.local",
+                  "--machine",
+                  "homelab",
+                  "--token-file",
+                  "/etc/agent-office/token/OFFICE_TOKEN"
+                ],
+                "async": true
+              }
+            ]
+          }
+        ],
+        "PostToolUseFailure": [
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node",
+                "args": [
+                  "/etc/agent-office/hook/office-hook.mjs",
+                  "--url",
+                  "http://agent-office.agent-office.svc.cluster.local",
+                  "--machine",
+                  "homelab",
+                  "--token-file",
+                  "/etc/agent-office/token/OFFICE_TOKEN"
+                ],
+                "async": true
+              }
+            ]
+          }
+        ],
+        "PermissionRequest": [
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node",
+                "args": [
+                  "/etc/agent-office/hook/office-hook.mjs",
+                  "--url",
+                  "http://agent-office.agent-office.svc.cluster.local",
+                  "--machine",
+                  "homelab",
+                  "--token-file",
+                  "/etc/agent-office/token/OFFICE_TOKEN"
+                ],
+                "async": true
+              }
+            ]
+          }
+        ],
+        "Notification": [
+          {
+            "matcher": "permission_prompt",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node",
+                "args": [
+                  "/etc/agent-office/hook/office-hook.mjs",
+                  "--url",
+                  "http://agent-office.agent-office.svc.cluster.local",
+                  "--machine",
+                  "homelab",
+                  "--token-file",
+                  "/etc/agent-office/token/OFFICE_TOKEN"
+                ],
+                "async": true
+              }
+            ]
+          }
+        ],
+        "Stop": [
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node",
+                "args": [
+                  "/etc/agent-office/hook/office-hook.mjs",
+                  "--url",
+                  "http://agent-office.agent-office.svc.cluster.local",
+                  "--machine",
+                  "homelab",
+                  "--token-file",
+                  "/etc/agent-office/token/OFFICE_TOKEN"
+                ],
+                "async": true
+              }
+            ]
+          }
+        ],
+        "StopFailure": [
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node",
+                "args": [
+                  "/etc/agent-office/hook/office-hook.mjs",
+                  "--url",
+                  "http://agent-office.agent-office.svc.cluster.local",
+                  "--machine",
+                  "homelab",
+                  "--token-file",
+                  "/etc/agent-office/token/OFFICE_TOKEN"
+                ],
+                "async": true
+              }
+            ]
+          }
+        ],
+        "SubagentStart": [
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node",
+                "args": [
+                  "/etc/agent-office/hook/office-hook.mjs",
+                  "--url",
+                  "http://agent-office.agent-office.svc.cluster.local",
+                  "--machine",
+                  "homelab",
+                  "--token-file",
+                  "/etc/agent-office/token/OFFICE_TOKEN"
+                ],
+                "async": true
+              }
+            ]
+          }
+        ],
+        "SubagentStop": [
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node",
+                "args": [
+                  "/etc/agent-office/hook/office-hook.mjs",
+                  "--url",
+                  "http://agent-office.agent-office.svc.cluster.local",
+                  "--machine",
+                  "homelab",
+                  "--token-file",
+                  "/etc/agent-office/token/OFFICE_TOKEN"
+                ],
+                "async": true
+              }
+            ]
+          }
+        ],
+        "SessionEnd": [
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node",
+                "args": [
+                  "/etc/agent-office/hook/office-hook.mjs",
+                  "--url",
+                  "http://agent-office.agent-office.svc.cluster.local",
+                  "--machine",
+                  "homelab",
+                  "--token-file",
+                  "/etc/agent-office/token/OFFICE_TOKEN"
+                ],
+                "timeout": 1
+              }
+            ]
+          }
+        ]
+      }
+    }

@@ -85,6 +85,11 @@ for n in "dash-cluster" "dash-nodes" "grafana.home.lan/d/"; do
   grep -q "$n" "$work/services" || fail "/api/services lacks the dashboard: $n"
 done
 grep -q "tab: Dashboards" "$work/config/settings.yaml" || fail "settings.yaml has no Dashboards tab"
+# The Office tab: its group, the frame, and the Agent office card.
+grep -q "tab: Office" "$work/config/settings.yaml" || fail "settings.yaml has no Office tab"
+for n in "Agent office" "\"id\":\"office\"" "\"src\":\"http://office.home.lan\"" "\"href\":\"http://office.home.lan\""; do
+  grep -q -F "$n" "$work/services" || fail "/api/services lacks the office: $n"
+done
 [ "$(get wrong.example "$work/wrong" /api/services)" != 200 ] || fail "a wrong host got 200"
 
 # 6. The log must show no write failures.

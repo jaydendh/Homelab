@@ -1,0 +1,75 @@
+# The agent office at http://office.home.lan: one pod, everything in memory.
+#
+# Needs a Secret that is NOT in Git. new-token.ps1 (in images/agent-office/hook/)
+# creates it and never shows the token; see README.md. By hand it would be:
+#   kubectl -n agent-office create secret generic agent-office-token \
+#     --from-literal=OFFICE_TOKEN=<token>
+# Without the Secret the pod does not start (CreateContainerConfigError).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent-office
+  namespace: agent-office
+  labels:
+    app: agent-office
+spec:
+  replicas: 1               # one copy only: who is in the office lives in this pod's memory
+  strategy:
+    type: Recreate          # stop the old pod first, so two offices never run side by side
+  selector:
+    matchLabels:
+      app: agent-office
+  template:
+    metadata:
+      labels:
+        app: agent-office
+    spec:
+      automountServiceAccountToken: false   # the app never talks to the Kubernetes API
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000     # appuser, from the Dockerfile
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: agent-office
+          image: ghcr.io/jaydendh/agent-office:0.1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: OFFICE_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: agent-office-token
+                  key: OFFICE_TOKEN
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

@@ -16,16 +16,16 @@ This project is part of my [Homelab](../../../README.md). It's plain manifests, 
 | **Deployed by** | [Argo CD](../../argocd/README.md), from this folder on `main` |
 | **Configuration** | One ConfigMap, mounted as a folder |
 
-The page has two tabs. `Home` has four groups:
+The page has three tabs. `Home` has four groups:
 
 | Group | Shows |
 |---|---|
-| Apps | Argo CD, Headlamp, Grafana, Uptime Kuma, Prometheus, k3s MCP and the Claude pod, each with a dot that says whether it answers |
+| Apps | Argo CD, Headlamp, Grafana, Uptime Kuma, Prometheus, k3s MCP, the agent office and the Claude pod, each with a dot that says whether it answers |
 | Machines | The three nodes with CPU, memory and disk, OPNsense, and a dimmed card for megatron |
 | Cluster | Nodes ready, pods with a problem, alerts firing, and the fullest disk |
 | Links | GitHub, the Homelab and k3s-mcp repositories, Claude, and the Tailscale admin page |
 
-The second tab, `Dashboards`, shows two [Grafana](../../monitoring/README.md) dashboards inside the page, *Compute Resources / Cluster* and *Node Exporter / Nodes*.
+The second tab, `Dashboards`, shows two [Grafana](../../monitoring/README.md) dashboards inside the page, *Compute Resources / Cluster* and *Node Exporter / Nodes*. The third tab, `Office`, shows the [agent office](../agent-office/README.md), a 3D office where the Claude in my homelab and its helpers are people, and agents with nothing to do are on a break.
 
 ---
 
@@ -72,6 +72,12 @@ Each widget's service has an `id` (`dash-cluster`, `dash-nodes`), and `custom.cs
 
 ---
 
+## 🏢 The Office tab
+
+The tab is the `Agents` group, with one `iframe` widget, the service `Office` with `id: office`. `custom.css` makes its frame 80% of the window's height. The browser loads `http://office.home.lan` directly, so Homepage never proxies it. The office only allows `http://home.home.lan` as the parent of its frame (its `frame-ancestors`), so the tab works from that address and nowhere else. There is also an `Agent office` card in the Apps group, with a dot from the office's `/healthz`.
+
+---
+
 ## 🔐 The addresses Secret
 
 This repository is public, so OPNsense's address isn't in it. It lives in a Secret called `homepage-addresses`, which I create by hand and which isn't in Git:
@@ -115,7 +121,8 @@ The pod runs as user 1000 with a read-only root, no Linux capabilities and no pr
 ## ⚠️ Known Limitations
 
 - **HTTP only.** There's no TLS certificate yet.
-- **No login.** Anyone on the lab network or tailnet can open the page, and see the Grafana dashboards.
+- **No login.** Anyone on the lab network or tailnet can open the page, and see the Grafana dashboards and the agent office.
 - **The Dashboards tab needs Grafana.** If Grafana is down, the two frames are empty.
+- **The Office tab needs the agent office.** If it is down, the frame is empty.
 - **Homepage refuses hosts it doesn't know.** The page works as `home.home.lan`, not as `localhost` through a port-forward, unless that name is added to `HOMEPAGE_ALLOWED_HOSTS` in the Deployment.
 - **One copy.** If the pod restarts, the page is away for a few seconds.

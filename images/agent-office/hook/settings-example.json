@@ -1,0 +1,265 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "C:/Users/YOU/.claude/agent-office/office-hook.mjs",
+              "--url",
+              "http://office.home.lan",
+              "--machine",
+              "pc",
+              "--token-file",
+              "C:/Users/YOU/.claude/agent-office/token"
+            ],
+            "async": true
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "C:/Users/YOU/.claude/agent-office/office-hook.mjs",
+              "--url",
+              "http://office.home.lan",
+              "--machine",
+              "pc",
+              "--token-file",
+              "C:/Users/YOU/.claude/agent-office/token"
+            ],
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "C:/Users/YOU/.claude/agent-office/office-hook.mjs",
+              "--url",
+              "http://office.home.lan",
+              "--machine",
+              "pc",
+              "--token-file",
+              "C:/Users/YOU/.claude/agent-office/token"
+            ],
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "C:/Users/YOU/.claude/agent-office/office-hook.mjs",
+              "--url",
+              "http://office.home.lan",
+              "--machine",
+              "pc",
+              "--token-file",
+              "C:/Users/YOU/.claude/agent-office/token"
+            ],
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "C:/Users/YOU/.claude/agent-office/office-hook.mjs",
+              "--url",
+              "http://office.home.lan",
+              "--machine",
+              "pc",
+              "--token-file",
+              "C:/Users/YOU/.claude/agent-office/token"
+            ],
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "C:/Users/YOU/.claude/agent-office/office-hook.mjs",
+              "--url",
+              "http://office.home.lan",
+              "--machine",
+              "pc",
+              "--token-file",
+              "C:/Users/YOU/.claude/agent-office/token"
+            ],
+            "async": true
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "C:/Users/YOU/.claude/agent-office/office-hook.mjs",
+              "--url",
+              "http://office.home.lan",
+              "--machine",
+              "pc",
+              "--token-file",
+              "C:/Users/YOU/.claude/agent-office/token"
+            ],
+            "async": true
+          }
+        ],
+        "matcher": "permission_prompt"
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "C:/Users/YOU/.claude/agent-office/office-hook.mjs",
+              "--url",
+              "http://office.home.lan",
+              "--machine",
+              "pc",
+              "--token-file",
+              "C:/Users/YOU/.claude/agent-office/token"
+            ],
+            "async": true
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "C:/Users/YOU/.claude/agent-office/office-hook.mjs",
+              "--url",
+              "http://office.home.lan",
+              "--machine",
+              "pc",
+              "--token-file",
+              "C:/Users/YOU/.claude/agent-office/token"
+            ],
+            "async": true
+          }
+        ]
+      }
+    ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "C:/Users/YOU/.claude/agent-office/office-hook.mjs",
+              "--url",
+              "http://office.home.lan",
+              "--machine",
+              "pc",
+              "--token-file",
+              "C:/Users/YOU/.claude/agent-office/token"
+            ],
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "C:/Users/YOU/.claude/agent-office/office-hook.mjs",
+              "--url",
+              "http://office.home.lan",
+              "--machine",
+              "pc",
+              "--token-file",
+              "C:/Users/YOU/.claude/agent-office/token"
+            ],
+            "async": true
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "C:/Users/YOU/.claude/agent-office/office-hook.mjs",
+              "--url",
+              "http://office.home.lan",
+              "--machine",
+              "pc",
+              "--token-file",
+              "C:/Users/YOU/.claude/agent-office/token"
+            ],
+            "async": true
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "C:/Users/YOU/.claude/agent-office/office-hook.mjs",
+              "--url",
+              "http://office.home.lan",
+              "--machine",
+              "pc",
+              "--token-file",
+              "C:/Users/YOU/.claude/agent-office/token"
+            ],
+            "timeout": 1
+          }
+        ]
+      }
+    ]
+  }
+}
