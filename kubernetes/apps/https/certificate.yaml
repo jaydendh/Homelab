@@ -1,0 +1,21 @@
+# One wildcard certificate for every page of the lab. A new app needs no
+# certificate of its own, only a host name under lab.crimsonbadger.org.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: lab
+  namespace: https
+spec:
+  secretName: lab-tls
+  dnsNames:
+    - "*.lab.crimsonbadger.org"
+  issuerRef:
+    name: letsencrypt
+    kind: Issuer
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    # A new key at every renewal
+    rotationPolicy: Always
+  # No duration or renewBefore: cert-manager renews after two thirds of the
+  # lifetime, and Let's Encrypt shortens that lifetime over the next years.

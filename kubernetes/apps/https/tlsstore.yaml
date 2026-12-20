@@ -1,0 +1,11 @@
+# Makes Traefik use the lab certificate for every Ingress, instead of the one it
+# made itself. Traefik only reads a TLSStore called "default", and there can be
+# only one in the cluster.
+apiVersion: traefik.io/v1alpha1
+kind: TLSStore
+metadata:
+  name: default
+  namespace: https
+spec:
+  defaultCertificate:
+    secretName: lab-tls

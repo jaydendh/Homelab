@@ -1,0 +1,26 @@
+# Asks Let's Encrypt for certificates and proves the domain through Cloudflare DNS.
+# An Issuer, not a ClusterIssuer: it only works in this namespace, where the
+# Cloudflare token lives.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: letsencrypt
+  namespace: https
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    # No e-mail on purpose: it is optional and this repository is public.
+    privateKeySecretRef:
+      # cert-manager makes this account key itself
+      name: letsencrypt-account
+    solvers:
+      - selector:
+          # Only this domain, so the token is never tried for another one
+          dnsZones:
+            - crimsonbadger.org
+        dns01:
+          cloudflare:
+            apiTokenSecretRef:
+              # Made by new-token.ps1, never kept in Git
+              name: cloudflare-api-token
+              key: api-token
