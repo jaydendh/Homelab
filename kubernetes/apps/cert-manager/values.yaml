@@ -1,0 +1,50 @@
+# Settings for the upstream chart go under "cert-manager:", because it is a
+# dependency of this wrapper chart. Only values that differ from the
+# chart's defaults are listed.
+cert-manager:
+  crds:
+    enabled: true
+    # Deleting the chart must never delete the CRDs: that would delete every
+    # Certificate with them.
+    keep: true
+
+  global:
+    leaderElection:
+      # The default is kube-system. Keep it in the app's own namespace.
+      namespace: cert-manager
+
+  # A one-time Job that Argo CD would run again at every sync.
+  startupapicheck:
+    enabled: false
+
+  extraArgs:
+    # OPNsense answers every name under the lab's domain itself, so asking it
+    # would hide the proof Let's Encrypt needs. Ask Cloudflare's public DNS
+    # instead, over HTTPS and by name (this repository keeps no IP addresses).
+    - --dns01-recursive-nameservers-only
+    - --dns01-recursive-nameservers=https://cloudflare-dns.com/dns-query
+
+  # Memory limits leave room; no CPU limits, like the other apps.
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      memory: 192Mi
+
+  webhook:
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+      limits:
+        memory: 128Mi
+
+  # The biggest one: it reads the metadata of every Secret and every CRD.
+  cainjector:
+    resources:
+      requests:
+        cpu: 10m
+        memory: 96Mi
+      limits:
+        memory: 384Mi

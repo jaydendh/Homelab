@@ -162,6 +162,7 @@ Each project below is deployed on this infrastructure. Some are documented in th
 | **Homepage** | One page for the lab: apps with status dots, machines, cluster numbers and links | [kubernetes/apps/homepage](kubernetes/apps/homepage/README.md) |
 | **Agent office** | A cozy 3D office building that shows my homelab's Claude agents as people, fed by Claude Code hooks | [kubernetes/apps/agent-office](kubernetes/apps/agent-office/README.md) |
 | **Headlamp** | Kubernetes web UI, installed by Argo CD from the upstream Helm chart through a small wrapper chart | [kubernetes/apps/headlamp](kubernetes/apps/headlamp/README.md) |
+| **cert-manager** | Gets and renews TLS certificates from Let's Encrypt for the lab, installed by Argo CD from the upstream Helm chart through a small wrapper chart | [kubernetes/apps/cert-manager](kubernetes/apps/cert-manager/README.md) |
 | **Media Automation Stack** | Containerized media pipeline (Sonarr, Radarr, Prowlarr, qBittorrent, Jellyseerr) on k3s with automated malware scanning (ClamAV) | _link_ |
 | **Monitoring Stack** | Prometheus + Grafana deployment, dashboards, and alert rules | [kubernetes/monitoring](kubernetes/monitoring/README.md) |
 | _more coming_ | | |
