@@ -8,7 +8,11 @@
 #      script writes no file at all.
 #   3. Creates or replaces the Secret agent-office-token (key OFFICE_TOKEN) in
 #      the namespaces agent-office and claude-code. It builds the Secret text
-#      itself and pipes it to `kubectl apply -n <namespace> -f -`.
+#      itself and pipes it to `kubectl apply --server-side -n <namespace> -f -`.
+#      Server-side apply keeps no copy of the Secret in an annotation. Earlier
+#      versions used client-side apply, which left the token in the annotation
+#      last-applied-configuration (shown by `kubectl describe` and Headlamp), so
+#      the script removes that annotation too.
 #   4. Only with -KeepOnThisPc, once both Secrets are set, the token is also
 #      written to ~/.claude/agent-office/token (a file only you can read), for a
 #      machine that reports to the office. Without the switch no token stays on
@@ -111,10 +115,13 @@ catch {
 
 # 3. The Secret in each namespace. The text holds the token, so it is only
 #    piped to kubectl and never printed. `apply -n` sets the namespace.
+#    Server-side apply, because client-side apply copies the whole Secret, token
+#    included, into the annotation last-applied-configuration. Server-side apply
+#    does not remove an old copy, so that annotation is removed after each apply.
 $done = @()
 foreach ($ns in $namespaces) {
     $yaml = @('apiVersion: v1', 'kind: Secret', 'metadata:', "  name: $secretName", 'type: Opaque', 'data:', "  ${secretKey}: $data")
-    $code = Invoke-Kubectl @('apply', '-n', $ns, '-f', '-') $yaml
+    $code = Invoke-Kubectl @('apply', '--server-side', '--force-conflicts', '--field-manager=new-token', '-n', $ns, '-f', '-') $yaml
     $yaml = $null
     if ($code -ne 0) {
         $set = if ($done) { "The Secret in $($done -join ', ') already has the new token, so the two don't match." } else { 'No Secret was changed.' }
@@ -122,6 +129,13 @@ foreach ($ns in $namespaces) {
     }
     $done += $ns
     Write-Output "Secret $secretName is set in $ns."
+    # A trailing minus removes the key. If the key is already gone that is fine.
+    # A failure here (for example no right to annotate) does not stop the script,
+    # the new token is already set, but it is said out loud.
+    $annotation = 'kubectl.kubernetes.io/last-applied-configuration'
+    if ((Invoke-Kubectl @('annotate', 'secret', $secretName, '-n', $ns, "$annotation-")) -ne 0) {
+        Write-Warning "Could not remove the annotation $annotation from the Secret in $ns. Check it, see the README."
+    }
 }
 
 # 4. Without -KeepOnThisPc nothing was written. With it, the token goes to the file now.

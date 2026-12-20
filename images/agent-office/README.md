@@ -152,6 +152,13 @@ In the homelab the token is a mounted Secret. The script's own tests are in `hoo
 
 Only the homelab reports today. For another machine: copy `hook/office-hook.mjs` (Node 24 or newer), on my PC run `new-token.ps1 -KeepOnThisPc` (a new token in both Secrets, plus the file `~/.claude/agent-office/token`), delete the `agent-office` pod so it reads it, copy the file to the same place on that machine (and on every other one that reports; delete it on my PC if my PC doesn't report), repeat after every new token, add the `hooks` block of `hook/settings-example.json` to its Claude settings with a new `--machine` name, and use Claude Code 2.1.335 or newer (older versions don't know `Interrupt`). Details are in the [lab README](../../kubernetes/apps/agent-office/README.md#-connect-another-machine). On Windows a hanging name lookup can keep the hook alive for longer than its 2 seconds.
 
+Earlier versions of `new-token.ps1` used client-side apply, which left a copy of the token in the annotation `kubectl.kubernetes.io/last-applied-configuration` (`kubectl describe secret` and Headlamp show it). This version uses server-side apply and removes that annotation. Run it once: it makes a new token and removes the old copy. Then delete the `agent-office` pod so it reads the new token. To check, list only the annotation names (never the values), in both namespaces; `kubectl.kubernetes.io/last-applied-configuration` must not be listed:
+
+```
+kubectl get secret agent-office-token -n agent-office -o go-template='{{range $k, $v := .metadata.annotations}}{{println $k}}{{end}}'
+kubectl get secret agent-office-token -n claude-code -o go-template='{{range $k, $v := .metadata.annotations}}{{println $k}}{{end}}'
+```
+
 ## ⚠️ Known limits
 
 - A browser without WebGL shows the lists, the cards and the form to add an agent, but not the building.
