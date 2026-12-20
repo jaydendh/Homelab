@@ -1,4 +1,5 @@
-# The agent office at http://office.home.lan: one pod, everything in memory.
+# The agent office at http://office.home.lan: one pod. Who is in the office is in memory;
+# the looks I chose are in /data/looks.json, on a volume (pvc.yaml).
 #
 # Needs a Secret that is NOT in Git. new-token.ps1 (in images/agent-office/hook/)
 # creates it and never shows the token; see README.md. By hand it would be:
@@ -13,9 +14,9 @@ metadata:
   labels:
     app: agent-office
 spec:
-  replicas: 1               # one copy only: who is in the office lives in this pod's memory
+  replicas: 1               # one copy only: who is in the office lives in this pod's memory, and the volume is ReadWriteOnce
   strategy:
-    type: Recreate          # stop the old pod first, so two offices never run side by side
+    type: Recreate          # stop the old pod first, so two offices never run side by side (and never both write the volume)
   selector:
     matchLabels:
       app: agent-office
@@ -30,11 +31,12 @@ spec:
         runAsNonRoot: true
         runAsUser: 1000     # appuser, from the Dockerfile
         runAsGroup: 1000
+        fsGroup: 1000       # makes /data writable for user 1000
         seccompProfile:
           type: RuntimeDefault
       containers:
         - name: agent-office
-          image: ghcr.io/jaydendh/agent-office:0.1.0
+          image: ghcr.io/jaydendh/agent-office:0.2.0
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
@@ -45,6 +47,8 @@ spec:
                 secretKeyRef:
                   name: agent-office-token
                   key: OFFICE_TOKEN
+            - name: LOOKS_FILE
+              value: /data/looks.json
           readinessProbe:
             httpGet:
               path: /healthz
@@ -70,6 +74,11 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            - name: data
+              mountPath: /data      # the only place that keeps anything: the looks file
       volumes:
         - name: tmp
           emptyDir: {}
+        - name: data
+          persistentVolumeClaim:
+            claimName: agent-office

@@ -1,9 +1,11 @@
-"""Who is doing what in the office: events in, people out. Everything is in memory."""
+"""Who is doing what in the office: events in, people out. Only looks are kept on disk (see looks.py)."""
 
 import time
 from typing import Callable, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from app.looks import Look, Looks
 
 EventName = Literal[
     "SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure",
@@ -158,8 +160,9 @@ def _tool_state(tool: str) -> str:
 
 
 class Office:
-    def __init__(self, clock: Callable[[], float] = time.time):
+    def __init__(self, clock: Callable[[], float] = time.time, looks: Looks | None = None):
         self._clock = clock
+        self._looks = looks if looks is not None else Looks()
         self._people: dict[str, _Person] = {}
         # id -> (client time of its goodbye, whether it is still gone)
         self._ended: dict[str, tuple[int, bool]] = {}
@@ -400,6 +403,27 @@ class Office:
     def teams(self) -> dict[str, list[dict]]:
         return {m: [dict(a) for a in agents] for m, agents in self._teams.items()}
 
+    def _knows(self, machine: str, name: str) -> bool:
+        if self._looks.get(machine, name) is not None:
+            return True
+        if any(a["name"] == name for a in self._teams.get(machine, [])):
+            return True
+        here = [p for p in self._people.values() if p.machine == machine]
+        if any(p.role == name for p in here):
+            return True
+        return name == "claude" and bool(here or machine in self._teams)
+
+    def set_look(self, machine: str, name: str, look: Look | None) -> bool:
+        """Keep a look (or forget it with None). False when nobody of that name is known.
+
+        Raises OSError when the look can't be written: nothing has changed then.
+        """
+        self._expire(self.now())
+        if not self._knows(machine, name):
+            return False
+        self._looks.set(machine, name, look)
+        return True
+
     def snapshot(self) -> dict:
         """What the page needs, without the time."""
-        return {"people": self.people(), "teams": self.teams()}
+        return {"people": self.people(), "teams": self.teams(), "looks": self._looks.all()}

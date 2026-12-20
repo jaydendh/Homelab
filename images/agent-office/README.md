@@ -11,9 +11,11 @@ This is the code. How it runs in the lab (manifests, the Secret, adding agents, 
 | Path | Job |
 |---|---|
 | `app/main.py` | The FastAPI server: routes, the token check, the live stream |
-| `app/office.py` | Who is in the office, what they do, and when they leave (all in memory) |
+| `app/office.py` | Who is in the office, what they do, and when they leave (in memory) |
+| `app/looks.py` | The looks I chose with the form "Change look", and the one JSON file that keeps them |
 | `app/static/` | The page: HTML, CSS and plain JavaScript modules, drawn with three.js. Nothing is loaded from the internet |
 | `app/static/world.js`, `people.js`, `scene.js` | The 3D building, the people in it, and who is where and doing what |
+| `app/static/looks.js` | What the page knows about looks: the same lists as `app/looks.py`, and how somebody looks without a saved look |
 | `app/static/staff.js`, `space.js`, `stagebits.js` | `staff.js` adds the agents who have nothing to do (an agent keeps one id, at work or not); `space.js` turns the floor plan (`plan()` in `scene.js`) into places in the 3D building; `stagebits.js` holds small decisions of the stage, such as who gets the wheel and a finger's drag, and how full the loading bar is |
 | `app/static/look/` | The rooms, made in Blender: `rooms.json` holds their shapes and colors, the `.webp` pictures how the light falls. At most 7 MB |
 | `app/static/vendor/` | three.js and its license |
@@ -34,12 +36,29 @@ This is the code. How it runs in the lab (manifests, the Secret, adding agents, 
 |---|---|---|
 | `POST /api/events` | Agents, with a bearer token | One event. Unknown fields, long texts and bodies over 4 KB are refused |
 | `PUT /api/team` | Agents, with a bearer token | Replaces the list of agents of one machine. At most 16 KB |
-| `GET /api/people` | Anyone on the network | Everyone in the office now, and the team of each machine |
+| `PUT /api/look` | Anyone on the network, no token | Saves how one person looks, or forgets it with `"look": null`. At most 1 KB. See [Looks](#-looks) |
+| `GET /api/people` | Anyone on the network | Everyone in the office now, the team of each machine, and the looks I chose |
 | `GET /api/stream` | Anyone on the network | The same again after every change (server-sent events) |
 | `GET /healthz` | Kubernetes | `{"status":"ok"}` |
 | `GET /` | Browser | The page. Files it needs are under `/static`. Both say `Cache-Control: no-cache`, so after an update the browser never mixes old and new files |
 
-The server needs the environment variable `OFFICE_TOKEN` and stops at start-up without it.
+The server needs the environment variable `OFFICE_TOKEN` and stops at start-up without it. The environment variable `LOOKS_FILE` is the path of the file that keeps the looks; without it (or empty) looks are only in memory.
+
+## 🎨 Looks
+
+Every person has a look by default (from the agent's file, or from the name). The card of a person, and the card of Claude's empty office, has a button **Change look**. It opens a form with the face, the jumper, what they wear, the hair, the hair color and the skin. **Save** sends `PUT /api/look`, and every open page shows the new look at once. **Back to default** puts the form back to the look they would have without me, and saving that forgets my choice.
+
+```json
+{"machine": "homelab", "name": "scout", "look": {"color": "blue", "hat": "crown", "cut": "bun", "hair": "blond", "skin": "tan"}}
+```
+
+- `name` is the role (`scout`), and Claude's own sessions are `claude`. A look belongs to a name on a machine, so `builder` and `builder 2` look the same, and one look for `claude` counts for every chat on that machine. Without a saved look, every chat keeps its own hair and skin.
+- All five keys are needed. Allowed words: `color` is `red` `blue` `green` `yellow` `purple` `orange` `pink` `cyan` or `clay`; `hat` is `none` `cap` `helmet` `glasses` `graduation` `beanie` `headphones` `crown` `chef` or `bow`; `cut` is `long` `bun` or `short`; `hair` is `brown` `black` `chestnut` `blond` `purple` or `red`; `skin` is `light` `tan` `brown` or `dark`.
+- Answers: 204 saved, 404 nobody of that name is in the office on that machine (a team agent, somebody there now, `claude` on a machine that has a team or somebody, or a name that already has a saved look), 413 body over 1 KB, 422 not a valid look, 503 it could not be written to the disk (nothing changed).
+- **No token.** Anybody who can reach the office can change a look, but only from these lists and only for somebody the office knows. Another website can't do it from my browser: a `PUT` with a JSON body from another origin needs a permission that this server never gives.
+- **The file.** `LOOKS_FILE` holds `{"version": 1, "looks": [...]}`. A save writes a temporary file next to it and then replaces it, so a crash can't leave half a file. At most 200 looks are kept: the one that was changed longest ago goes. A missing file is fine. Entries that aren't valid are skipped. A file that isn't a looks file is renamed to `looks.json.bad` (with a line in the log), the office starts without looks, and the next save doesn't destroy it. If the file can't be written, the office still works and a save answers 503.
+- **Back to default without the form:** send `"look": null`, for example in Git Bash `curl -X PUT -H 'Content-Type: application/json' -d '{"machine":"homelab","name":"scout","look":null}' http://office.home.lan/api/look`.
+- The server runs one worker, and the route is `async`, so it runs in the event loop and nothing else changes the looks meanwhile. The short file write inside it is on purpose.
 
 ---
 
@@ -81,12 +100,15 @@ The tests of the page also check the rooms in `look/`, the breaks and the places
 The image check is a bash script. On Windows, run it in **Git Bash**: `bash` in an ordinary PowerShell window is the one from WSL, which can't see Docker Desktop the same way.
 
 ```bash
-bash test.sh ghcr.io/jaydendh/agent-office:0.1.0
+bash test.sh ghcr.io/jaydendh/agent-office:0.2.0
 ```
 
-`test.sh` needs Docker and `curl`. It runs the image with user 1000, a read-only root, no capabilities and 128 MB, and checks that:
+`test.sh` needs Docker and `curl`. It runs the image with user 1000, a read-only root (only `/tmp` and a mounted folder for `/data` can be written), no capabilities and 128 MB, and checks that:
 
 - an event with the token is accepted, and one without it is refused;
+- a look is saved without a token, shows in `/api/people`, a wrong look is refused (422) and so is a look for somebody unknown (404);
+- the look is still there after the container was stopped and a new one started with the same folder;
+- with a looks file in a place that can't be written, the office is healthy and a save answers 503;
 - the page and every file in `app/static/` are served (it looks at the folder when it runs), with the right type (`.js`, `.json`, `.webp`, `.css`) and `Cache-Control: no-cache`, and the three.js license is there;
 - the image holds no tests, no `hook/`, no `art/`, no `.env`, no token-like text and no environment variable named like a secret;
 - a container without `OFFICE_TOKEN` stops by itself;
@@ -97,10 +119,10 @@ It ends with `all checks passed`.
 ## 📦 Build it
 
 ```bash
-docker build --platform linux/amd64 -t ghcr.io/jaydendh/agent-office:0.1.0 .
+docker build --platform linux/amd64 -t ghcr.io/jaydendh/agent-office:0.2.0 .
 ```
 
-The image runs one uvicorn worker, because everything is in memory, and `--timeout-graceful-shutdown 2`, because an open stream never ends by itself. Pushing the image is a separate step, done by me.
+The image runs one uvicorn worker, because who is in the office is in memory (and a second worker would write the looks file too), and `--timeout-graceful-shutdown 2`, because an open stream never ends by itself. Pushing the image is a separate step, done by me.
 
 ---
 
@@ -133,5 +155,5 @@ Only the homelab reports today. For another machine: copy `hook/office-hook.mjs`
 ## ⚠️ Known limits
 
 - A browser without WebGL shows the lists, the cards and the form to add an agent, but not the building.
-- People are only in memory. A restart empties the office until the next event.
-- Anyone on the network can look at the page and the stream. Only the fields above are in it.
+- People are only in memory. A restart empties the office until the next event. Only the looks I chose are kept, in the file `LOOKS_FILE` points to.
+- Anyone on the network can look at the page and the stream. Only the fields above and the looks are in it. Anyone on the network can also change how a person looks (no token), within the fixed lists.

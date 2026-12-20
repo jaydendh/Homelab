@@ -10,13 +10,13 @@ This project is part of my [Homelab](../../../README.md). It's plain manifests, 
 
 | | |
 |---|---|
-| **App** | The agent office, `ghcr.io/jaydendh/agent-office:0.1.0` (public image) |
+| **App** | The agent office, `ghcr.io/jaydendh/agent-office:0.2.0` (public image) |
 | **Namespace** | `agent-office` |
 | **URL** | `http://office.home.lan` (lab network and tailnet only) |
 | **Deployed by** | [Argo CD](../../argocd/README.md), from this folder on `main` |
 | **Needs** | The Secret `agent-office-token`, made by hand and not in Git |
 
-The pod keeps who is in the office in memory. Only the Claude in my homelab (the `claude-code` pod) reports to it, with its agents from the pod's `~/.claude/agents/` (`scout`, `builder`, `reviewer` and `tutor` today). My PC does not report. Events come from Claude Code hooks in that pod, and the page streams the result.
+The pod keeps who is in the office in memory. The only thing it keeps on disk is how I chose people to look (see [Change how someone looks](#-change-how-someone-looks)). Only the Claude in my homelab (the `claude-code` pod) reports to it, with its agents from the pod's `~/.claude/agents/` (`scout`, `builder`, `reviewer` and `tutor` today). My PC does not report. Events come from Claude Code hooks in that pod, and the page streams the result.
 
 ---
 
@@ -24,7 +24,8 @@ The pod keeps who is in the office in memory. Only the Claude in my homelab (the
 
 | File | Job |
 |---|---|
-| [deployment.yaml](deployment.yaml) | One locked-down pod. `Recreate`, so two offices never run at once. No ServiceAccount token. The token comes from the Secret |
+| [deployment.yaml](deployment.yaml) | One locked-down pod. `Recreate`, so two offices never run at once. No ServiceAccount token. The token comes from the Secret. `fsGroup: 1000` makes the volume writable for the app |
+| [pvc.yaml](pvc.yaml) | A 100 MB volume, mounted at `/data`. It holds `looks.json`, the looks I chose. See below |
 | [service.yaml](service.yaml) | Port 80 inside the cluster, to the container's port 8000 |
 | [ingress.yaml](ingress.yaml) | Traefik sends `office.home.lan` to the Service |
 
@@ -40,13 +41,24 @@ powershell -ExecutionPolicy Bypass -File images/agent-office/hook/new-token.ps1
 
 It creates the namespace `agent-office` if it is missing. Without the Secret, the pod stays in `CreateContainerConfigError`. After a new token, delete the `agent-office` pod so it reads it (it gets the token as an environment variable). The Claude pod needs no restart: its script reads the mounted file on every event, and the file updates by itself within a couple of minutes. Deleting that pod would only end the open homelab chat.
 
-The token only allows sending events and the list of agents. Looking at the office needs no token.
+The token only allows sending events and the list of agents. Looking at the office needs no token, and neither does changing how someone looks.
 
 ---
 
+## 🎨 Change how someone looks
+
+The card of a person, and the card of Claude's empty office, has a button **Change look**. The form shows the face while I choose the jumper (9 colors), what they wear, the hair (long, bun or short), the hair color and the skin. **Save** changes the person at once on every device that has the office open. **Back to default** sets the form to the look they would have without me, and saving that forgets my choice. The wall and the rug of their office follow the jumper.
+
+- A saved look wins over the agent's file. Somebody who was never changed looks as before.
+- A look belongs to a name on a machine: `builder` and `builder 2` look the same, and one look for Claude counts for every chat on that machine.
+- **Who may change it:** anybody on the lab network or my tailnet, with no token. They can only pick from the fixed lists, only for somebody the office knows, and nothing else in the office or the cluster can be changed this way.
+- **Where it is kept:** in `/data/looks.json` on the volume of [pvc.yaml](pvc.yaml) (at most 200 looks). It survives a restart, a deleted pod and an update. If the file is broken, the office starts without looks and keeps the broken file as `looks.json.bad`. The route and the file are described in the [code's README](../../../images/agent-office/README.md#-looks).
+- **The pod stays with its volume.** The volume is made on the node where the pod first starts, and a `ReadWriteOnce` volume of the default storage class stays on that node. If that node is down, the office stays down until it is back.
+- **Back to default without the form:** send `"look": null` for that person (the command is in the code's README).
+
 ## 🧑‍💼 Add an agent
 
-The page has a form for it. It sends nothing itself: it writes a request that I paste into the homelab chat in the Claude app. Claude there makes the agent file in the pod's `~/.claude/agents/`, and the agent gets an office with my next message. Its top part needs `name` and `description`, and can have a look (both optional; without them the office picks a shirt and hat from the name):
+The page has a form for it (a different form from the one that changes a look, and it has no `clay` jumper). It sends nothing itself: it writes a request that I paste into the homelab chat in the Claude app. Claude there makes the agent file in the pod's `~/.claude/agents/`, and the agent gets an office with my next message. Its top part needs `name` and `description`, and can have a look (both optional; without them the office picks a shirt and hat from the name):
 
 ```markdown
 ---
@@ -97,7 +109,7 @@ Keep this page open (copy it, or open the previous version), because step 2 dele
    kubectl get application agent-office -n argocd
    ```
 
-4. Delete the namespace (the Secret in it goes with it). Also delete the image package `agent-office` on GitHub's registry (it is public), once nothing uses it. Also delete the Secret copy in the Claude pod's namespace, and the ConfigMap `claude-code-office-hook`. Pruning is off, so that ConfigMap stays in the cluster until someone deletes it, and deleting it while the Deployment still mounts it would stop the Claude pod from starting. First check the Deployment. This prints the names of the pod's volumes:
+4. Delete the namespace (the Secret and the volume claim `agent-office` in it go with it, and with the default storage class the looks go with the volume. Afterwards `kubectl get pv` should show no volume of `agent-office`: delete a leftover one). Also delete the image package `agent-office` on GitHub's registry (it is public), once nothing uses it. Also delete the Secret copy in the Claude pod's namespace, and the ConfigMap `claude-code-office-hook`. Pruning is off, so that ConfigMap stays in the cluster until someone deletes it, and deleting it while the Deployment still mounts it would stop the Claude pod from starting. First check the Deployment. This prints the names of the pod's volumes:
 
    ```bash
    kubectl -n claude-code get deployment claude-code -o jsonpath='{.spec.template.spec.volumes[*].name}'
@@ -115,7 +127,7 @@ Keep this page open (copy it, or open the previous version), because step 2 dele
 
 ## ⚠️ Known limits
 
-- **People are only in memory.** A restart empties the office until the next event, and the team is back with my next message.
+- **People are only in memory.** A restart empties the office until the next event, and the team is back with my next message. Only the looks I chose are kept (on the volume).
 - **Anyone on the network can look.** There is no login, like my other apps. The page shows project names, file names, short descriptions and my agents' names and jobs.
-- **One copy.** A second pod would have its own, different office, so the Deployment stays at one replica.
+- **One copy.** A second pod would have its own, different office, so the Deployment stays at one replica. The volume is `ReadWriteOnce` too, and `Recreate` stops the old pod before the new one starts.
 - **HTTP only.** No certificate on the Ingress, like the other apps.

@@ -4,6 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { plan, Crew, look, describe, ago } from '../app/static/scene.js';
+import { CUTS, HAIR, SKIN } from '../app/static/looks.js';
 
 /* ---------- helpers ---------- */
 
@@ -728,8 +729,7 @@ test('look: the defaults from the spec', () => {
     const l = look({ role: name, id: 's:' + name, parent: 's' });
     assert.ok(COLORS.includes(l.color), 'a real color: ' + name);
     assert.ok(HATS.includes(l.hat), 'a real hat: ' + name);
-    assert.ok(Number.isInteger(l.hair) && l.hair >= 0 && l.hair <= 5);
-    assert.ok(Number.isInteger(l.skin) && l.skin >= 0 && l.skin <= 3);
+    assert.ok(Object.hasOwn(HAIR, l.hair) && Object.hasOwn(SKIN, l.skin) && Object.hasOwn(CUTS, l.cut));
   }
 });
 

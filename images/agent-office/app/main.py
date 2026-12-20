@@ -14,12 +14,14 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ValidationError
 
+from app.looks import LookChange, Looks
 from app.office import Event, Office, Team
 
 STATIC = Path(__file__).parent / "static"
 CSP = "default-src 'self'; frame-ancestors 'self' http://home.home.lan"
 EVENT_LIMIT = 4096
 TEAM_LIMIT = 16384
+LOOK_LIMIT = 1024
 
 # The same file types on every system: the slim Linux image has no list, and some
 # Windows registries have a wrong one (a wrong type for .js and no module loads).
@@ -103,7 +105,7 @@ def parse(model: type[BaseModel], body: bytes):
 
 
 def create_app(office: Office | None = None) -> FastAPI:
-    office = office or Office()
+    office = office or Office(looks=Looks(os.environ.get("LOOKS_FILE", "")))
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -137,6 +139,23 @@ def create_app(office: Office | None = None) -> FastAPI:
         require_token(request)
         team = parse(Team, await read_body(request, TEAM_LIMIT))
         office.set_team(team)
+        return Response(status_code=204)
+
+    # No token here, on purpose: looks are a toy, and anybody who can reach the office may
+    # change one (only from fixed lists, only for somebody it knows). Another website can't
+    # do it from a visitor's browser: a PUT with a JSON body from another origin needs a
+    # permission check first, and this server never gives that permission.
+    @app.put("/api/look", status_code=204)
+    async def put_look(request: Request) -> Response:
+        change = parse(LookChange, await read_body(request, LOOK_LIMIT))
+        # A short synchronous write is fine: there is one worker, and this runs in the event
+        # loop, so nothing else changes the looks while it runs.
+        try:
+            known = office.set_look(change.machine, change.name, change.look)
+        except OSError:
+            raise HTTPException(status_code=503, detail="The look could not be saved")
+        if not known:
+            raise HTTPException(status_code=404, detail="Nobody of that name is in the office")
         return Response(status_code=204)
 
     @app.get("/api/people")

@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from app.looks import Look
 from app.main import create_app, updates
 from app.office import Event, Office, Team
 
@@ -320,3 +321,179 @@ def test_missing_static_file_404_is_not_cached(client):
 
 def test_api_answers_are_untouched(client):
     assert "x-content-type-options" not in client.get("/api/people").headers
+
+
+# ---- looks ---------------------------------------------------------------------
+
+LOOK = dict(color="blue", hat="crown", cut="bun", hair="blond", skin="tan")
+
+
+def put_look(client, body, headers=None):
+    raw = body if isinstance(body, (str, bytes)) else json.dumps(body)
+    return client.put("/api/look", content=raw, headers={"Content-Type": "application/json", **(headers or {})})
+
+
+def with_team(client, machine="pc", names=("scout",)):
+    r = client.put("/api/team", json={"machine": machine, "agents": [{"name": n} for n in names]}, headers=AUTH)
+    assert r.status_code == 204
+
+
+def test_a_look_needs_no_token_and_shows_in_people(client):
+    with_team(client)
+    r = put_look(client, {"machine": "pc", "name": "scout", "look": LOOK})
+    assert r.status_code == 204 and r.content == b""
+    assert client.get("/api/people").json()["looks"] == {"pc": {"scout": LOOK}}
+
+
+def test_people_has_empty_looks_at_first(client):
+    assert client.get("/api/people").json()["looks"] == {}
+
+
+def test_null_forgets_a_look(client):
+    with_team(client)
+    put_look(client, {"machine": "pc", "name": "scout", "look": LOOK})
+    assert put_look(client, {"machine": "pc", "name": "scout", "look": None}).status_code == 204
+    assert client.get("/api/people").json()["looks"] == {}
+
+
+def test_a_look_for_somebody_unknown_is_404(client):
+    assert put_look(client, {"machine": "pc", "name": "scout", "look": LOOK}).status_code == 404
+    with_team(client)
+    assert put_look(client, {"machine": "mac", "name": "scout", "look": LOOK}).status_code == 404
+    assert put_look(client, {"machine": "pc", "name": "scout", "look": None}).status_code == 204
+    assert client.get("/api/people").json()["looks"] == {}
+
+
+def test_a_session_of_claude_counts_for_the_machine(client):
+    assert post(client, EVENT).status_code == 204
+    assert put_look(client, {"machine": "pc", "name": "claude", "look": LOOK}).status_code == 204
+
+
+@pytest.mark.parametrize("body", [
+    {"machine": "pc", "name": "scout", "look": {**LOOK, "hat": "tophat"}},
+    {"machine": "pc", "name": "scout", "look": {**LOOK, "color": 3}},
+    {"machine": "pc", "name": "scout", "look": {**LOOK, "extra": "x"}},
+    {"machine": "pc", "name": "scout", "look": {k: v for k, v in LOOK.items() if k != "skin"}},
+    {"machine": "pc", "name": "scout", "look": {}},
+    {"machine": "pc", "name": "scout", "look": "blue"},
+    {"machine": "pc", "name": "scout"},
+    {"machine": "pc", "name": "", "look": LOOK},
+    {"machine": "", "name": "scout", "look": LOOK},
+    {"machine": "m" * 33, "name": "scout", "look": LOOK},
+    {"machine": "pc", "name": "n" * 41, "look": LOOK},
+    {"machine": "pc", "name": 5, "look": LOOK},
+    {"machine": "pc", "name": "scout", "look": LOOK, "extra": 1},
+    [], "text", None,
+])
+def test_a_bad_look_is_422_and_changes_nothing(client, body):
+    with_team(client)
+    assert put_look(client, body).status_code == 422
+    assert client.get("/api/people").json()["looks"] == {}
+
+
+def test_a_look_that_is_not_json_is_422(client):
+    assert put_look(client, "{nope").status_code == 422
+    assert put_look(client, b"").status_code == 422
+
+
+def test_a_look_body_over_1_kb_is_413(client):
+    big = {"machine": "pc", "name": "scout", "look": LOOK, "pad": "x" * 1100}
+    assert put_look(client, big).status_code == 413
+
+
+def test_a_look_body_without_content_length_over_1_kb_is_413(client):
+    def chunks():
+        yield b'{"machine":"pc","name":"scout","look":null,"pad":"'
+        yield b"x" * 2000
+        yield b'"}'
+    r = client.put("/api/look", content=chunks(), headers={"Content-Type": "application/json"})
+    assert r.status_code == 413
+
+
+def test_a_body_of_exactly_1024_bytes_is_not_413(client):
+    with_team(client)
+    body = '{"machine":"pc","name":"scout","look":null}'
+    body = body[:-1] + " " * (1024 - len(body)) + "}"
+    assert len(body) == 1024
+    assert put_look(client, body).status_code == 204
+
+
+@pytest.mark.parametrize("name", ["__proto__", "constructor", "../x", "n" * 40, "\U0001F600"])
+def test_strange_names_are_harmless(client, name):
+    with_team(client, names=(name,))
+    assert put_look(client, {"machine": "pc", "name": name, "look": LOOK}).status_code == 204
+    assert client.get("/api/people").json()["looks"]["pc"][name] == LOOK
+
+
+def test_events_and_team_still_need_the_token(client):
+    assert client.post("/api/events", json=EVENT).status_code == 401
+    assert client.put("/api/team", json={"machine": "pc", "agents": []}).status_code == 401
+    assert put_look(client, {"machine": "pc", "name": "scout", "look": None}).status_code == 404  # not 401
+
+
+def test_a_look_does_not_answer_get_or_post(client):
+    assert client.get("/api/look").status_code == 405
+    assert client.post("/api/look", json={}).status_code == 405
+
+
+def test_a_saved_look_survives_a_new_app(monkeypatch, tmp_path):
+    monkeypatch.setenv("OFFICE_TOKEN", TOKEN)
+    monkeypatch.setenv("LOOKS_FILE", str(tmp_path / "looks.json"))
+    with TestClient(create_app()) as c:
+        with_team(c)
+        assert put_look(c, {"machine": "pc", "name": "scout", "look": LOOK}).status_code == 204
+    with TestClient(create_app()) as c:
+        assert c.get("/api/people").json()["looks"] == {"pc": {"scout": LOOK}}
+        with_team(c)  # the team is not kept, the look is
+        assert put_look(c, {"machine": "pc", "name": "scout", "look": None}).status_code == 204
+    with TestClient(create_app()) as c:
+        assert c.get("/api/people").json()["looks"] == {}
+
+
+def test_without_looks_file_the_office_keeps_looks_in_memory(client, tmp_path):
+    with_team(client)
+    assert put_look(client, {"machine": "pc", "name": "scout", "look": LOOK}).status_code == 204
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("content", ["", "garbage", "[]", '{"version":1,"looks":[{"machine":"pc"}]}'])
+def test_a_broken_looks_file_does_not_stop_the_office(monkeypatch, tmp_path, content):
+    monkeypatch.setenv("OFFICE_TOKEN", TOKEN)
+    path = tmp_path / "looks.json"
+    path.write_text(content)
+    monkeypatch.setenv("LOOKS_FILE", str(path))
+    with TestClient(create_app()) as c:
+        assert c.get("/healthz").status_code == 200
+        assert c.get("/api/people").json()["looks"] == {}
+        with_team(c)
+        assert put_look(c, {"machine": "pc", "name": "scout", "look": LOOK}).status_code == 204
+
+
+def test_a_save_that_cannot_be_written_is_503_and_changes_nothing(monkeypatch, tmp_path):
+    monkeypatch.setenv("OFFICE_TOKEN", TOKEN)
+    monkeypatch.setenv("LOOKS_FILE", str(tmp_path / "gone" / "looks.json"))
+    with TestClient(create_app()) as c:
+        assert c.get("/healthz").status_code == 200
+        with_team(c)
+        assert put_look(c, {"machine": "pc", "name": "scout", "look": LOOK}).status_code == 503
+        assert c.get("/api/people").json()["looks"] == {}
+
+
+def test_a_saved_look_reaches_an_open_stream(monkeypatch):
+    ft = FakeTime()
+    office = Office(clock=lambda: 1000.0)
+    office.set_team(Team(machine="pc", agents=[{"name": "scout"}]))
+
+    async def go():
+        gen = updates(office, mono=ft.mono, sleep=ft.sleep)
+        first = json.loads((await gen.__anext__())[6:])
+        assert first["looks"] == {}
+        office.set_look("pc", "scout", Look(**LOOK))
+        second = json.loads((await gen.__anext__())[6:])
+        assert second["looks"] == {"pc": {"scout": LOOK}}
+        office.set_look("pc", "scout", None)
+        third = json.loads((await gen.__anext__())[6:])
+        assert third["looks"] == {}
+        await gen.aclose()
+
+    run(go())

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Smoke test for the agent office image. Usage: test.sh <image>
 # Runs the image the way the pod will: user 1000, read-only root, no
-# capabilities, no privilege escalation, 128 MB, writable only in /tmp.
+# capabilities, no privilege escalation, 128 MB, writable only in /tmp and /data.
 set -euo pipefail
 
 # Git Bash on Windows rewrites paths like /tmp into C:/... before docker sees
@@ -15,15 +15,21 @@ static="$here/app/static"
 image="${1:?usage: test.sh <image>}"
 name="agent-office-test-$$"
 name2="agent-office-test-notoken-$$"
+name3="agent-office-test-again-$$"
+name4="agent-office-test-nodisk-$$"
 token="test-token-not-a-real-secret"
 work="$(winpath "$(mktemp -d)")"
+# The folder that stands for the pod's volume at /data. User 1000 in the container must be
+# able to write in it, also on Linux, where mktemp makes a folder only I can use.
+mkdir "$work/data"
+chmod 777 "$work/data"
 
 fail() { echo "FAIL: $1"; exit 1; }
 
 # Remove only the containers this script starts, and the temporary folder.
 cleanup() {
   [ -z "${curl_pid:-}" ] || kill "$curl_pid" >/dev/null 2>&1 || true
-  docker rm -f "$name" "$name2" >/dev/null 2>&1 || true
+  docker rm -f "$name" "$name2" "$name3" "$name4" >/dev/null 2>&1 || true
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -54,6 +60,7 @@ docker rm -f "$name2" >/dev/null
 # 4. Start it the way the pod does, on a free local port.
 docker run -d --name "$name" --read-only --cap-drop ALL --security-opt no-new-privileges \
   --memory 128m --tmpfs /tmp -e OFFICE_TOKEN="$token" \
+  -v "$work/data:/data" -e LOOKS_FILE=/data/looks.json \
   -p 127.0.0.1::8000 "$image" >/dev/null
 # Docker can answer with nothing right after the start, so ask again for 10 seconds.
 port=""
@@ -102,6 +109,16 @@ post() { curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: applic
 [ "$(post -H "Authorization: Bearer wrong")" = 401 ] || fail "an event with a wrong token was not refused"
 [ "$(curl -s -o /dev/null -w '%{http_code}' -X PUT -H 'Content-Type: application/json' -d '{"machine":"test","agents":[]}' "$base/api/team" || true)" = 401 ] || fail "a team without a token was not refused"
 curl -s "$base/api/people" | grep -q '"machine":"test"\|"test"' || fail "the event does not show in /api/people"
+
+# 7b. Looks: no token needed, only from the lists, only for somebody the office knows.
+[ "$(curl -s -o "$work/out" -w '%{http_code}' -X PUT -H 'Content-Type: application/json' -H "Authorization: Bearer $token" -d '{"machine":"test","agents":[{"name":"scout"}]}' "$base/api/team" || true)" = 204 ] || fail "a team with the token was not accepted"
+look='{"color":"clay","hat":"crown","cut":"bun","hair":"blond","skin":"tan"}'
+putlook() { curl -s -o "$work/out" -w '%{http_code}' -X PUT -H 'Content-Type: application/json' -d "$1" "$base/api/look" || true; }
+[ "$(putlook "{\"machine\":\"test\",\"name\":\"scout\",\"look\":$look}")" = 204 ] || fail "a look without a token was not saved"
+curl -s "$base/api/people" | grep -q '"looks":{"test":{"scout":{"color":"clay","hat":"crown","cut":"bun","hair":"blond","skin":"tan"}}}' || fail "the look does not show in /api/people"
+[ "$(putlook '{"machine":"test","name":"scout","look":{"color":"black","hat":"crown","cut":"bun","hair":"blond","skin":"tan"}}')" = 422 ] || fail "a wrong look was not refused with 422"
+[ "$(putlook "{\"machine\":\"test\",\"name\":\"nobody\",\"look\":$look}")" = 404 ] || fail "a look for an unknown person was not refused with 404"
+[ -s "$work/data/looks.json" ] || fail "the look was not written to /data/looks.json"
 
 # 8. The page, and every file that is in app/static/ right now.
 [ "$(curl -s -o "$work/index" -w '%{http_code}' "$base/" || true)" = 200 ] || fail "/ is not 200"
@@ -155,5 +172,42 @@ kill -0 "$curl_pid" 2>/dev/null || fail "/api/stream did not stay open"
 start=$SECONDS
 docker stop "$name" >/dev/null
 [ $((SECONDS - start)) -lt 5 ] || fail "docker stop took 5s or more"
+
+# 10. The look is still there after a new container with the same folder.
+# Waits until a container answers on /healthz and sets $base to its address.
+start_again() {
+  local cname="$1" p=""
+  for _ in $(seq 1 20); do
+    p="$(docker port "$cname" 8000/tcp 2>/dev/null | head -n 1 | sed 's/.*://' | tr -d '\r' || true)"
+    [ -n "$p" ] && break
+    sleep 0.5
+  done
+  [ -n "$p" ] || fail "no host port for the container $cname"
+  base="http://127.0.0.1:$p"
+  for _ in $(seq 1 30); do
+    [ "$(docker inspect -f '{{.State.Running}}' "$cname")" = true ] || { docker logs "$cname" 2>&1 | tail -20; fail "container $cname exited"; }
+    [ "$(curl -s -o /dev/null -w '%{http_code}' "$base/healthz" || true)" = 200 ] && return 0
+    sleep 1
+  done
+  docker logs "$cname" 2>&1 | tail -20
+  fail "$cname: /healthz never answered"
+}
+docker run -d --name "$name3" --read-only --cap-drop ALL --security-opt no-new-privileges \
+  --memory 128m --tmpfs /tmp -e OFFICE_TOKEN="$token" \
+  -v "$work/data:/data" -e LOOKS_FILE=/data/looks.json \
+  -p 127.0.0.1::8000 "$image" >/dev/null
+start_again "$name3"
+curl -s "$base/api/people" | grep -q '"looks":{"test":{"scout":{"color":"clay","hat":"crown","cut":"bun","hair":"blond","skin":"tan"}}}' || fail "the look is gone after a new container with the same folder"
+docker rm -f "$name3" >/dev/null
+
+# 11. A looks file in a place that can't be written: the office is healthy, and a save says 503.
+docker run -d --name "$name4" --read-only --cap-drop ALL --security-opt no-new-privileges \
+  --memory 128m --tmpfs /tmp -e OFFICE_TOKEN="$token" -e LOOKS_FILE=/nowhere/looks.json \
+  -p 127.0.0.1::8000 "$image" >/dev/null
+start_again "$name4"
+[ "$(curl -s -o "$work/out" -w '%{http_code}' -X PUT -H 'Content-Type: application/json' -H "Authorization: Bearer $token" -d '{"machine":"test","agents":[{"name":"scout"}]}' "$base/api/team" || true)" = 204 ] || fail "a team was not accepted in the container without a disk"
+[ "$(putlook "{\"machine\":\"test\",\"name\":\"scout\",\"look\":$look}")" = 503 ] || fail "a save without a disk did not answer 503"
+curl -s "$base/api/people" | grep -q '"looks":{}' || fail "a failed save changed the looks"
+docker rm -f "$name4" >/dev/null
 
 echo "all checks passed"

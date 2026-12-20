@@ -62,6 +62,14 @@
       <div class="row"><button type="button" class="btn quiet" id="resultback">Change something</button><button type="button" class="btn quiet" id="resultdone">Done</button><button type="button" class="btn" id="copyask">Copy the request</button></div>
     </div>
   </dialog>
+  <dialog id="lookdlg" aria-labelledby="looktitle">
+    <form id="lookform" novalidate>
+      <div class="new"><canvas id="lookface" width="192" height="192"></canvas><div><h2 id="looktitle">Change look</h2><p id="lookwho"></p></div></div>
+      <div class="choices" id="lookchoices"></div>
+      <p class="lookmsg" id="lookmsg" role="alert"></p>
+      <div class="row"><button type="button" class="btn quiet" id="lookdefault">Back to default</button><button type="button" class="btn quiet" id="lookcancel">Cancel</button><button type="submit" class="btn" id="looksave">Save</button></div>
+    </form>
+  </dialog>
 </main>
 <script type="module" src="/static/office.js"></script>
 </body>
