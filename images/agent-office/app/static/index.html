@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Agent office</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main id="view">
+  <div class="stage" id="stage">
+    <canvas id="scene" tabindex="0" role="img" aria-label="3D office with a room for every agent. The same people are listed as buttons."></canvas>
+    <div class="words" aria-hidden="true"></div>
+    <button type="button" class="btn grip" id="grip" hidden>Look around the office</button>
+    <div class="tools">
+      <button type="button" class="btn" id="whole">Whole office</button>
+      <button type="button" class="btn icon" id="left" aria-label="Turn left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12h-2"/></svg></button>
+      <button type="button" class="btn icon" id="right" aria-label="Turn right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 5 5-5 5M20 10H10a6 6 0 0 0 0 12h2"/></svg></button>
+      <button type="button" class="btn icon" id="closer" aria-label="Closer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button type="button" class="btn icon" id="farther" aria-label="Farther"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+    </div>
+    <div class="loading" id="loading"><p id="loadtext" role="status">Switching on the lamps...</p><div class="bar" id="loadframe"><i id="loadbar"></i></div><button type="button" class="btn" id="retry" hidden>Try again</button></div>
+    <p class="loading" id="flat" role="status" hidden></p>
+    <p class="loading empty" id="empty" role="status" hidden></p>
+  </div>
+  <div class="side">
+    <header>
+      <h1>Agent office</h1>
+      <p id="count" role="status"></p>
+      <p class="notice" id="notice" role="status">The office is still loading. If this stays here, reload the page.</p>
+      <p class="notice" id="problem" role="status" hidden></p>
+      <noscript><p class="notice">The office needs JavaScript to show the people.</p></noscript>
+    </header>
+    <aside class="who" id="who" aria-label="About this person" aria-live="off"></aside>
+    <section class="plist">
+      <h2>At work</h2><div class="people" id="people"></div>
+      <h2>On a break</h2><div class="people" id="onbreak"></div>
+    </section>
+    <button type="button" class="btn" id="addopen">Add an agent</button>
+    <p class="note">Click a person or an office to go there. Drag to turn, scroll or pinch to zoom.</p>
+  </div>
+
+  <dialog id="add" aria-labelledby="addtitle">
+    <form id="addform" novalidate>
+      <div class="new"><canvas id="newface" width="192" height="192"></canvas><div><h2 id="addtitle">Add an agent</h2><p>They get their own office. This form sends nothing: it writes a request that you give to Claude, which creates the agent. They show up here after your next message.</p></div></div>
+      <div class="f"><label for="newname">Name</label><input type="text" id="newname" maxlength="40" autocomplete="off" spellcheck="false" placeholder="log-detective"><small id="namehint">Small letters, numbers and dashes.</small></div>
+      <div class="f"><label for="newjob">What is their job?</label><textarea id="newjob" maxlength="200" rows="2" placeholder="Reads logs from my cluster and explains what went wrong"></textarea><small id="jobhint">Claude uses this to decide when to call them in.</small></div>
+      <fieldset><legend>What may they do?</legend><div class="chips">
+        <label><input type="radio" name="may" id="may-read" value="read" checked>Only look</label>
+        <label><input type="radio" name="may" id="may-edit" value="edit">Change files and run commands</label></div></fieldset>
+      <div class="f"><label for="newmodel">Model</label><select id="newmodel"><option value="haiku">Haiku: quick lookups</option><option value="sonnet" selected>Sonnet: most work</option><option value="opus">Opus: hard questions</option></select></div>
+      <fieldset><legend>Jumper</legend><div class="chips" id="colors"></div></fieldset>
+      <fieldset><legend>Wears</legend><div class="chips" id="hats"></div></fieldset>
+      <div class="row"><button type="button" class="btn quiet" id="addcancel">Cancel</button><button type="submit" class="btn">Write the request</button></div>
+    </form>
+    <div class="result" id="addresult" hidden>
+      <h2 id="resulttitle">Give this to Claude</h2>
+      <p>Copy the text below and paste it into the homelab chat in the Claude app. Claude shows you the file before it saves it.</p>
+      <pre class="ask" id="asktext" tabindex="0"></pre>
+      <p class="copied" id="copystatus" role="status"></p>
+      <div class="row"><button type="button" class="btn quiet" id="resultback">Change something</button><button type="button" class="btn quiet" id="resultdone">Done</button><button type="button" class="btn" id="copyask">Copy the request</button></div>
+    </div>
+  </dialog>
+</main>
+<script type="module" src="/static/office.js"></script>
+</body>
+</html>

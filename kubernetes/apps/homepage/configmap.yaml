@@ -36,6 +36,10 @@ data:
         tab: Dashboards
         style: row
         columns: 1
+      Agents:
+        tab: Office
+        style: row
+        columns: 1
 
   kubernetes.yaml: |
     # Pod status for the Claude card, read with the pod's own ServiceAccount.
@@ -76,6 +80,8 @@ data:
     #megatron { opacity: 0.6; }
     /* The two Grafana dashboards take 70% of the window's height. */
     #dash-cluster iframe, #dash-nodes iframe { height: 70vh; }
+    /* The agent office takes 80% of the window's height. */
+    #office iframe { height: 80vh; }
 
   bookmarks.yaml: |
     - Links:
@@ -125,6 +131,11 @@ data:
           icon: mdi-robot
           description: Lets Claude read the cluster
           siteMonitor: http://k3s-mcp.k3s-mcp.svc.cluster.local/healthz
+      - Agent office:
+          icon: mdi-office-building
+          description: 3D office with all my Claude agents
+          href: http://office.home.lan
+          siteMonitor: http://agent-office.agent-office.svc.cluster.local/healthz
       - Claude homelab:
           icon: claude-ai
           href: https://claude.ai/code
@@ -249,3 +260,11 @@ data:
             type: iframe
             name: Nodes
             src: "http://grafana.home.lan/d/7d57716318ee0dddbac5a7f451fb7753/?kiosk&theme=dark&refresh=30s"
+
+    - Agents:
+      - Office:
+          id: office
+          widget:
+            type: iframe
+            name: Office
+            src: http://office.home.lan

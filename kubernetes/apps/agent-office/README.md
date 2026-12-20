@@ -1,0 +1,121 @@
+# 🏢 Agent office on k3s
+
+> A cozy 3D office building that shows my homelab's Claude agents as people: typing, reading, thinking, or with a hand up when they need me. Agents with nothing to do are on a break. Deployed by Argo CD from this folder.
+
+This project is part of my [Homelab](../../../README.md). It's plain manifests, so the [ApplicationSet](../../argocd/applicationset.yaml) picks the folder up by itself. The code, how to build it and what the hook sends are in [images/agent-office](../../../images/agent-office/README.md).
+
+---
+
+## 📌 Overview
+
+| | |
+|---|---|
+| **App** | The agent office, `ghcr.io/jaydendh/agent-office:0.1.0` (public image) |
+| **Namespace** | `agent-office` |
+| **URL** | `http://office.home.lan` (lab network and tailnet only) |
+| **Deployed by** | [Argo CD](../../argocd/README.md), from this folder on `main` |
+| **Needs** | The Secret `agent-office-token`, made by hand and not in Git |
+
+The pod keeps who is in the office in memory. Only the Claude in my homelab (the `claude-code` pod) reports to it, with its agents from the pod's `~/.claude/agents/` (`scout`, `builder`, `reviewer` and `tutor` today). My PC does not report. Events come from Claude Code hooks in that pod, and the page streams the result.
+
+---
+
+## 🗂️ Files
+
+| File | Job |
+|---|---|
+| [deployment.yaml](deployment.yaml) | One locked-down pod. `Recreate`, so two offices never run at once. No ServiceAccount token. The token comes from the Secret |
+| [service.yaml](service.yaml) | Port 80 inside the cluster, to the container's port 8000 |
+| [ingress.yaml](ingress.yaml) | Traefik sends `office.home.lan` to the Service |
+
+---
+
+## 🔑 The Secret
+
+The Secret `agent-office-token` (key `OFFICE_TOKEN`) is not in Git. It is made by [new-token.ps1](../../../images/agent-office/hook/new-token.ps1) on my PC. It never shows the token. It prints the name of the kubectl context it uses, makes a random token, and creates the Secret in `agent-office` and in `claude-code` (the pod's copy). It writes no file: no token stays on the PC. A token file from an earlier run is not touched, but the script says that it is no longer valid. With `-KeepOnThisPc` the token is kept in `~/.claude/agent-office/token`, for [another machine](#-connect-another-machine):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File images/agent-office/hook/new-token.ps1
+```
+
+It creates the namespace `agent-office` if it is missing. Without the Secret, the pod stays in `CreateContainerConfigError`. After a new token, delete the `agent-office` pod so it reads it (it gets the token as an environment variable). The Claude pod needs no restart: its script reads the mounted file on every event, and the file updates by itself within a couple of minutes. Deleting that pod would only end the open homelab chat.
+
+The token only allows sending events and the list of agents. Looking at the office needs no token.
+
+---
+
+## 🧑‍💼 Add an agent
+
+The page has a form for it. It sends nothing itself: it writes a request that I paste into the homelab chat in the Claude app. Claude there makes the agent file in the pod's `~/.claude/agents/`, and the agent gets an office with my next message. Its top part needs `name` and `description`, and can have a look (both optional; without them the office picks a shirt and hat from the name):
+
+```markdown
+---
+name: log-detective
+description: Reads logs and explains what went wrong
+color: cyan
+hat: chef
+---
+(instructions)
+```
+
+| Field | Values |
+|---|---|
+| `color` (the shirt) | `red` `blue` `green` `yellow` `purple` `orange` `pink` `cyan` |
+| `hat` | `none` `cap` `helmet` `glasses` `graduation` `beanie` `headphones` `crown` `chef` `bow` |
+
+`hat` is my own extra field. Claude Code ignores fields it doesn't know. Only `name`, `about` (the first sentence of `description`), `color` and `hat` are sent. The instructions below the top part never are. Up to 40 agents.
+
+## 🔌 Connect another machine
+
+Today only the homelab reports. To let another machine report too (it then gets its own floor):
+
+1. Copy `office-hook.mjs` from `images/agent-office/hook/` to the machine (Node 24 or newer, no packages), and check that Claude Code is 2.1.335 or newer (`claude --version`). Older versions don't know the `Interrupt` event, so someone I interrupt stays busy until the next message.
+2. On my PC run `new-token.ps1 -KeepOnThisPc`. It makes a new token, sets both Secrets and keeps the file `~/.claude/agent-office/token`. Then delete the `agent-office` pod, so it reads the new token (the Claude pod picks it up by itself). Copy the file to the same place on every machine that reports, and delete it on my PC if my PC doesn't report. Do the same again after every new token. Don't run the script on a second machine: it makes yet another token and locks out the first one.
+3. Add the `hooks` block from [settings-example.json](../../../images/agent-office/hook/settings-example.json) to its Claude settings, with a new `--machine` name, such as `mac`, and the right paths.
+
+On Windows, a hanging name lookup can keep the hook alive for longer than its 2 seconds.
+
+---
+
+## 🧹 Remove everything
+
+Deleting this folder from Git does not stop the pod, because pruning is off and the ApplicationSet keeps an app's objects. Delete the namespace too early, and Argo CD brings the objects back.
+
+Keep this page open (copy it, or open the previous version), because step 2 deletes this README.
+
+1. If I connected another machine, remove the hooks from its Claude settings and delete its `~/.claude/agent-office/`. The homelab itself is cleaned up by steps 2 to 4.
+2. Remove what belongs to the office in other folders, in the same pull request as this folder:
+   - in [kubernetes/apps/claude-code](../claude-code/README.md): the file `configmap-office-hook.yaml`, `70-office.json` in `configmap-settings.yaml`, and the two mounts and volumes (`office-hook`, `office-token`) in `deployment.yaml`;
+   - in [kubernetes/apps/homepage](../homepage/README.md): the Office tab and the `Agent office` card in `configmap.yaml`, the `#office iframe` rule in `custom.css` (it is in `configmap.yaml` too), and the lines in `test.sh` that check the Office tab (`tab: Office` in `settings.yaml`, and the card, the frame and the links in `/api/services`). If these lines stay, the test fails, because the tab and the card are gone;
+   - the office's lines in the top [README.md](../../../README.md), in [network/README.md](../../../network/README.md) and in the READMEs of [claude-code](../claude-code/README.md) and [homepage](../homepage/README.md);
+   - the folder `images/agent-office`. Its `hook/copies.test.mjs` fails once the copies in the `claude-code` folder are gone.
+
+   Merging this restarts the Claude pod (its Deployment changes), which ends the chat in it. Do it when that is fine.
+3. Merge it, then wait until Argo CD has let go of the app. Repeat this until it says NotFound:
+
+   ```bash
+   kubectl get application agent-office -n argocd
+   ```
+
+4. Delete the namespace (the Secret in it goes with it). Also delete the image package `agent-office` on GitHub's registry (it is public), once nothing uses it. Also delete the Secret copy in the Claude pod's namespace, and the ConfigMap `claude-code-office-hook`. Pruning is off, so that ConfigMap stays in the cluster until someone deletes it, and deleting it while the Deployment still mounts it would stop the Claude pod from starting. First check the Deployment. This prints the names of the pod's volumes:
+
+   ```bash
+   kubectl -n claude-code get deployment claude-code -o jsonpath='{.spec.template.spec.volumes[*].name}'
+   ```
+
+   Safe: `home tmp settings`. If `office-hook` is in the list, Argo CD hasn't updated the Deployment yet: wait and run it again. If it prints an error or nothing, stop. When it is safe:
+
+   ```bash
+   kubectl delete namespace agent-office
+   kubectl -n claude-code delete secret agent-office-token
+   kubectl -n claude-code delete configmap claude-code-office-hook
+   ```
+
+---
+
+## ⚠️ Known limits
+
+- **People are only in memory.** A restart empties the office until the next event, and the team is back with my next message.
+- **Anyone on the network can look.** There is no login, like my other apps. The page shows project names, file names, short descriptions and my agents' names and jobs.
+- **One copy.** A second pod would have its own, different office, so the Deployment stays at one replica.
+- **HTTP only.** No certificate on the Ingress, like the other apps.

@@ -1,0 +1,322 @@
+import asyncio
+import json
+import mimetypes
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import create_app, updates
+from app.office import Event, Office, Team
+
+TOKEN = "test-token-not-secret"
+AUTH = {"Authorization": f"Bearer {TOKEN}"}
+EVENT = dict(machine="pc", session="a" * 16, agent="", role="claude", project="Homelab",
+             event="PreToolUse", tool="Edit", detail="main.py", at=1000)
+
+
+@pytest.fixture
+def client(monkeypatch):
+    monkeypatch.setenv("OFFICE_TOKEN", TOKEN)
+    with TestClient(create_app()) as c:
+        yield c
+
+
+def post(client, body, headers=AUTH):
+    return client.post("/api/events", content=json.dumps(body), headers={**headers, "Content-Type": "application/json"})
+
+
+# ---- startup and plain routes ------------------------------------------
+
+@pytest.mark.parametrize("value", [None, ""])
+def test_missing_or_empty_token_stops_startup(monkeypatch, value):
+    if value is None:
+        monkeypatch.delenv("OFFICE_TOKEN", raising=False)
+    else:
+        monkeypatch.setenv("OFFICE_TOKEN", value)
+    with pytest.raises(Exception):
+        with TestClient(create_app()):
+            pass
+
+
+def test_healthz(client):
+    r = client.get("/healthz")
+    assert r.status_code == 200
+    assert r.json() == {"status": "ok"}
+
+
+def test_index_has_csp(client):
+    r = client.get("/")
+    assert r.status_code == 200
+    assert r.headers["content-security-policy"] == "default-src 'self'; frame-ancestors 'self' http://home.home.lan"
+
+
+def test_people_needs_no_token(client):
+    r = client.get("/api/people")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["people"] == [] and body["teams"] == {}
+    assert isinstance(body["now"], (int, float))
+
+
+# ---- auth ----------------------------------------------------------------
+
+@pytest.mark.parametrize("headers", [{}, {"Authorization": "Bearer wrong"}, {"Authorization": "Bearer "},
+                                     {"Authorization": ""}, {"Authorization": TOKEN}])
+def test_events_refuse_bad_tokens(client, headers):
+    assert post(client, EVENT, headers).status_code == 401
+
+
+@pytest.mark.parametrize("headers", [{}, {"Authorization": "Bearer wrong"}, {"Authorization": "Bearer "}])
+def test_team_refuses_bad_tokens(client, headers):
+    r = client.put("/api/team", json={"machine": "pc", "agents": []}, headers=headers)
+    assert r.status_code == 401
+
+
+def test_event_accepted_and_shown(client):
+    assert post(client, EVENT).status_code == 204
+    people = client.get("/api/people").json()["people"]
+    assert [p["state"] for p in people] == ["typing"]
+
+
+# ---- validation ------------------------------------------------------------
+
+def test_unknown_field_422(client):
+    assert post(client, {**EVENT, "prompt": "hi"}).status_code == 422
+
+
+def test_long_text_422(client):
+    assert post(client, {**EVENT, "detail": "x" * 121}).status_code == 422
+
+
+def test_unknown_event_422(client):
+    assert post(client, {**EVENT, "event": "Bogus"}).status_code == 422
+
+
+def test_not_json_422(client):
+    r = client.post("/api/events", content=b"nope", headers=AUTH)
+    assert r.status_code == 422
+
+
+def test_event_too_large_413(client):
+    r = client.post("/api/events", content=b"x" * 4097, headers=AUTH)
+    assert r.status_code == 413
+
+
+def test_event_content_length_over_4096_413(client):
+    r = client.post("/api/events", content=b"{}", headers={**AUTH, "Content-Length": "4097"})
+    assert r.status_code == 413
+
+
+def test_team_too_large_413(client):
+    r = client.put("/api/team", content=b"x" * 16385, headers=AUTH)
+    assert r.status_code == 413
+
+
+def test_team_between_4k_and_16k_is_fine(client):
+    agents = [{"name": f"agent-{i}", "about": "y" * 100, "color": "blue", "hat": "cap"} for i in range(40)]
+    r = client.put("/api/team", json={"machine": "pc", "agents": agents}, headers=AUTH)
+    assert r.status_code == 204
+
+
+def test_team_bad_color_hat_and_count_422(client):
+    base = {"machine": "pc", "agents": [{"name": "a"}]}
+    for agent in ({"name": "a", "color": "black"}, {"name": "a", "hat": "top"}):
+        r = client.put("/api/team", json={**base, "agents": [agent]}, headers=AUTH)
+        assert r.status_code == 422
+    r = client.put("/api/team", json={"machine": "pc", "agents": [{"name": "a"}] * 41}, headers=AUTH)
+    assert r.status_code == 422
+
+
+def test_team_shows_in_people(client):
+    r = client.put("/api/team", json={"machine": "pc", "agents": [{"name": "scout", "about": "Looks", "color": "blue", "hat": "cap"}]},
+                   headers=AUTH)
+    assert r.status_code == 204
+    teams = client.get("/api/people").json()["teams"]
+    assert teams == {"pc": [{"name": "scout", "about": "Looks", "color": "blue", "hat": "cap"}]}
+
+
+# ---- the stream ------------------------------------------------------------
+
+class FakeTime:
+    def __init__(self):
+        self.t = 0.0
+
+    def mono(self):
+        return self.t
+
+    async def sleep(self, seconds):
+        self.t += seconds
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+def event(**kw):
+    return Event(**{**EVENT, **kw})
+
+
+def test_stream_first_message_at_once_then_change_then_keepalive():
+    ft = FakeTime()
+    clock = [1000.0]
+    office = Office(clock=lambda: clock[0])
+
+    async def go():
+        gen = updates(office, mono=ft.mono, sleep=ft.sleep)
+        first = await gen.__anext__()
+        assert ft.t == 0
+        assert first.startswith("data: ") and first.endswith("\n\n")
+        assert json.loads(first[6:])["people"] == []
+
+        office.apply(event())
+        second = await gen.__anext__()
+        data = json.loads(second[6:])
+        assert [p["state"] for p in data["people"]] == ["typing"]
+        assert ft.t <= 0.25 + 1e-9
+
+        # time passing alone is not a change
+        clock[0] += 1
+        start = ft.t
+        third = await gen.__anext__()
+        assert third == ": still here\n\n"
+        assert ft.t - start >= 15
+        await gen.aclose()
+
+    run(go())
+
+
+def test_stream_shows_new_team_and_departures():
+    ft = FakeTime()
+    clock = [1000.0]
+    office = Office(clock=lambda: clock[0])
+    office.apply(event(agent="1" * 16, role="builder", event="SubagentStart"))
+
+    async def go():
+        gen = updates(office, mono=ft.mono, sleep=ft.sleep)
+        first = json.loads((await gen.__anext__())[6:])
+        assert len(first["people"]) == 2
+        office.set_team(Team(machine="pc", agents=[{"name": "scout"}]))
+        msg = json.loads((await gen.__anext__())[6:])
+        assert msg["teams"]["pc"][0]["name"] == "scout"
+        clock[0] += 31 * 60  # the helper is due to leave: no new event
+        msg = json.loads((await gen.__anext__())[6:])
+        assert len(msg["people"]) == 1
+        await gen.aclose()
+
+    run(go())
+
+
+def test_stream_sends_at_most_four_updates_a_second():
+    ft = FakeTime()
+    office = Office(clock=lambda: 1000.0)
+
+    async def go():
+        gen = updates(office, mono=ft.mono, sleep=ft.sleep)
+        await gen.__anext__()
+        times = []
+        for i in range(5):
+            office.apply(event(at=1000 + i, tool="Bash", detail=f"d{i}"))
+            await gen.__anext__()
+            times.append(ft.t)
+        await gen.aclose()
+        return times
+
+    times = run(go())
+    assert all(b - a >= 0.25 - 1e-9 for a, b in zip(times, times[1:]))
+
+
+def test_stream_route_exists(client):
+    assert any(getattr(r, "path", "") == "/api/stream" for r in client.app.routes)
+
+
+# ---- fix round ---------------------------------------------------------
+
+def test_people_endpoint_runs_in_the_event_loop(client):
+    import inspect
+    route = next(r for r in client.app.routes if getattr(r, "path", "") == "/api/people")
+    assert inspect.iscoroutinefunction(route.endpoint)
+
+
+@pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])
+def test_api_docs_are_off(client, path):
+    assert client.get(path).status_code == 404
+
+
+def test_event_without_content_length_over_limit_413(client):
+    r = client.post("/api/events", content=iter([b"x" * 3000, b"x" * 3000]), headers=AUTH)
+    assert r.status_code == 413
+
+
+def test_team_without_content_length_over_limit_413(client):
+    r = client.put("/api/team", content=iter([b"x" * 9000, b"x" * 9000]), headers=AUTH)
+    assert r.status_code == 413
+
+
+def test_token_that_is_only_the_start_gives_401(client):
+    assert post(client, EVENT, {"Authorization": f"Bearer {TOKEN[:-1]}"}).status_code == 401
+    assert post(client, EVENT, {"Authorization": f"Bearer {TOKEN}x"}).status_code == 401
+
+
+# ---- file types and caching -------------------------------------------------
+
+STATIC_DIR = Path(__file__).parent.parent / "app" / "static"
+FILES = sorted(p.relative_to(STATIC_DIR).as_posix() for p in STATIC_DIR.rglob("*") if p.is_file())
+TYPES = {".js": "text/javascript", ".json": "application/json", ".webp": "image/webp",
+         ".css": "text/css", ".html": "text/html", ".txt": "text/plain", ".svg": "image/svg+xml"}
+
+
+def test_there_are_files_to_check():
+    assert any(f.endswith(".webp") for f in FILES) and any(f.endswith(".js") for f in FILES)
+
+
+@pytest.mark.parametrize("rel", FILES)
+def test_every_static_file_has_type_and_header(client, rel):
+    r = client.get(f"/static/{rel}")
+    assert r.status_code == 200
+    assert r.headers["content-type"].split(";")[0] == TYPES[Path(rel).suffix]
+    assert r.headers["cache-control"] == "no-cache"
+    assert r.headers["x-content-type-options"] == "nosniff"
+    assert r.content == (STATIC_DIR / rel).read_bytes()
+
+
+@pytest.mark.parametrize("ending", sorted(TYPES))
+def test_types_do_not_depend_on_the_system(monkeypatch, ending):
+    # a wrong registry (or an empty list, as in the slim image): the app must still say the right type
+    import importlib
+    mimetypes.init()
+    import app.main
+    monkeypatch.setitem(mimetypes._db.types_map[True], ending, "application/x-wrong")
+    assert mimetypes.guess_type("x" + ending)[0] == "application/x-wrong"
+    try:
+        importlib.reload(app.main)  # runs the add_type lines again, on the wrong list
+        assert mimetypes.guess_type("x" + ending)[0] == TYPES[ending]
+    finally:
+        monkeypatch.undo()
+        importlib.reload(app.main)
+
+
+def test_index_is_not_cached_and_keeps_csp(client):
+    r = client.get("/")
+    assert r.headers["cache-control"] == "no-cache"
+    assert r.headers["x-content-type-options"] == "nosniff"
+    assert "content-security-policy" in r.headers
+
+
+def test_unchanged_static_file_is_304_with_header_and_no_body(client):
+    first = client.get("/static/world.js")
+    assert first.headers["etag"]
+    r = client.get("/static/world.js", headers={"If-None-Match": first.headers["etag"]})
+    assert r.status_code == 304
+    assert r.content == b""
+    assert r.headers["cache-control"] == "no-cache"
+
+
+def test_missing_static_file_404_is_not_cached(client):
+    r = client.get("/static/nothing.js")
+    assert r.status_code == 404
+    assert r.headers["cache-control"] == "no-cache"
+
+
+def test_api_answers_are_untouched(client):
+    assert "x-content-type-options" not in client.get("/api/people").headers
