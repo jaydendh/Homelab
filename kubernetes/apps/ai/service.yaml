@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai
+  namespace: ai
+  labels:
+    app: ai
+spec:
+  # No selector: the app runs outside the cluster, in a container on megatron.
+  # Its address is private, so the EndpointSlice is made by hand and is not in Git.
+  ports:
+    - name: http
+      port: 80
+      protocol: TCP
+      targetPort: 8080
+  type: ClusterIP

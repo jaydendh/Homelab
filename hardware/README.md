@@ -13,7 +13,7 @@ This is the inventory for the [Homelab](../README.md). The other sections descri
 | `jayden1` | k3s control plane | Dell OptiPlex 7040 | Intel Core i5-6500T, 4 cores, 2.5 GHz | 8 GB | 256 GB SATA SSD |
 | `jayden2` | k3s worker | Dell OptiPlex 7040 | Intel Core i5-6500T, 4 cores, 2.5 GHz | 8 GB | 256 GB SATA SSD |
 | `jayden3` | k3s worker | Dell OptiPlex 7040 | Intel Core i5-6500T, 4 cores, 2.5 GHz | 8 GB | 256 GB SATA SSD |
-| `megatron` | Proxmox VE hypervisor | HP Pavilion desktop | AMD Ryzen 7, 5000 series | 16 GB | 1 TB |
+| `megatron` | Proxmox VE hypervisor | Self-built PC, Gigabyte B550M K | AMD Ryzen 5 5500F, 6 cores, 12 threads | 32 GB | 1 TB SATA SSD, 512 GB NVMe SSD, 8 TB USB disk |
 | OPNsense | Firewall, router, DHCP, DNS | Dell OptiPlex 3020 | Intel Core i3 | 8 GB | 256 GB |
 
 ---
@@ -61,11 +61,11 @@ The root filesystem is a 100 GiB logical volume inside that LVM partition. The i
 
 | | |
 |---|---|
-| **Model** | HP Pavilion desktop |
-| **CPU** | AMD Ryzen 7, 5000 series |
-| **Memory** | 16 GB |
-| **Storage** | 1 TB |
-| **GPU** | NVIDIA GeForce GTX 1050 Ti, used by the Jellyfin server for hardware video encoding (NVENC) |
+| **Model** | Self-built PC, Gigabyte B550M K board |
+| **CPU** | AMD Ryzen 5 5500F, 6 cores, 12 threads |
+| **Memory** | 32 GB |
+| **Storage** | 1 TB KingFast SATA SSD (Proxmox and the guests), 512 GB SK hynix NVMe SSD (`nvme-vm`, the AI container), 8 TB Seagate disk in a USB bay (the TrueNAS pool) |
+| **GPU** | NVIDIA GeForce RTX 3090, 24 GB, shared by the Jellyfin server (hardware video encoding with NVENC) and the AI server (language models) |
 
 It has the most memory and disk of any machine in the lab, which is why the workloads that need both run here instead of on the cluster nodes.
 
