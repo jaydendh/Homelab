@@ -149,7 +149,7 @@ spec:
               value: "0"
             # "1" only for the first import, into an empty space. Then back to "0" for good.
             - name: IMPORT
-              value: "1"
+              value: "0"
             - name: TIMEZONE   # weeks start on Monday 00:00 in this zone
               value: America/Chicago
           # No probes on purpose: the program has no port. It exits with an error when something
