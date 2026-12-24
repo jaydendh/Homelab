@@ -1,0 +1,201 @@
+# One pod, two containers, one volume:
+#   anytype  anytype-cli, a headless Anytype client signed in as a bot that joined only the Roadmap space.
+#            Its API listens on 31012 for the sync (127.0.0.1) and, through the Service, for the picks.
+#   sync     node /app/sync.mjs, which copies the GitHub roadmap into that space every 5 minutes.
+# The init container puts the pinned anytype-cli binary on the volume, so the image needs no build.
+#
+# The Secret "roadmap-sync" is NOT in Git (keys: github-token, roadmap-repo, anytype-key, kuma-push-url
+# and client-config.yml). The README tells how to create it. The pod starts without it; the sync
+# then ends with an error and Kubernetes retries until the Secret is there.
+#
+# A StatefulSet, not a Deployment, so that two copies never share the bot's data (as in the anytype app).
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: roadmap-sync
+  namespace: roadmap-sync
+  labels:
+    app: roadmap-sync
+spec:
+  serviceName: roadmap-sync
+  replicas: 1
+  selector:
+    matchLabels:
+      app: roadmap-sync
+  template:
+    metadata:
+      labels:
+        app: roadmap-sync
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000   # so that user 1000 can write the volume and read the Secret's files
+        # Without this, kubelet loosens the permissions of every file on the volume (group read and
+        # write) at each pod start, and anytype-cli refuses credential files that others can read,
+        # so the bot would not log in again after a restart. With it, the volume is changed only
+        # when its top folder does not already belong to the group.
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: install-anytype-cli
+          image: node:24.24.0-alpine3.25@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: CLI_URL
+              value: https://github.com/anyproto/anytype-cli/releases/download/v0.5.4/anytype-cli-v0.5.4-linux-amd64.tar.gz
+            # The SHA-256 of the downloaded archive, from the release page.
+            - name: CLI_ARCHIVE_SHA256
+              value: 511b89f04a71c71ca0721d14eb6eabf96d389f101f1da69365201aa030580458
+            # The SHA-256 of the binary inside it, to skip the download when it is already installed.
+            - name: CLI_BINARY_SHA256
+              value: 90458daa57b1b91c201e7ca98dc11f69072c4b1ad6068858f804c03e51a61f29
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              mkdir -p /data/bin /data/anytype /data/sync
+              if [ -f /data/bin/anytype ] && [ "$(sha256sum /data/bin/anytype | cut -d' ' -f1)" = "$CLI_BINARY_SHA256" ]; then
+                echo "anytype-cli is already installed"
+                exit 0
+              fi
+              cd /tmp
+              wget -q -O cli.tar.gz "$CLI_URL"
+              echo "$CLI_ARCHIVE_SHA256  cli.tar.gz" | sha256sum -c -
+              tar -xzf cli.tar.gz anytype
+              [ "$(sha256sum anytype | cut -d' ' -f1)" = "$CLI_BINARY_SHA256" ]
+              cp anytype /data/bin/anytype.new
+              chmod 755 /data/bin/anytype.new
+              mv /data/bin/anytype.new /data/bin/anytype
+              echo "installed anytype-cli"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      containers:
+        - name: anytype
+          image: node:24.24.0-alpine3.25@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
+          imagePullPolicy: IfNotPresent
+          # The binary is static (no glibc needed). Without a bot account, it runs but has no API yet.
+          command: [/data/bin/anytype, serve, --listen-address, "0.0.0.0:31012"]
+          env:
+            - name: HOME   # the account, its keys and its data live under this folder, on the volume
+              value: /data/anytype
+            - name: ANYTYPE_CLI_CREDENTIAL_BACKEND   # a private file on the volume, never an OS keyring
+              value: private_file
+            - name: ANYTYPE_API_ALLOWED_HOSTS   # the Service's three DNS forms, or the API answers only to localhost
+              value: anytype-api,anytype-api.roadmap-sync,anytype-api.roadmap-sync.svc.cluster.local
+          ports:
+            - name: api
+              containerPort: 31012
+          # No probes on purpose: the API only starts once the bot exists, so a probe would fail
+          # on a new install, and a TCP probe could also be stopped by the NetworkPolicy.
+          # If the server dies, the container exits and Kubernetes restarts it.
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+          volumeMounts:
+            # Only what it needs: its own account folder (HOME), and the program itself, read-only.
+            # Not /data/sync (the state file), and it cannot change its own binary.
+            - name: data
+              mountPath: /data/anytype
+              subPath: anytype
+            - name: data
+              mountPath: /data/bin
+              subPath: bin
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+            # Only the server's connection file, saved by "auth create --network-config". Its path is
+            # remembered in the bot's config, so it must stay at /secret/client-config.yml. This
+            # container does not get the GitHub key.
+            - name: anytype-config
+              mountPath: /secret
+              readOnly: true
+        - name: sync
+          image: node:24.24.0-alpine3.25@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
+          imagePullPolicy: IfNotPresent
+          command: [node, /app/sync.mjs]
+          env:
+            # Starts as a dry run: it reads GitHub and Anytype and writes only the Sync status page.
+            # A real run only when this is exactly "0". See the README for the order of the steps.
+            - name: DRY_RUN
+              value: "1"
+            # "1" only for the first import, into an empty space. Then back to "0" for good.
+            - name: IMPORT
+              value: "0"
+            - name: TIMEZONE   # weeks start on Monday 00:00 in this zone
+              value: America/Chicago
+          # No probes on purpose: the program has no port. It exits with an error when something
+          # is wrong, and Kubernetes restarts it.
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: code
+              mountPath: /app
+              readOnly: true
+            # Only the sync's own folder, not the bot's account and keys.
+            - name: data
+              mountPath: /data/sync
+              subPath: sync
+            - name: secret
+              mountPath: /secret
+              readOnly: true
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: roadmap-sync
+        - name: tmp
+          emptyDir:
+            sizeLimit: 1Gi
+        - name: code
+          configMap:
+            name: roadmap-sync-code
+        - name: secret
+          secret:
+            secretName: roadmap-sync
+            optional: true
+            defaultMode: 0440   # owner and group (1000) can read, nobody else
+        - name: anytype-config   # the same Secret, but only the connection file
+          secret:
+            secretName: roadmap-sync
+            optional: true
+            defaultMode: 0440
+            items:
+              - key: client-config.yml
+                path: client-config.yml

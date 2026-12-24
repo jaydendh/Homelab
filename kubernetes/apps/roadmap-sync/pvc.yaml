@@ -1,0 +1,16 @@
+# The bot's account and data (/data/anytype), the anytype-cli binary (/data/bin) and the sync's
+# own state (/data/sync). Losing it means making a new bot and importing again.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: roadmap-sync
+  namespace: roadmap-sync
+  labels:
+    app: roadmap-sync
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 5Gi

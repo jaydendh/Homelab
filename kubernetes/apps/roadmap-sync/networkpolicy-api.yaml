@@ -1,0 +1,32 @@
+# Who may reach the bot's Anytype API (TCP 31012) on the sync pod: only the homelab session
+# (pods labelled app=claude-code in the namespace claude-code) and the morning picks
+# (pods labelled app=roadmap-pick in this namespace). Everything else is refused, because a pod
+# selected by an Ingress policy accepts only what the policy lists. Egress is not restricted.
+# The kubelet's probes are not affected because the pod uses exec probes or none.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: anytype-api
+  namespace: roadmap-sync
+  labels:
+    app: roadmap-sync
+spec:
+  podSelector:
+    matchLabels:
+      app: roadmap-sync
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: claude-code
+          podSelector:
+            matchLabels:
+              app: claude-code
+        - podSelector:
+            matchLabels:
+              app: roadmap-pick
+      ports:
+        - protocol: TCP
+          port: 31012
