@@ -13,7 +13,7 @@ This is a guest on the [Proxmox host](../README.md), part of my [Homelab](../../
 | **Runs as** | LXC container on `megatron` |
 | **Version** | Jellyfin `10.11.11` |
 | **Web interface** | Port `8096` |
-| **Video encoding** | NVIDIA GeForce GTX 1050 Ti, using NVENC |
+| **Video encoding** | NVIDIA GeForce RTX 3090, using NVENC |
 | **Media library** | A share on [TrueNAS](../truenas/README.md) |
 
 ---
@@ -34,7 +34,7 @@ When a device cannot play a file as it is, because of its format, resolution or 
 | **Effect on other guests** | Slows everything else on the host | Leaves the CPU free |
 | **Streams at once** | Few | Several |
 
-The GTX 1050 Ti in `megatron` is there for this job. It is the reason Jellyfin runs on the Proxmox host instead of on the Kubernetes nodes, which have no GPU.
+The RTX 3090 in `megatron` does this job, and it is shared with the [AI container](../ai/README.md). It is the reason Jellyfin runs on the Proxmox host instead of on the Kubernetes nodes, which have no GPU.
 
 ---
 
@@ -49,7 +49,7 @@ Jellyfin is a single Linux application, so it does not need a full virtual machi
 ```mermaid
 flowchart LR
     T["TrueNAS<br/>media share"] -->|"NFS"| J["Jellyfin container"]
-    G["GTX 1050 Ti"] -.->|"NVENC"| J
+    G["RTX 3090"] -.->|"NVENC"| J
     J -->|"stream"| C["Browsers, phones, TVs"]
 ```
 

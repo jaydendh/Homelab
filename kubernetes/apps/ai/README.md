@@ -1,0 +1,89 @@
+# 🤖 AI chat page
+
+> The address `ai.home.lan` in the cluster: a Service and an Ingress that pass the page on to the AI container on megatron.
+
+This is part of my [Homelab](../../../README.md). The app itself does not run in the cluster. It runs in an LXC container on the Proxmox host, described in [proxmox/ai](../../../proxmox/ai/README.md). [Argo CD](../../argocd/README.md) deploys this folder by itself, into a namespace named after the folder (see [applicationset.yaml](../../argocd/applicationset.yaml)).
+
+---
+
+## 📌 Overview
+
+| | |
+|---|---|
+| **Page** | `http://ai.home.lan` (lab network and tailnet only) |
+| **Path** | Browser, Traefik, Service `ai` (port 80), the container (port 8080) |
+| **Files** | [service.yaml](service.yaml), [ingress.yaml](ingress.yaml) |
+
+The Service has no selector, so Kubernetes does not know where to send the traffic. An EndpointSlice tells it. The container's address is private, so that object is made by hand and is not kept in Git.
+
+---
+
+## 🔧 Make the EndpointSlice
+
+Do this once, after the container exists and Argo CD has synced this app. Replace `<address of the ai container>` with the container's address.
+
+Bash:
+
+```bash
+kubectl apply -f - <<EOF
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: ai-megatron
+  namespace: ai
+  labels:
+    kubernetes.io/service-name: ai
+addressType: IPv4
+ports:
+  - name: http
+    port: 8080
+    protocol: TCP
+endpoints:
+  - addresses:
+      - "<address of the ai container>"
+    conditions:
+      ready: true
+EOF
+```
+
+PowerShell:
+
+```powershell
+@"
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: ai-megatron
+  namespace: ai
+  labels:
+    kubernetes.io/service-name: ai
+addressType: IPv4
+ports:
+  - name: http
+    port: 8080
+    protocol: TCP
+endpoints:
+  - addresses:
+      - "<address of the ai container>"
+    conditions:
+      ready: true
+"@ | kubectl apply -f -
+```
+
+---
+
+## ✅ Check it
+
+```bash
+kubectl -n ai get endpointslices
+```
+
+The `ai-megatron` row should show port `8080` and the container's address. Then open `http://ai.home.lan`.
+
+Until the EndpointSlice exists, the page shows a `503` error from Traefik. That is expected, and Argo CD still shows the app as healthy. A `404` means the Ingress is not deployed yet.
+
+---
+
+## ⚠️ Keep the address fixed
+
+The EndpointSlice holds the container's address. If the container gets a new one, the page breaks. Give the container a DHCP reservation in OPNsense so its address never changes.

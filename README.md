@@ -30,7 +30,7 @@ This lab is a hands-on environment for practicing **infrastructure, networking, 
 |---|---|
 | [hardware/](hardware/README.md) | The physical machines and what each one is used for |
 | [network/](network/README.md) | Subnets, OPNsense, DNS and Tailscale remote access |
-| [proxmox/](proxmox/README.md) | The hypervisor and its guests: [TrueNAS](proxmox/truenas/README.md) and [Jellyfin](proxmox/jellyfin/README.md) |
+| [proxmox/](proxmox/README.md) | The hypervisor and its guests: [TrueNAS](proxmox/truenas/README.md), [Jellyfin](proxmox/jellyfin/README.md) and [ai](proxmox/ai/README.md) |
 | [kubernetes/apps/](kubernetes/apps) | One folder per app deployed on the cluster, with its manifests. Argo CD deploys from here |
 | [kubernetes/argocd/](kubernetes/argocd/README.md) | The Argo CD install and how it manages the apps |
 | [kubernetes/monitoring/](kubernetes/monitoring/README.md) | The Prometheus and Grafana stack: Helm values, components and what is scraped |
@@ -45,10 +45,12 @@ flowchart TD
     NET["Internet"] --> HOME["Home network"]
     HOME -->|"WAN"| OPN["OPNsense firewall<br/>Dell OptiPlex 3020<br/>NAT, DHCP, DNS, Tailscale subnet router"]
     TS["My devices<br/>over Tailscale"] -.->|"encrypted, no open ports"| OPN
-    OPN -->|"lab subnet 192.168.10.0/24"| PVE["megatron: Proxmox VE<br/>HP Pavilion, Ryzen 7, GTX 1050 Ti"]
+    OPN -->|"lab subnet 192.168.10.0/24"| PVE["megatron: Proxmox VE<br/>Self-built PC, Ryzen 5, RTX 3090"]
     OPN --> K3S
     PVE --> TN["TrueNAS<br/>ZFS storage"]
     PVE --> JF["Jellyfin<br/>GPU transcoding"]
+    PVE --> AI["ai<br/>chat page, local models"]
+    TR -.->|"ai.home.lan"| AI
     subgraph K3S["k3s cluster: 3 x Dell OptiPlex 7040"]
         TR["Traefik<br/>ingress"]
         ARGO["Argo CD<br/>GitOps"]
@@ -72,7 +74,7 @@ flowchart TD
 | `jayden1` | k3s control plane | Dell OptiPlex 7040 | Intel Core i5-6500T | 8 GB | 256 GB SSD |
 | `jayden2` | k3s worker | Dell OptiPlex 7040 | Intel Core i5-6500T | 8 GB | 256 GB SSD |
 | `jayden3` | k3s worker | Dell OptiPlex 7040 | Intel Core i5-6500T | 8 GB | 256 GB SSD |
-| `megatron` | Proxmox VE hypervisor | HP Pavilion desktop | AMD Ryzen 7, 5000 series | 16 GB | 1 TB |
+| `megatron` | Proxmox VE hypervisor | Self-built PC | AMD Ryzen 5 5500F | 32 GB | 1 TB SSD, 512 GB NVMe, 8 TB USB disk |
 | OPNsense | Firewall and router | Dell OptiPlex 3020 | Intel Core i3 | 8 GB | 256 GB |
 
 Full details are in [hardware/](hardware/README.md).
@@ -95,6 +97,7 @@ Full details are in [hardware/](hardware/README.md).
 | **Monitoring** | Prometheus, Grafana, Uptime Kuma |
 | **Remote Access** | Tailscale (WireGuard mesh VPN) |
 | **Media Server** | Jellyfin |
+| **Local AI** | Ollama and Open WebUI in an LXC container, on the RTX 3090 |
 
 ---
 
@@ -166,6 +169,7 @@ Each project below is deployed on this infrastructure. Some are documented in th
 | **Headlamp** | Kubernetes web UI, installed by Argo CD from the upstream Helm chart through a small wrapper chart | [kubernetes/apps/headlamp](kubernetes/apps/headlamp/README.md) |
 | **cert-manager** | Gets and renews TLS certificates from Let's Encrypt for the lab, installed by Argo CD from the upstream Helm chart through a small wrapper chart | [kubernetes/apps/cert-manager](kubernetes/apps/cert-manager/README.md) |
 | **https** | The wildcard certificate for `*.lab.crimsonbadger.org` and the Traefik setting that serves it, deployed by Argo CD from plain manifests | [kubernetes/apps/https](kubernetes/apps/https/README.md) |
+| **AI chat page** | Open WebUI and Ollama in a container on megatron, reached at `ai.home.lan` through a Service with no selector and a hand-made EndpointSlice | [kubernetes/apps/ai](kubernetes/apps/ai/README.md), [proxmox/ai](proxmox/ai/README.md) |
 | **Media Automation Stack** | Containerized media pipeline (Sonarr, Radarr, Prowlarr, qBittorrent, Jellyseerr) on k3s with automated malware scanning (ClamAV) | _link_ |
 | **Monitoring Stack** | Prometheus + Grafana deployment, dashboards, and alert rules | [kubernetes/monitoring](kubernetes/monitoring/README.md) |
 | _more coming_ | | |
