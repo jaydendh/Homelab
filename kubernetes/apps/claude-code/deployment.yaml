@@ -54,6 +54,17 @@ spec:
                 echo "Remote Control stopped. Trying again in 30 seconds."
                 sleep 30
               done
+          env:
+            # The key for the Anytype tools. The server itself is in .mcp.json at the root
+            # of the repository and is approved in configmap-settings.yaml. The Secret is made
+            # by hand, not in Git. Optional: without it the pod starts anyway and the tools
+            # fail to sign in.
+            - name: ANYTYPE_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: roadmap-anytype
+                  key: anytype-key
+                  optional: true
           resources:
             requests:
               cpu: 100m
@@ -81,6 +92,11 @@ spec:
             - name: office-token
               mountPath: /etc/agent-office/token
               readOnly: true
+            # The roadmap-coach skill (see configmap-roadmap-coach.yaml). A mount inside
+            # the home volume: Kubernetes makes the folder in it.
+            - name: roadmap-coach
+              mountPath: /home/node/.claude/skills/roadmap-coach
+              readOnly: true
       volumes:
         - name: home
           persistentVolumeClaim:
@@ -90,6 +106,9 @@ spec:
         - name: settings
           configMap:
             name: claude-code-settings
+        - name: roadmap-coach
+          configMap:
+            name: claude-code-roadmap-coach
         - name: office-hook
           configMap:
             name: claude-code-office-hook

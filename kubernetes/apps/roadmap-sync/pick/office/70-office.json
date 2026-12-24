@@ -1,0 +1,269 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "/etc/agent-office/hook/office-hook.mjs",
+              "--url",
+              "http://agent-office.agent-office.svc.cluster.local",
+              "--machine",
+              "roadmap",
+              "--token-file",
+              "/etc/agent-office/token/OFFICE_TOKEN",
+              "--agents-dir",
+              "/etc/agent-office/agents"
+            ],
+            "async": true
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "/etc/agent-office/hook/office-hook.mjs",
+              "--url",
+              "http://agent-office.agent-office.svc.cluster.local",
+              "--machine",
+              "roadmap",
+              "--token-file",
+              "/etc/agent-office/token/OFFICE_TOKEN",
+              "--agents-dir",
+              "/etc/agent-office/agents"
+            ],
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "/etc/agent-office/hook/office-hook.mjs",
+              "--url",
+              "http://agent-office.agent-office.svc.cluster.local",
+              "--machine",
+              "roadmap",
+              "--token-file",
+              "/etc/agent-office/token/OFFICE_TOKEN",
+              "--agents-dir",
+              "/etc/agent-office/agents"
+            ],
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "/etc/agent-office/hook/office-hook.mjs",
+              "--url",
+              "http://agent-office.agent-office.svc.cluster.local",
+              "--machine",
+              "roadmap",
+              "--token-file",
+              "/etc/agent-office/token/OFFICE_TOKEN",
+              "--agents-dir",
+              "/etc/agent-office/agents"
+            ],
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "/etc/agent-office/hook/office-hook.mjs",
+              "--url",
+              "http://agent-office.agent-office.svc.cluster.local",
+              "--machine",
+              "roadmap",
+              "--token-file",
+              "/etc/agent-office/token/OFFICE_TOKEN",
+              "--agents-dir",
+              "/etc/agent-office/agents"
+            ],
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "/etc/agent-office/hook/office-hook.mjs",
+              "--url",
+              "http://agent-office.agent-office.svc.cluster.local",
+              "--machine",
+              "roadmap",
+              "--token-file",
+              "/etc/agent-office/token/OFFICE_TOKEN",
+              "--agents-dir",
+              "/etc/agent-office/agents"
+            ],
+            "async": true
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "/etc/agent-office/hook/office-hook.mjs",
+              "--url",
+              "http://agent-office.agent-office.svc.cluster.local",
+              "--machine",
+              "roadmap",
+              "--token-file",
+              "/etc/agent-office/token/OFFICE_TOKEN",
+              "--agents-dir",
+              "/etc/agent-office/agents"
+            ],
+            "async": true
+          }
+        ],
+        "matcher": "permission_prompt"
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "/etc/agent-office/hook/office-hook.mjs",
+              "--url",
+              "http://agent-office.agent-office.svc.cluster.local",
+              "--machine",
+              "roadmap",
+              "--token-file",
+              "/etc/agent-office/token/OFFICE_TOKEN",
+              "--agents-dir",
+              "/etc/agent-office/agents"
+            ],
+            "async": true
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "/etc/agent-office/hook/office-hook.mjs",
+              "--url",
+              "http://agent-office.agent-office.svc.cluster.local",
+              "--machine",
+              "roadmap",
+              "--token-file",
+              "/etc/agent-office/token/OFFICE_TOKEN",
+              "--agents-dir",
+              "/etc/agent-office/agents"
+            ],
+            "async": true
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "/etc/agent-office/hook/office-hook.mjs",
+              "--url",
+              "http://agent-office.agent-office.svc.cluster.local",
+              "--machine",
+              "roadmap",
+              "--token-file",
+              "/etc/agent-office/token/OFFICE_TOKEN",
+              "--agents-dir",
+              "/etc/agent-office/agents"
+            ],
+            "async": true
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "/etc/agent-office/hook/office-hook.mjs",
+              "--url",
+              "http://agent-office.agent-office.svc.cluster.local",
+              "--machine",
+              "roadmap",
+              "--token-file",
+              "/etc/agent-office/token/OFFICE_TOKEN",
+              "--agents-dir",
+              "/etc/agent-office/agents"
+            ],
+            "async": true
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "/etc/agent-office/hook/office-hook.mjs",
+              "--url",
+              "http://agent-office.agent-office.svc.cluster.local",
+              "--machine",
+              "roadmap",
+              "--token-file",
+              "/etc/agent-office/token/OFFICE_TOKEN",
+              "--agents-dir",
+              "/etc/agent-office/agents"
+            ],
+            "timeout": 1
+          }
+        ]
+      }
+    ]
+  }
+}

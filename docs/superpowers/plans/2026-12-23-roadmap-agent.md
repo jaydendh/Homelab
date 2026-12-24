@@ -15,6 +15,13 @@
 1. **Node.js instead of Python for the sync.** The homelab pod, where the builders work, has Node.js 24 and no Python, so Python tests could not run there. The owner is also learning Node.js. The program follows the same rules as `progress.py`, and the parser's tests are ported case by case from `test_progress.py` to prove it.
 2. **The three Anytype API keys are "all spaces" keys on the bot.** anytype-cli's README says space-limited keys only work with the v2 API, which is a pre-release with a different body format. The bot joins only the Roadmap space and "only has access to spaces it explicitly joins", so an all-spaces key on the bot still reaches only the Roadmap space. The rule moves from the key to the bot: **the bot never joins another space**, and the README says so.
 
+## Changes during the build (Phase 3)
+
+- **Task 8 (morning pick):** the script pushes to Uptime Kuma only after `pick/check.mjs` finds today's pick note in the Roadmap space, because Claude exits 0 even when every Anytype call failed.
+- **Task 9 (homelab pod's tools):** a project `/.mcp.json` pre-approved by the managed setting `enabledMcpjsonServers` (owner decision B). `managed-mcp.json` would have taken exclusive control of MCP servers and dropped the Remote Control server.
+- **Task 11 (agent office):** roadmap-bot reports as a helper of a fixed session, with a session-level SessionEnd, because the office draws a plain session as "claude" and only a helper with a team member's name as that member.
+- **Test command:** the glob `node --test 'kubernetes/apps/roadmap-sync/tests/*.test.mjs'` (and `'images/agent-office/hook/*.test.mjs'`), because a bare folder name fails on Node 24.
+
 Everything else follows the design.
 
 ## Global Constraints
@@ -392,9 +399,80 @@ The pieces:
 - [ ] **Step 5: Update the claude-code README.** Add Anytype to the overview and the "What it can do" table. Add a "Roadmap coach" section with the chat examples from the design. Under Known Limitations, note that every session can read the Anytype key in its environment, and that merging this restarts the pod and drops the open homelab chat.
 - [ ] **Step 6: Commit Phase 3, push, and give the compare link** (after the owner's yes).
 
+### Task 10: Today and This week on the homepage (added 2026-12-24)
+
+**Files:**
+- Create: `kubernetes/apps/roadmap-sync/app/lists.mjs`, `kubernetes/apps/roadmap-sync/service-lists.yaml`, `kubernetes/apps/roadmap-sync/networkpolicy-lists.yaml`
+- Modify: `app/anytype.mjs` (listTasks), `app/sync.mjs` (snapshot and HTTP server), `statefulset.yaml` (container port), `kustomization.yaml`, `README.md`; `kubernetes/apps/homepage/configmap.yaml`, `kubernetes/apps/homepage/test.sh`, `kubernetes/apps/homepage/README.md`
+- Test: `kubernetes/apps/roadmap-sync/tests/lists.test.mjs`, additions to `tests/anytype.test.mjs` and `tests/sync.test.mjs`
+
+**Interfaces:**
+- Consumes: `listTasks` (Task 4), `localDate` (Task 3), the names in `schema.mjs`
+- Produces:
+  - `listTasks` also returns, per object, `name`, `list` (the List option's name, or `null`), `doneOn` (`YYYY-MM-DD` or `null`), `file` and `place`. The existing fields stay.
+  - `lists.mjs`: `buildLists(tasks: Map, now: Date, zone: string) -> { at: number, today: Row[], week: Row[], doneThisWeek: number }` where `Row = { title, done }`. Today and This week hold the non-archived objects whose List is `Today` or `This week`, sorted by File, then Place. Titles are cut at 80 characters with `…`. `doneThisWeek` counts objects whose Done on is on or after this week's Monday in `zone`.
+  - `lists.mjs`: `cardJson(snapshot | null, which: "today" | "week", now: Date) -> { items: Array<{ name: string, label: string }> }`. Each task gives a row `name: "☐ <title>"` or `"☑ <title>"`, with `label: "done"` or `""`. Then a last row: for Today `"<done> of <total> done"`, for This week `"Done this week: <n>"`, with the label `"synced <m> min ago"`. With no snapshot, or one older than 15 minutes, the only row is `"The sync hasn't run for <m> minutes"` (or `"The sync hasn't run yet"`). An empty list gives the row `"Nothing on Today yet"` (or `"This week"`) before the last row.
+  - The sync container serves `GET /today.json`, `GET /week.json` and `GET /healthz` on port 8080. Everything else is 404, and any method other than GET is 405. `Content-Type: application/json`. No task text in the logs.
+  - Service `roadmap-lists`, port 80 to 8080. NetworkPolicy `roadmap-lists`: Ingress to `app: roadmap-sync` on TCP 8080 only from pods `app: homepage` in namespace `homepage`. It is added to `anytype-api`, which stays as it is.
+
+- [ ] **Step 1: Write the failing tests:**
+  - `buildLists` takes the right objects, in the right order, with titles cut at 80.
+  - `doneThisWeek` respects the Monday boundary in America/Chicago, and a "before-import" task has no Done on, so it never counts.
+  - `cardJson` gives the rows above, including the stale, never-run and empty cases.
+  - `listTasks` returns the new fields from the fake.
+  - Each run that read Anytype refreshes the snapshot, and a failed run leaves the old one, which turns stale after 15 minutes.
+  - The server answers both cards, 404 and 405, and `healthz`.
+  - A log line never contains a title.
+- [ ] **Step 2: Run them and see them fail.**
+- [ ] **Step 3: Write the code.** The HTTP server starts only in `main()`, with `node:http`.
+- [ ] **Step 4: Add the manifests and the homepage cards.**
+  - In the homepage config, the Anytype group goes from `columns: 1` to `columns: 3`, with two new services, **Today** and **This week**.
+  - Each card is a `customapi` widget with `display: dynamic-list` and `url: http://roadmap-lists.roadmap-sync.svc.cluster.local/today.json` (or `week.json`), refreshing every 60 s. Its mappings: `items` for the list, `name` for the row's text, `label` for the right-hand label.
+  - Check the field names against the homepage v2.10.0 docs for `customapi` and `dynamic-list`. Use what that version supports, and say so in the report.
+  - Extend `homepage/test.sh` to cover both cards.
+- [ ] **Step 5: Run every test and render both apps.** `node --test 'kubernetes/apps/roadmap-sync/tests/*.test.mjs'` passes. `kubectl kustomize kubernetes/apps/roadmap-sync` renders. The homepage's own `test.sh` passes, if it can run here; if not, say why.
+- [ ] **Step 6: Update both READMEs.** Cover what the cards show, who can see them (the homepage has no login: the owner chose this on 2026-12-24), and the 15-minute stale rule.
+
+### Task 11: The roadmap's helpers in the agent office (added 2026-12-24)
+
+**Files:**
+- Create: `kubernetes/apps/roadmap-sync/app/office.mjs`, `kubernetes/apps/roadmap-sync/pick/office/` (the copy of the hook and its settings for the pick)
+- Modify: `app/sync.mjs`, `statefulset.yaml`, `cronjob.yaml`, `networkpolicy-pick.yaml`, `kustomization.yaml`, `README.md`; `kubernetes/apps/agent-office/README.md` (the new machine)
+- Test: `kubernetes/apps/roadmap-sync/tests/office.test.mjs`, plus a copy test in the pattern of `images/agent-office/hook/copies.test.mjs`
+
+**Interfaces:**
+- Consumes:
+  - the office API in `images/agent-office/app/office.py`: `POST /api/events` takes an `Event` (`machine`, `session` 16 hex, `agent` "" or 16 hex, `role`, `project`, `event`, `tool`, `helper`, `detail`, `task`, `at`), and `PUT /api/team` takes a `Team` (`machine` and `agents` of `{ name, about, color, hat }`), each with a Bearer token
+  - the hook `images/agent-office/hook/office-hook.mjs`, which shows how events are formed and how tools map to reading and typing
+- Produces:
+  - `office.mjs`: `makeOffice({ url, tokenFile, machine = "roadmap", now }) -> { start(), reading(detail), typing(detail), rest(), end() }`
+    - It uses a fixed `session` (the first 16 hex of the SHA-256 of `"roadmap-bot"`) and `role: "roadmap-bot"`.
+    - On `start()` it sends `PUT /api/team` with `{ name: "roadmap-bot", about: "Copies my roadmap from GitHub into Anytype every 5 minutes", color: "orange", hat: "helmet" }`.
+    - `reading` and `typing` send `PreToolUse` with `tool: "Read"` or `"Edit"`. `rest` sends `Stop`, and `end` sends `SessionEnd`.
+    - Every send gives up after 2 s and never throws, logs or delays a run. With no token file, every call does nothing.
+    - `detail` and `task` hold only the fixed words `"syncing the roadmap"`, `"reading GitHub and Anytype"` and `"writing <n> changes"`.
+  - `sync.mjs` calls `start()` once in `main()`, `reading()` at the start of each run, `typing(n)` before an apply, `rest()` after every run whatever its outcome, and `end()` on SIGTERM.
+  - **The morning pick** reports with the office hook. Its copy goes in a ConfigMap in this namespace, under a copy test, together with the settings block that `configmap-settings.yaml`'s `70-office.json` uses. Both are mounted read-only like in the homelab pod, with `--machine roadmap`.
+    - The pick's team list must not remove roadmap-bot. Either mount an agents folder holding a `roadmap-bot` entry with the same fields, or make sure the hook sends no team for this machine. Choose one and say why.
+    - `networkpolicy-pick.yaml` also allows egress to pods `app: agent-office` in namespace `agent-office` on the office's container port. Look that port up in `kubernetes/apps/agent-office/deployment.yaml`.
+  - Both read the token from an optional Secret `agent-office-token` (key `OFFICE_TOKEN`) in `roadmap-sync`, made by the owner. The sync reaches the office at `http://agent-office.agent-office.svc.cluster.local`.
+
+- [ ] **Step 1: Write the failing tests:**
+  - The events have the fields and fixed words above, and pass the office's own field rules (copy its limits into the test).
+  - With no token nothing is sent.
+  - An unreachable office or a 500 never fails or slows a run beyond 2 s.
+  - A log line never contains the token.
+  - The pick's hook copy matches the original.
+- [ ] **Step 2: Run them and see them fail.**
+- [ ] **Step 3: Write `office.mjs`, wire it into `sync.mjs`, and add the pick's hook mounts and the egress rule.**
+- [ ] **Step 4: Run every test and render.** `node --test 'kubernetes/apps/roadmap-sync/tests/*.test.mjs'`, `node --test 'images/agent-office/hook/*.test.mjs'` and `kubectl kustomize kubernetes/apps/roadmap-sync` all pass.
+- [ ] **Step 5: Update both READMEs.**
+  - In the roadmap-sync README, add the owner step: copy the office token into `agent-office-token` in `roadmap-sync` without printing it. Give PowerShell and Bash commands that read the existing Secret in `claude-code` and create the new one through a pipe.
+  - In the agent office README, add the new machine.
+
 ### Owner checkpoint B
 
-Done when the owner has merged pull request 2 (the homelab chat drops once), made the Secrets, run the test job, and the router has checked Done when 3 to 9 with them:
+Done when the owner has merged pull request 2 (the homelab chat drops once), made the Secrets, run the test job, and the router has checked Done when 3 to 11 with them:
 - the lists and their Whys
 - "why this one?" and a Focus change in chat
 - "write last week's report now" in chat, laid out as designed

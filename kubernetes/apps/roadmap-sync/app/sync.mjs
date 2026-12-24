@@ -8,10 +8,13 @@ import { ReadError, readRoadmap } from "./github.mjs";
 import { AnytypeError, CANT_REACH, makeClient } from "./anytype.mjs";
 import { BEFORE_IMPORT, localDate, planChanges, isBraked } from "./plan.mjs";
 import { DONE_NAME, SYNC_PROPS } from "./schema.mjs";
+import { buildLists, makeListServer, makeSnapshotStore } from "./lists.mjs";
+import { makeOffice } from "./office.mjs";
 
 const [, FILE, HEADING, PLACE, TICKED, DONE_ON] = SYNC_PROPS.map((p) => p.name);
 
 const INTERVAL_MS = 300_000;
+const LISTS_PORT = 8080; // Today and This week for the homepage (read-only JSON)
 const SHOWN = 20; // changes listed on the status page
 
 export const STATE_UNREADABLE = "the state file can't be read";
@@ -120,16 +123,27 @@ function pageText({ when, lastGood, outcome, problem, counts, gone, note, change
 const ZERO = { creates: 0, updates: 0, archives: 0 };
 const countsOf = (plan) => ({ creates: plan.creates.length, updates: plan.updates.length, archives: plan.archives.length });
 
-export async function runOnce({ settings, now, github, anytype, statePath, log, push }) {
-  let result;
+// The office is a courtesy: a call that throws, or answers late, never touches the run.
+const tell = (office, what, ...args) => {
   try {
-    result = await run({ settings, now, github, anytype, statePath, push });
+    Promise.resolve(office?.[what]?.(...args)).catch(() => {});
+  } catch {
+    // ignored
+  }
+};
+
+export async function runOnce({ settings, now, github, anytype, statePath, log, push, lists, office }) {
+  let result;
+  tell(office, "reading");
+  try {
+    result = await run({ settings, now, github, anytype, statePath, push, lists, log, office });
   } catch (e) {
     const reason = e instanceof ReadError || e instanceof AnytypeError || e instanceof StateError ? e.reason : UNEXPECTED;
     result = { outcome: "failed", counts: { ...ZERO }, reason };
     await reportFailure({ settings, now, anytype, statePath, reason, started: e?.applyStarted === true });
   }
   const c = result.counts;
+  tell(office, "rest");
   log(`run ${result.outcome}: ${c.creates} create, ${c.updates} update, ${c.archives} archive${result.reason ? `, ${result.reason}` : ""}`);
   return result;
 }
@@ -151,7 +165,7 @@ async function reportFailure({ settings, now, anytype, statePath, reason, starte
   }
 }
 
-async function run({ settings, now, github, anytype, statePath, push }) {
+async function run({ settings, now, github, anytype, statePath, push, lists, log, office }) {
   const iso = now.toISOString();
   const today = localDate(now, settings.timezone);
 
@@ -164,6 +178,14 @@ async function run({ settings, now, github, anytype, statePath, push }) {
   };
   const spaceId = await anytype.findSpace(settings.spaceName);
   const live = await anytype.listTasks(spaceId);
+  // Anytype was read: refresh the homepage's snapshot, whatever the rest of this run does.
+  // A run that fails before this point leaves the old snapshot, which turns stale after 15 minutes.
+  // It must never fail the run: a problem here only costs the cards one refresh.
+  try {
+    lists?.set(buildLists(live, now, settings.timezone));
+  } catch {
+    log?.("lists snapshot failed");
+  }
   const status = await anytype.readStatus(spaceId);
   const saved = loadState(statePath);
   const noState = saved === null;
@@ -300,6 +322,8 @@ async function run({ settings, now, github, anytype, statePath, push }) {
     statusId,
     lastGood,
   });
+  const writing = counts.creates + counts.updates + counts.archives;
+  if (writing > 0) tell(office, "typing", writing);
   try {
     if (plan.creates.length > 0) saveState(statePath, partial()); // so an orphan can be adopted later
     for (const c of plan.creates) {
@@ -364,11 +388,22 @@ async function main() {
   const statePath = path.join(settings.stateDir, "state.json");
   const push = makePush(settings.kumaUrl);
   const log = (line) => console.log(line);
+  const office = makeOffice({ url: process.env.OFFICE_URL, tokenFile: process.env.OFFICE_TOKEN_FILE });
+  tell(office, "start");
+  const lists = makeSnapshotStore();
+  const server = makeListServer(lists);
+  server.on("error", () => log("lists server error")); // the sync itself carries on
+  server.listen(LISTS_PORT, "0.0.0.0");
 
   let running = true;
+  let goodbye = Promise.resolve();
   let wake = () => {};
   process.on("SIGTERM", () => {
     running = false;
+    // Say goodbye (at most 2 s), then the program ends by itself when the loop and server are done.
+    goodbye = Promise.race([Promise.resolve(office.end()).catch(() => {}), new Promise((r) => setTimeout(r, 2500).unref())]);
+    server.close();
+    server.closeAllConnections();
     wake();
   });
   // A wait that SIGTERM cuts short.
@@ -381,13 +416,15 @@ async function main() {
   });
   while (running) {
     await runUntilReachable(
-      () => runOnce({ settings, now: new Date(), github, anytype, statePath, log, push }),
+      () => runOnce({ settings, now: new Date(), github, anytype, statePath, log, push, lists, office }),
       sleep,
       () => running,
     );
     if (!running) break;
     await sleep(INTERVAL_MS);
   }
+  server.close();
+  await goodbye;
   log("stopped");
 }
 

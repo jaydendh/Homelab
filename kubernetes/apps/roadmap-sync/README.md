@@ -12,11 +12,11 @@ This project is part of my [Homelab](../../../README.md). My roadmap is a privat
 
 | | |
 |---|---|
-| **App** | The program in [app/](app): `sync.mjs` and five modules, Node.js with only its standard library |
+| **App** | The program in [app/](app): `sync.mjs` and seven modules, Node.js with only its standard library |
 | **Anytype client** | [anytype-cli](https://github.com/anyproto/anytype-cli) `v0.5.4`, installed on the volume by an init container and checked by SHA-256 |
 | **Image** | `node:24.24.0-alpine3.25`, pinned by digest, for all three containers. The program is mounted from a ConfigMap, so no image to build. It needs Node.js 24.2 or newer |
 | **Deployed by** | Argo CD, automated sync from this folder on `main` |
-| **Address** | No web address. The Anytype API is the Service `anytype-api` (ClusterIP, port 31012), reachable only from the homelab session and the morning pick |
+| **Address** | No web address. The Anytype API is the Service `anytype-api` (ClusterIP, port 31012), reachable only from the homelab session and the morning pick. The Service `roadmap-lists` (port 80, inside the cluster only) serves the two homepage cards |
 | **Needs** | A Secret `roadmap-sync` that is not in Git, a bot account, and an invite to the Roadmap space (the owner steps below) |
 | **Storage** | One 5Gi `local-path` volume: the bot's account (`anytype`), the program (`bin`) and the sync's state (`sync`) |
 | **Starts as** | A dry run. It changes nothing until I set `DRY_RUN` to `"0"` |
@@ -37,7 +37,9 @@ flowchart TD
     C["ConfigMap roadmap-sync-code<br/>built by Kustomize"] -->|"mounted at /app"| Y
     K["Secret roadmap-sync<br/>not in Git"] -->|"mounted at /secret"| Y
     K -->|"client-config.yml"| A
-    H["Homelab session, morning pick"] -->|"Service anytype-api:31012<br/>allowed by the NetworkPolicy"| A
+    H["Homelab session"] -->|"Service anytype-api:31012<br/>allowed by the NetworkPolicy"| A
+    P["CronJob roadmap-pick, 06:00<br/>Claude with Anytype's MCP tools"] -->|"Service anytype-api:31012<br/>networkpolicy-pick.yaml"| A
+    W["Homepage pod"] -->|"Service roadmap-lists:80<br/>networkpolicy-lists.yaml"| Y
     Y -.->|"push after each run"| U["Uptime Kuma<br/>Push monitor"]
 ```
 
@@ -47,6 +49,10 @@ flowchart TD
 | PersistentVolumeClaim | [pvc.yaml](pvc.yaml) | Where do the bot's account and the sync's state live? |
 | Service | [service.yaml](service.yaml) | How do the picks reach the Anytype API? |
 | NetworkPolicy | [networkpolicy-api.yaml](networkpolicy-api.yaml) | Who may reach it? |
+| Service | [service-lists.yaml](service-lists.yaml) | How does the homepage reach the two lists? |
+| NetworkPolicy | [networkpolicy-lists.yaml](networkpolicy-lists.yaml) | Who may read the lists (only the homepage)? |
+| CronJob | [cronjob.yaml](cronjob.yaml) | What runs the morning pick, and when? |
+| NetworkPolicy | [networkpolicy-pick.yaml](networkpolicy-pick.yaml) | Where may the pick's pod connect? |
 | Kustomization | [kustomization.yaml](kustomization.yaml) | Which files belong together, and how is the ConfigMap built from `app/*.mjs`? |
 
 ### What was read from anytype-cli v0.5.4
@@ -90,6 +96,27 @@ The secret files it reads from `/secret`: `github-token`, `roadmap-repo`, `anyty
 | The page **Sync status**, with its checkbox **Allow this** | The sync writes the page. I tick **Allow this** | Shows counts, the outcome of the last run and the first changes it plans |
 
 The names are in [app/schema.mjs](app/schema.mjs) and nowhere else in the code.
+
+---
+
+## 🏠 Today and This week on the homepage
+
+The sync keeps the two lists in memory after each run that read Anytype's tasks (also a dry run, a braked run or a run with no state yet) and serves them as small read-only JSON on port 8080 of the `sync` container. The [homepage](../homepage/README.md) draws them as two cards on its Anytype tab.
+
+| Address | Gives |
+|---|---|
+| `GET /today.json` | The tasks whose **List** is **Today**, then a last row `<done> of <total> done` |
+| `GET /week.json` | The tasks whose **List** is **This week**, then a last row `Done this week: <n>` (ticks since Monday 00:00 in `TIMEZONE`) |
+| `GET /healthz` | `{"ok":true}` |
+
+- **Rows.** Each task is `☐ <title>` or `☑ <title>` (a tick also gets the label `done`), sorted by file and then place, with titles cut at 80 characters. Archived tasks are left out. A ticked task stays on Today until the next morning's pick moves it to This week. A list longer than 28 tasks shows 28, then `… and N more`, then the summary row.
+- **Stale rule.** The last row says `synced <m> min ago`. If the last good read is more than 15 minutes old (three missed runs), or the sync has not run yet since it started, the card shows only `The sync hasn't run for <m> minutes` (or `The sync hasn't run yet`). A failed run leaves the old lists in place until then.
+- **Who can see them.** The Service `roadmap-lists` (port 80 to 8080) is reachable only from the pods `app: homepage` in the namespace `homepage`, by [networkpolicy-lists.yaml](networkpolicy-lists.yaml). The policy sits next to `anytype-api`, which is unchanged. The homepage itself has no login, so anyone who can open it sees the task titles. I chose this on 2026-12-24.
+- **When the stale line appears.** When the pod runs but its reads keep failing (Anytype or GitHub down), the lists turn stale after 15 minutes. A stopped pod shows the homepage's own error instead, and a restarted pod shows `The sync hasn't run yet` until its first good read.
+- **Done this week** counts every task whose **Done on** falls on or after this Monday, archived or not. If the real API turns out not to list archived objects (an open first-run check below), the number can miss tasks archived this week.
+- **Owner check: only the homepage can read the lists.** From the homelab pod, `curl -s --max-time 5 http://roadmap-lists.roadmap-sync/today.json` must time out or be refused, with no HTTP answer. The same address from the homepage's pod answers with JSON.
+- **Not logged.** The logs carry counts only, never a title.
+- Everything else is 404, and any method but GET is 405. The server starts only when the program runs for real, not in the tests.
 
 ---
 
@@ -291,7 +318,130 @@ Then the positive check, from the homelab pod (it has `curl`, and cannot create 
 curl -s -o /dev/null -w '%{http_code}\n' --max-time 5 http://anytype-api.roadmap-sync:31012/v1/spaces
 ```
 
-If this one times out, the policy is too strict and the homelab session cannot use the API. The morning pick's path is tested with its own task.
+If this one times out, the policy is too strict and the homelab session cannot use the API. The morning pick's path is tested in the "Morning pick" section.
+
+---
+
+## 🌅 Morning pick
+
+At 06:00 America/Chicago the CronJob `roadmap-pick` starts one pod that runs Claude without a chat. Claude gets only Anytype's MCP tools (no shell, no files, no web) and reads its instructions from [coach/SKILL.md](coach/SKILL.md). It picks **This week** and **Today** and writes the pick note. When Claude ends well **and the pick note for today exists in the Roadmap space**, [pick/pick.sh](pick/pick.sh) calls the Uptime Kuma push URL.
+
+| File | What it does |
+|---|---|
+| [cronjob.yaml](cronjob.yaml) | The schedule, the pinned image, the Secret as environment variables, a read-only root filesystem with `HOME` and `/tmp` on throwaway volumes. `backoffLimit: 0`: a failed pick is not retried, the next morning is the next try. `startingDeadlineSeconds: 900`: a missed morning is skipped. |
+| [pick/pick.sh](pick/pick.sh) | Runs `claude -p` with `--tools ""` (no built-in tools), `--strict-mcp-config` and only [pick/mcp.json](pick/mcp.json), `--allowedTools mcp__anytype`, and the instructions through `--append-system-prompt-file`. Claude exits 0 even when every Anytype call failed, so after exit code 0 the script runs [pick/check.mjs](pick/check.mjs), which asks the Anytype API for a page named `Pick note <today's date>` (a suffix such as `(2)` is fine) in the Roadmap space. It pushes to Uptime Kuma only when the note is found. The log shows only three safe fields of Claude's answer (`subtype`, `is_error`, `num_turns`), never its text, so no task text reaches the pod log. |
+| [pick/check.mjs](pick/check.mjs) | The note check above. It prints one short fixed reason and exits 1 when the note is missing or Anytype cannot be asked. |
+| [pick/mcp.json](pick/mcp.json) | One MCP server, `@anyproto/anytype-mcp@2.0.3`, pointed at the Service `anytype-api`. The key comes from the environment. It is started through `env -u CLAUDE_CODE_OAUTH_TOKEN -u KUMA_PUSH_URL`, and `npm_config_ignore_scripts` is `true`, so the package's install scripts do not run. The wrapper keeps the Claude token and the push URL out of the server's own environment, but **it is not a wall**: code running as the same user in the pod can still read them through `/proc` (the `claude` process and `sh pick.sh` hold them). The real fix is to bake the package into the image, with no run-time fetch, as the [claude-code README](../claude-code/README.md) says. |
+| [networkpolicy-pick.yaml](networkpolicy-pick.yaml) | The pod may reach only DNS, the sync pod on 31012, Uptime Kuma on 3001, the agent office on 8000 (see [In the agent office](#-in-the-agent-office)), and the internet outside the private ranges. |
+
+The image is `ghcr.io/jaydendh/claude-code-pod:0.1.0`, pinned by digest too. After a new release of that image, I change the tag and the digest together.
+
+> **The Claude token is the one exception to "the Claude login never goes in a Secret".** A job with no chat cannot sign in by hand, so it uses a long-lived token made with `claude setup-token`. To revoke it, I remove the token in my Claude account's settings; that is what stops it working. Then I delete the Secret key. A new token is a separate step: `claude setup-token` again, and a new Secret. The token only lets Claude run on my plan; it holds no access to Anytype or the cluster.
+
+### Owner steps
+
+1. **The token.** On the PC, run `claude setup-token`, and sign in when asked. It prints a token once. I keep it in my password manager and do not paste it anywhere else.
+2. **The Anytype key.** The `pick` API key from step 3 above (all spaces, on the bot, as the other two keys).
+3. **A second Push monitor in Uptime Kuma.** Type **Push**, name `roadmap-pick`, **Heartbeat Interval** `93600` seconds (26 hours: one morning plus a margin), save, and copy the push URL. Use the in-cluster form of it, because the pod may not reach private addresses and a name such as `uptime.home.lan` resolves to one:
+   `http://uptime-kuma.uptime-kuma.svc.cluster.local:3001/api/push/<token>` (keep the path and query that Uptime Kuma shows after `/api/push/`).
+4. **The Secret.** The values never go on a command line. The Kuma URL must be the in-cluster form from step 3.
+
+   PowerShell (right-click to paste, press Enter if nothing happens):
+
+   ```powershell
+   & {
+     $plain = {
+       param($s)
+       $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s)
+       $v = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
+       [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+       $v
+     }
+     $b64 = { param($t) [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($t.Trim())) }
+     $ct = & $plain (Read-Host "Claude token" -AsSecureString)
+     $ak = & $plain (Read-Host "Anytype key (pick)" -AsSecureString)
+     $ku = & $plain (Read-Host "Kuma push URL (in-cluster form)" -AsSecureString)
+     @{
+       apiVersion = "v1"; kind = "Secret"
+       metadata = @{ name = "roadmap-pick"; namespace = "roadmap-sync" }
+       data = @{ "claude-token" = (& $b64 $ct); "anytype-key" = (& $b64 $ak); "kuma-push-url" = (& $b64 $ku) }
+     } | ConvertTo-Json -Depth 5 | kubectl create -f -
+   }
+   ```
+
+   Bash (needs `jq`; the values go into jq through environment variables, so no process list shows them):
+
+   ```bash
+   read -rsp 'Claude token: ' CT; echo
+   read -rsp 'Anytype key (pick): ' AK; echo
+   read -rsp 'Kuma push URL (in-cluster form): ' KU; echo
+   export CT64="$(printf %s "$CT" | base64 -w0)" AK64="$(printf %s "$AK" | base64 -w0)" KU64="$(printf %s "$KU" | base64 -w0)"
+   jq -n '{apiVersion: "v1", kind: "Secret", metadata: {name: "roadmap-pick", namespace: "roadmap-sync"},
+          data: {"claude-token": env.CT64, "anytype-key": env.AK64, "kuma-push-url": env.KU64}}' \
+     | kubectl create -f -
+   unset CT AK KU CT64 AK64 KU64
+   ```
+
+5. **Merge, then the first Focus.** Merge the pull request (the homelab chat drops once). Then, in the homelab chat, ask it to draft the Focus from the Roadmap space, correct the draft, and tell it that it is right. A run before that only writes a "Focus is missing" pick note and leaves the lists alone. The first run after it (the test job or 06:00) counts as the week's first pick, and writes an almost empty report for last week, because nothing had a **Done on** date before the import.
+6. **A test run**, after Argo CD has deployed the merge and the Focus is right:
+
+   ```bash
+   kubectl -n roadmap-sync create job --from=cronjob/roadmap-pick pick-test
+   kubectl -n roadmap-sync logs -f job/pick-test
+   ```
+
+   The log shows a line `claude: subtype=... is_error=... num_turns=...`, then must end with `pick done` and `pushed to Uptime Kuma`. If it says `pick failed: the note check failed`, nothing was pushed, and the line `check failed: <reason>` just above it says why (no note found after 4 tries 5 seconds apart, Anytype not reachable, or a refused key). Then I open the pick note in the Roadmap space and read it: **This week** holds at most 10 tasks and **Today** at most 3, each with a **Why**. If the job fails, I check two things first: that Anytype accepts the request's `Host` header (`anytype-api.roadmap-sync.svc.cluster.local:31012`, with the port; the API allows that name, and if it refuses the form with the port, I tell Claude and we fix it), and that the model name `sonnet` is accepted. When done, `kubectl -n roadmap-sync delete job pick-test`.
+7. **The NetworkPolicy test.** From a throwaway pod with the label `app=roadmap-pick` (so the same policy applies), the sync API must answer, a lab address or another pod must not, and the internet must. The test looks for an HTTP answer, because `wget` also exits with an error on a 401 or 404, which would look like "blocked". The target of the second request must be something the policy does **not** allow (so not the Uptime Kuma pod on 3001, and not the sync pod on 31012):
+
+   ```bash
+   kubectl -n roadmap-sync run pick-np-test --rm -it --restart=Never --labels=app=roadmap-pick \
+     --image=busybox:1.37 -- sh -c '
+     wget -T 5 -S -O /dev/null http://anytype-api.roadmap-sync:31012/v1/spaces 2>&1 | grep -q "HTTP/" && echo "sync API: reachable (expected)" || echo "BAD: sync API NOT reachable";
+     wget -T 5 -S -O /dev/null http://<a lab address or another pod>:<port>/ 2>&1 | grep -q "HTTP/" && echo "BAD: reached" || echo "blocked (expected)";
+     wget -T 5 -S -O /dev/null https://example.com/ 2>&1 | grep -q "HTTP/" && echo "internet: reachable (expected)" || echo "BAD: internet NOT reachable"'
+   ```
+
+   Any line starting with `BAD` means I stop and look: a reached lab address means the egress policy is not enforced, and an unreachable sync API or internet means it is too strict.
+
+---
+
+## 🏢 In the agent office
+
+The sync and the morning pick show up in the [agent office](../agent-office/README.md) as people on their own floor, the machine `roadmap`:
+
+| Who | How it reports | What it shows |
+|---|---|---|
+| **roadmap-bot** (orange, helmet) | [app/office.mjs](app/office.mjs), called from `sync.mjs`. It reports as a helper of a fixed session, because the office draws a session as a plain "claude" and only a helper with a team member's name as that member. In each run: the team is sent again (the office keeps teams only in memory), the helper arrives, reads, types while it applies changes, and the helper and the session leave, even after a failed run. On SIGTERM it says goodbye once, and nothing after it | The fixed words "syncing the roadmap", "Reading GitHub and Anytype" and "Editing N changes". Never a key, the repository's name or task text |
+| **The morning pick's Claude** | The same office hook as the homelab pod ([pick/office/office-hook.mjs](pick/office/office-hook.mjs), a copy under a test), with the settings block [pick/office/70-office.json](pick/office/70-office.json) in `/etc/claude-code/managed-settings.d` (read-only) and `--machine roadmap` | The hook's usual cleaned fields (tool names, short descriptions). The pick has no built-in tools, so it mostly shows Anytype's MCP tools as busy |
+
+- **A plain "claude" figure shows up too.** The office makes the helper's parent session by itself, so a plain "claude" figure is on the floor for the few seconds each run lasts, next to roadmap-bot. A cleaner way would be a change to the office (another app and image), which is not done.
+- **Every call is optional.** Both read the token from the optional Secret `agent-office-token` (key `OFFICE_TOKEN`) in this namespace. Without it nothing is sent and nothing fails. Every call gives up after 2 seconds, never throws, never logs, and a run never waits for it.
+- **The team list.** The office replaces a machine's whole team at each `PUT /api/team`, and the hook sends one at every session start, read from `~/.claude/agents`, which is empty in the pick's pod. So the pick would remove roadmap-bot every morning. The settings therefore pass `--agents-dir /etc/agent-office/agents`, a folder from [pick/office/roadmap-bot.md](pick/office/roadmap-bot.md) with the same fields `office.mjs` sends. I chose this over "send no team", because the hook has no such switch and the copy of the script stays identical to the original. A test checks that the file and `office.mjs` describe the same person.
+- **Egress.** [networkpolicy-pick.yaml](networkpolicy-pick.yaml) allows TCP 8000 (the office's container port) to pods `app: agent-office` in the namespace `agent-office`, and nothing more. The sync pod has no egress policy.
+- **Copies.** After a change to `images/agent-office/hook/office-hook.mjs` or `settings-example.json`, `node kubernetes/apps/roadmap-sync/tests/office-copies.test.mjs --renew` renews the script's copy (the settings are edited by hand, and the test says what differs). After a change to `pick/office/`, the next pick uses it. After a change to `app/office.mjs`, I delete the sync pod once.
+
+### Owner step: the office token
+
+The office's token already exists as the Secret `agent-office-token` in `claude-code`. I copy it into `roadmap-sync` through a pipe, so the value is never printed, stored in a file or typed. After a new token (`new-token.ps1`), I do this again with `kubectl delete secret agent-office-token -n roadmap-sync` first. No pod needs a restart: both read the mounted file on every call, and the file updates by itself within a couple of minutes.
+
+PowerShell:
+
+```powershell
+$t = kubectl -n claude-code get secret agent-office-token -o jsonpath='{.data.OFFICE_TOKEN}'
+@{ apiVersion = 'v1'; kind = 'Secret'; metadata = @{ name = 'agent-office-token'; namespace = 'roadmap-sync' }; data = @{ OFFICE_TOKEN = $t } } |
+  ConvertTo-Json -Depth 4 | kubectl create -f -
+Remove-Variable t
+```
+
+Bash (Git Bash):
+
+```bash
+kubectl -n claude-code get secret agent-office-token -o json \
+  | jq '{apiVersion: "v1", kind: "Secret", metadata: {name: "agent-office-token", namespace: "roadmap-sync"}, data: {OFFICE_TOKEN: .data.OFFICE_TOKEN}}' \
+  | kubectl create -f -
+```
+
+The Secret's value stays base64 all the way. Neither command prints it, and `kubectl create` answers only `secret/agent-office-token created`. To check: `kubectl -n roadmap-sync get secret agent-office-token` lists it. In the office, roadmap-bot appears with the next sync run (within 5 minutes, once the mounted file has appeared).
 
 ---
 
@@ -309,6 +459,8 @@ The tests use a fake Anytype, so these things about the real Anytype API are not
 - [ ] Does the log of the `anytype` container show no API key? (The homelab session can read pod logs: `kubectl -n roadmap-sync logs roadmap-sync-0 -c anytype`.)
 - [ ] The page says "In GitHub: N tasks in F files, D ticked". Does it match the progress dashboard?
 - [ ] Is the **Sync status** page found right after it is created, so that the next round updates it and does not make a second page?
+- [ ] Does **List** come back as an option object with a name (the sync reads `select.name`)? Does **Done on**'s day part match the date the sync wrote?
+- [ ] Do the two homepage cards show the right rows, and does the stale line appear (the pod runs but its reads keep failing)?
 - [ ] How much memory does the `anytype` container use? The limit of 1Gi is a guess.
 
 ---
@@ -319,12 +471,13 @@ The tests run against a fake GitHub and a fake Anytype on free local ports, so t
 
 ```bash
 node --test 'kubernetes/apps/roadmap-sync/tests/*.test.mjs'
+node --test 'images/agent-office/hook/*.test.mjs'   # the hook, whose copy the morning pick uses
 ```
 
-The quotes matter: a bare folder name fails on Node.js 24. The pod's image has the same version family:
+The quotes matter: a bare folder name fails on Node.js 24. To run them in the same Node.js version family, mount the root of the repository and run the same glob from there:
 
 ```bash
-docker run --rm -v "<this folder>:/app:ro" -w /app node:24.24.0-alpine3.25 node --test 'tests/*.test.mjs'
+docker run --rm -v "<root of the repository>:/repo:ro" -w /repo node:24.24.0-alpine3.25 node --test 'kubernetes/apps/roadmap-sync/tests/*.test.mjs'
 ```
 
 ---
@@ -358,4 +511,7 @@ To update anytype-cli, I read the new release's page, change the URL and both SH
 - **Data is tied to one node.** With `local-path`, the pod can only run on the node holding its volume.
 - **A change to the program or the Secret needs one pod deletion.**
 - **The GitHub key expires.** The status page and the Uptime Kuma monitor show the error, and I replace the key by hand.
+- **The Claude login token expires after about a year.** Uptime Kuma's missed-pick alert is how I find out. Then I make a new one, as in the owner steps.
+- **The pick can reach any public internet address.** Claude Code's tool settings (no built-in tools, only Anytype's) are what limit it, not the network.
+- **Claude's judgement can be wrong.** The **Why** lines and the pick notes make it visible, and a pin overrides it.
 - **The memory limits are guesses.** The `anytype` container has 1Gi, and I measure it after the import.

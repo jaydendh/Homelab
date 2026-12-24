@@ -1,4 +1,4 @@
-// Tests for the agent office hook script. Run: node --test images/agent-office/hook/
+// Tests for the agent office hook script. Run: node --test 'images/agent-office/hook/*.test.mjs'
 // Every input here is made up. Folders are temporary.
 import { test } from "node:test";
 import assert from "node:assert/strict";

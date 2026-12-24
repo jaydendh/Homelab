@@ -1,0 +1,18 @@
+# Today and This week as small read-only JSON, for the homepage's Anytype tab.
+# Port 80 here, 8080 in the sync container. Only the homepage may reach it (networkpolicy-lists.yaml).
+apiVersion: v1
+kind: Service
+metadata:
+  name: roadmap-lists
+  namespace: roadmap-sync
+  labels:
+    app: roadmap-sync
+spec:
+  type: ClusterIP
+  selector:
+    app: roadmap-sync
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+      protocol: TCP

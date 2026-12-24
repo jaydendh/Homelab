@@ -11,6 +11,7 @@ import { readRoadmap } from "../app/github.mjs";
 import { makeClient } from "../app/anytype.mjs";
 import { startFakeGitHub, REPO } from "./fake-github.mjs";
 import { startFakeAnytype, FAKE_KEY } from "./fake-anytype.mjs";
+import { makeSnapshotStore, cardJson } from "../app/lists.mjs";
 
 const TOKEN = "ghp-test-token-123";
 const NOW = new Date("2026-12-21T18:00:00Z");
@@ -668,4 +669,50 @@ test("S4: a failure partway through the apply does not say nothing was changed",
   // a read failure still says nothing was changed
   await w.run(await w.github({}, { status: 500 }));
   assert.match(w.pages()[0].markdown, /Nothing was changed/);
+});
+
+test("L1: each run that read Anytype refreshes the snapshot; a failed run leaves the old one, which goes stale", async (t) => {
+  const w = await setup(t);
+  const lists = makeSnapshotStore();
+  const gh = await w.github({ "a.md": file("A", titles("Alpha", 3)) });
+  assert.equal((await w.run(gh, { lists })).outcome, "applied");
+  const space = await w.space();
+  const [first] = [...(await w.anytype.listTasks(space)).keys()];
+  await w.anytype.updateTask(space, first, { List: "Today" });
+  assert.deepEqual(lists.get().today, []); // not yet: the snapshot is from the run before
+
+  const later = new Date(NOW.getTime() + 5 * 60_000);
+  assert.equal((await w.run(gh, { lists, now: later })).outcome, "applied");
+  assert.equal(lists.get().at, later.getTime());
+  assert.equal(lists.get().today.length, 1);
+  assert.equal(cardJson(lists.get(), "today", later).items.length, 2);
+
+  // A failed run (GitHub is down) leaves the old snapshot.
+  const down = await w.github({}, { status: 500 });
+  const failedAt = new Date(later.getTime() + 20 * 60_000);
+  assert.equal((await w.run(down, { lists, now: failedAt })).outcome, "failed");
+  assert.equal(lists.get().at, later.getTime());
+  assert.match(cardJson(lists.get(), "today", failedAt).items[0].name, /^The sync hasn't run for 20 minutes$/);
+});
+
+test("L3: a throwing snapshot refresh does not change the run's outcome", async (t) => {
+  const w = await setup(t);
+  const gh = await w.github({ "a.md": file("A", titles("Alpha", 2)) });
+  const lists = { set() { throw new Error("boom Alpha"); }, get: () => null };
+  const r = await w.run(gh, { lists });
+  assert.equal(r.outcome, "applied");
+  assert.equal(w.tasks().length, 2);
+});
+
+test("L2: dry-run and no-state runs refresh the snapshot too, and no log line holds a title", async (t) => {
+  const w = await setup(t, { dryRun: true });
+  const lists = makeSnapshotStore();
+  const gh = await w.github({ "a.md": file("A", titles("Alpha", 2)) });
+  assert.equal((await w.run(gh, { lists })).outcome, "dry-run");
+  assert.equal(lists.get().at, NOW.getTime());
+  const w2 = await setup(t, { dryRun: false, importing: false });
+  const lists2 = makeSnapshotStore();
+  assert.equal((await w2.run(await w2.github({ "a.md": file("A", titles("Alpha", 2)) }), { lists: lists2 })).outcome, "no-state");
+  assert.equal(lists2.get().at, NOW.getTime());
+  // w.run already fails the test if a log line holds "Alpha", "Beta" or "Gamma".
 });

@@ -48,7 +48,7 @@ test("create, list, update, archive round-trip", async (t) => {
   await client.ensureSchema(space);
   const id = await client.createTask(space, { id: "a1", fields: fields() });
   let tasks = await client.listTasks(space);
-  assert.deepEqual([...tasks], [[id, { done: false, archived: false, rmId: "a1" }]]);
+  assert.deepEqual([...tasks], [[id, { done: false, archived: false, rmId: "a1", name: "Write tests", list: null, doneOn: null, file: "f.md", place: 3 }]]);
   assert.equal(fake.objects.get(id).markdown, "Notes");
 
   await client.updateTask(space, id, { Done: true, "Ticked in GitHub": true, "Done on": "2026-12-20", body: "New" });
@@ -64,6 +64,21 @@ test("create, list, update, archive round-trip", async (t) => {
   await client.archiveTask(space, id);
   assert.deepEqual(await client.getTask(space, id), { exists: true, archived: true, done: true });
   assert.equal((await client.listTasks(space)).get(id).archived, true);
+});
+
+test("listTasks returns name, list, doneOn, file and place", async (t) => {
+  const { fake, client, space } = await setup(t);
+  await client.ensureSchema(space);
+  const id = await client.createTask(space, { id: "a1", fields: fields({ name: "Ship it", File: "work.md", Place: 7 }) });
+  await client.updateTask(space, id, { List: "This week", "Done on": "2026-12-20" });
+  let t1 = (await client.listTasks(space)).get(id);
+  assert.deepEqual([t1.name, t1.list, t1.doneOn, t1.file, t1.place], ["Ship it", "This week", "2026-12-20", "work.md", 7]);
+  // The real API gives the select as an option object, and the date as RFC 3339 (only the day is read).
+  const o = fake.objects.get(id);
+  o.properties.find((p) => p.key === keyOf(fake, "List")).select = { id: "tag1", name: "Today", color: "grey" };
+  o.properties.find((p) => p.key === keyOf(fake, "Done on")).date = "2026-12-20T23:30:00Z";
+  t1 = (await client.listTasks(space)).get(id);
+  assert.deepEqual([t1.list, t1.doneOn], ["Today", "2026-12-20"]);
 });
 
 test("create sends the Markdown as body and update as markdown", async (t) => {

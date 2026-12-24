@@ -58,6 +58,8 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const snake = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
 
 const ROADMAP_ID = SYNC_PROPS[0].name; // the property that identifies a task
+const [, FILE, , PLACE, , DONE_ON] = SYNC_PROPS.map((p) => p.name);
+const [LIST] = CLAUDE_PROPS.map((p) => p.name);
 const ALL_PROPS = [...SYNC_PROPS, ...CLAUDE_PROPS, { name: STATUS.allow, format: "checkbox" }];
 const FORMAT_OF = new Map([...ALL_PROPS.map((p) => [p.name, p.format]), [DONE_NAME, "checkbox"]]);
 
@@ -190,6 +192,9 @@ export function makeClient({ base, key, sleep = pause }) {
     return schemas.get(spaceId);
   }
 
+  // A select comes back as an option ({ name, ... }); the fake and older answers may give the bare name.
+  const optionName = (v) => (typeof v === "string" ? v : typeof v?.name === "string" ? v.name : null);
+
   const val = (obj, k) => (obj.properties ?? []).find((p) => p.key === k);
 
   // { name, body?, properties } for create; update renames body to markdown.
@@ -217,6 +222,7 @@ export function makeClient({ base, key, sleep = pause }) {
   async function listTasks(spaceId) {
     const { typeKey, keys } = await schemaOf(spaceId);
     const idKey = keys.get(ROADMAP_ID);
+    const [fileKey, placeKey, doneOnKey, listKey] = [FILE, PLACE, DONE_ON, LIST].map((n) => keys.get(n));
     const objs = await listAll(`${sp(spaceId)}/objects?type=${encodeURIComponent(typeKey)}`);
     const tasks = new Map();
     for (const o of objs) {
@@ -225,6 +231,12 @@ export function makeClient({ base, key, sleep = pause }) {
         done: val(o, DONE)?.checkbox === true,
         archived: o.archived === true,
         rmId: val(o, idKey)?.text ?? "",
+        name: typeof o.name === "string" ? o.name : "",
+        list: optionName(val(o, listKey)?.select),
+        // Only the YYYY-MM-DD part: the sync writes a calendar date, so no time zone is applied.
+        doneOn: /^\d{4}-\d{2}-\d{2}/.test(val(o, doneOnKey)?.date ?? "") ? val(o, doneOnKey).date.slice(0, 10) : null,
+        file: val(o, fileKey)?.text ?? "",
+        place: typeof val(o, placeKey)?.number === "number" ? val(o, placeKey).number : null,
       });
     }
     return tasks;

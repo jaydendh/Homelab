@@ -274,3 +274,15 @@ data:
         ]
       }
     }
+  # Approves the server "anytype" from .mcp.json at the root of this repository
+  # (the sessions' working folder, ~/Homelab), so no terminal session in the pod
+  # asks about it. It is approved by exact name; enableAllProjectMcpServers is not
+  # used. This matters only for terminal sessions: Claude Code 2.1.332 approves every
+  # pending project server without asking in non-interactive sessions, and the
+  # homelab chat is one. So .mcp.json may change only through reviewed pull requests.
+  # The server needs the env ANYTYPE_API_KEY from the Secret roadmap-anytype (see
+  # deployment.yaml).
+  80-roadmap-mcp.json: |
+    {
+      "enabledMcpjsonServers": ["anytype"]
+    }

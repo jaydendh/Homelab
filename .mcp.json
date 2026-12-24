@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "anytype": {
+      "command": "npx",
+      "args": ["-y", "@anyproto/anytype-mcp@2.0.3"],
+      "env": {
+        "ANYTYPE_API_BASE_URL": "http://anytype-api.roadmap-sync.svc.cluster.local:31012",
+        "OPENAPI_MCP_HEADERS": "{\"Authorization\":\"Bearer ${ANYTYPE_API_KEY}\",\"Anytype-Version\":\"2025-11-08\"}",
+        "npm_config_ignore_scripts": "true"
+      }
+    }
+  }
+}

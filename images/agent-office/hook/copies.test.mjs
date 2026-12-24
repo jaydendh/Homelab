@@ -1,5 +1,5 @@
 // Checks that the copies in the homelab pod's ConfigMaps match their originals.
-// Run: node --test images/agent-office/hook/
+// Run: node --test 'images/agent-office/hook/*.test.mjs'
 //
 //   office-hook.mjs          == the script in configmap-office-hook.yaml
 //   settings-example.json    == 70-office.json in configmap-settings.yaml

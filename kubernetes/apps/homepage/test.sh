@@ -97,6 +97,17 @@ for n in '"href":"anytype:"' 'kube_statefulset_status_replicas_ready{namespace=\
   grep -qF -- "$n" "$work/services" || fail "/api/services lacks the Anytype card: $n"
 done
 grep -q "tab: Anytype" "$work/config/settings.yaml" || fail "settings.yaml has no Anytype tab"
+# The Today and This week cards: customapi dynamic lists that read the roadmap sync's JSON.
+# The page's services must name both cards; the widget settings (URL, mappings) are
+# checked in the config file itself, because the page may not pass them on.
+for n in '"name":"Today"' '"name":"This week"' '"type":"customapi"'; do
+  grep -qF -- "$n" "$work/services" || fail "/api/services lacks the Anytype list cards: $n"
+done
+for n in 'roadmap-lists.roadmap-sync.svc.cluster.local/today.json' 'roadmap-lists.roadmap-sync.svc.cluster.local/week.json' 'display: dynamic-list' 'items: items' 'label: label'; do
+  grep -qF -- "$n" "$work/config/services.yaml" || fail "services.yaml lacks the Anytype list cards: $n"
+done
+# The three columns belong to the Anytype group: look only at the lines right after it.
+grep -A4 '^  Anytype:' "$work/config/settings.yaml" | grep -q "columns: 3" || fail "settings.yaml: the Anytype group does not have 3 columns"
 # The Progress tab: its group and the frame, like the Office tab.
 grep -q "tab: Progress" "$work/config/settings.yaml" || fail "settings.yaml has no Progress tab"
 for n in "\"id\":\"progress\"" "\"src\":\"http://progress.home.lan\""; do

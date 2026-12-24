@@ -1,0 +1,28 @@
+# Who may reach the lists (TCP 8080) on the sync pod: only the homepage (pods labelled app=homepage
+# in the namespace homepage). NetworkPolicies add up, so this one sits next to "anytype-api", which
+# keeps allowing 31012 to the homelab session and the morning picks. The two policies do not
+# widen each other: each allows only its own port to its own callers.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: roadmap-lists
+  namespace: roadmap-sync
+  labels:
+    app: roadmap-sync
+spec:
+  podSelector:
+    matchLabels:
+      app: roadmap-sync
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: homepage
+          podSelector:
+            matchLabels:
+              app: homepage
+      ports:
+        - protocol: TCP
+          port: 8080
