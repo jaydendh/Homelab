@@ -180,12 +180,37 @@ Rules, carried over from 19 Dec:
 - Inside Claude, it can use the Anytype tools and nothing else: no shell, no files. This is the second wall, not the only one.
 - It uses my Claude subscription through a long-lived login token from `claude setup-token`, and a smaller model (*my call*, a setting), because one short run a day doesn't need the largest.
 - If a run is missed, for example because the cluster was down, it is not made up later (*my call*). Uptime Kuma says so.
+- **A run counts as done only when that day's pick note exists in Anytype** (added after the reviews). Claude can finish "successfully" even when every Anytype call failed, so the job checks for the note, with a few short retries, before it reports to Uptime Kuma. No note means no report, and Uptime Kuma raises the alert.
 
 ### The homelab pod
 
 - **Anytype's MCP server** (`@anyproto/anytype-mcp`, an exact version) is added to Claude Code's settings in the pod, so every homelab session can use the Roadmap space.
 - **The picking instructions** are one file in this repository, used by both the morning pick and the homelab pod, and mounted read-only in each, so a session cannot change them. They hold the rules above and no roadmap content.
 - Changing the pod's Deployment restarts the pod once, so the open homelab chat drops when this is deployed.
+
+### The homepage's Anytype tab (added 2026-12-24)
+
+I want to see what is on my plate when I open the homepage. The Anytype tab keeps its server card and gets two more:
+
+- **Today:** its tasks, each with a ticked or open box and its title, and "N of M done".
+- **This week:** its tasks the same way, and "Done this week: N" (tasks whose Done on falls in this week, Monday to Sunday in my time zone).
+- The small label on the right of a row says only "done" for a ticked task. Never notes, the Why, file names or headings.
+- **Where it comes from:** the sync program keeps the two lists in memory after each run that read Anytype, and serves them as a small read-only JSON page inside the cluster. The homepage draws it with its own list widget. No new key, and no extra work for Anytype per page view.
+- **Stale is never shown as current:** if the lists are more than 15 minutes old, each card shows one line, "The sync hasn't run for N minutes", in place of the tasks (*my call*: 15 minutes is three missed rounds).
+- **Who can read it:** a NetworkPolicy lets only the homepage pod reach that page. The homepage itself has no login, so anyone on my lab network or tailnet can see these task titles. **I chose this** on 2026-12-24, which reverses the 20 Dec design's line "it would be a failure if the homepage showed a task's text". Only titles of tasks on Today and This week are shown, never the whole roadmap.
+- Titles are cut at 80 characters (*my call*). The lists hold whatever List says, so until the morning pick runs they show only tasks I put there myself.
+
+### The agent office (added 2026-12-24)
+
+I want to see the roadmap's helpers in the [agent office](../../../kubernetes/apps/agent-office/README.md), like the homelab's Claude.
+
+- They appear on their own machine, **roadmap**.
+- **roadmap-bot** is the sync. On each run it walks in: reading while it reads GitHub and Anytype, typing while it writes changes. Then it goes on a break until the next run. Its card says "Copies my roadmap from GitHub into Anytype every 5 minutes" (*my call*: an orange jumper and a helmet).
+- **Claude**, the morning pick, shows up at 06:00 while it picks and leaves when it is done. It reports with the same hook script as the homelab pod.
+- **What is sent:** only what the office already accepts, with fixed words such as "syncing the roadmap" and "picking today's tasks". Never a task's text, a file name, a key or the repository's name.
+- **The token:** the office's token, copied by me into a Secret in the `roadmap-sync` namespace. Without it nothing is sent, and the sync and the pick work as before.
+- The morning pick's network rule also allows the agent office, and nothing more.
+- The two reporters share the machine's team list, so neither may wipe the other's entry.
 
 ### Keys, which I make and Claude never sees
 
@@ -262,6 +287,8 @@ Rules, carried over from 19 Dec:
 7. Stopping the sync, or skipping a morning pick, raises an alert in Uptime Kuma.
 8. A pod in another namespace can't reach the Anytype API. The morning pick has no Kubernetes token, can't reach other pods or the lab, and can't use anything besides the Anytype tools.
 9. Nothing from the roadmap is in this repository.
+10. The homepage's Anytype tab shows Today and This week with titles and ticks, matching Anytype within about 5 minutes. When the sync runs but can't read Anytype or GitHub, both cards say how long ago it last read them. When the sync pod is stopped, they show the homepage's own error, because the lists come from that pod. A pod in another namespace than the homepage's can't read the lists.
+11. In the agent office, roadmap-bot appears on the machine roadmap during each sync run and goes on a break after it, and Claude appears there during the morning pick. Nothing sent to the office contains a task's text, a key or the repository's name.
 
 ## Left to the builder
 
