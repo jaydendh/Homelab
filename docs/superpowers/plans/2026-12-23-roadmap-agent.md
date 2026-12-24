@@ -21,7 +21,7 @@ Everything else follows the design.
 
 - Public repository: no IP addresses, tokens, keys, node names, the roadmap's name or any roadmap text in any file. Generic private ranges (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, `169.254.0.0/16`) may appear in NetworkPolicies, because they say nothing about the lab.
 - Stage 1 never writes to the roadmap. The GitHub key is fine-grained, **Contents: read-only**, for the roadmap only.
-- Node.js programs use only the standard library, as `.mjs` files, so they run from a ConfigMap with no install. Tests: `node --test kubernetes/apps/roadmap-sync/tests/`.
+- Node.js programs use only the standard library, as `.mjs` files, so they run from a ConfigMap with no install. Tests: `node --test 'kubernetes/apps/roadmap-sync/tests/*.test.mjs'`.
 - Logs never contain a key, the roadmap's repository name or task text. Only counts and short reasons, like `progress.py`.
 - Namespace `roadmap-sync` (made by Argo CD from the folder name). Labels: the sync pod `app: roadmap-sync`, the CronJob's pods `app: roadmap-pick`.
 - Every container runs as user 1000:1000, `runAsNonRoot`, `allowPrivilegeEscalation: false`, all capabilities dropped, `readOnlyRootFilesystem: true`, seccomp `RuntimeDefault`, `automountServiceAccountToken: false`. Images are pinned by tag and digest.
@@ -67,7 +67,7 @@ All code lives in `kubernetes/apps/roadmap-sync/app/` as flat `.mjs` files, beca
     - `title`: `raw` as plain text: link addresses dropped, `*`, `` ` `` and `~~` removed, white space joined, cut at 300 characters with `…`
     - `place`: 0, 1, 2… in file order
     - `notes`: the lines under the task that are indented past the task's marker and are not tasks themselves, with that indent removed, joined with `\n`. A line at the task's indent or less, or the next task line, ends them.
-  - `countSections(text: string): Array<[heading: string, done: number, total: number]>`, built from `parseTasks`, for the parity tests
+  - `countSections(text: string): Array<[heading: string, done: number, total: number]>`, built from the same scan as `parseTasks`, for the parity tests
 
 - [ ] **Step 1: Port the parser tests.** Read `kubernetes/apps/roadmap-progress/tests/test_progress.py`, classes `CountTasks`, `CountSections`, `HeadingText` and `HeadingLinks` (about lines 238 to 472). Write one `node:test` test per Python test, with the same name in words, the same input text and the same expected numbers, using `countSections` (sum it for the `count_tasks` cases) and `headingText`.
 - [ ] **Step 2: Add the new cases.**
@@ -129,7 +129,7 @@ test("places count every task in file order", () => {
   - `matchTasks(old: StateTask[], files): { pairs: Array<[StateTask, Task & { file: string }]>, added: Array<Task & { file }>, removed: StateTask[] }`
   - `planChanges({ state: State, files, live: Map<objectId, { done: boolean, archived: boolean }>, today: string, importing: boolean }): Plan`, where `live` is what Anytype holds this run
   - `Plan = { creates: Array<{ id, fields }>, updates: Array<{ id, objectId, fields }>, archives: Array<{ id, objectId }>, nextState: State, hash: string }`. `fields` uses only the sync-owned names from `schema.mjs`, plus `name` and `body`.
-  - `isBraked(plan: Plan, { maxArchives = 20, maxChanges = 50, importing }): boolean`. It is true when archives > 20 or creates + updates > 50, and never while importing.
+  - `isBraked(plan: Plan, { maxArchives = 20, maxChanges = 50, importing }): boolean`. It is true when archives > 20 or creates + updates > 50, and never while importing. Updates that only change Place, File or Heading (position-only and move-only updates) do not count toward the 50; they stay in the plan and in the hash.
 
 Matching, in this order, each step pairing leftovers by `place`:
 1. Same file and same `raw`. A move to another heading stays the same task.
@@ -221,11 +221,11 @@ test("a tick made only in Anytype is never undone", () => {
 
 The rules of one run, in order:
 1. Read GitHub, then the Anytype task list. Any `ReadError` or `AnytypeError` ends the run with `failed`, with no change and no push.
-2. **No state file and not `IMPORT=1`:** `no-state`. Change nothing, and say on the status page to set `IMPORT=1` once.
-3. For each object in the state that is missing from the list, ask `getTask`. Only `exists: false` or `archived: true` counts as gone. A gone task moves to `state.gone`, and the status page counts it.
-4. `planChanges`, then `isBraked`. **Braked:** if `readStatus().allow` is true and `plan.hash === state.allowed`, apply and clear Allow this. Otherwise save `plan.hash` as `state.allowed`, write what would change on the status page (titles are fine there, because it is private), and end with `braked` and no push.
+2. **No state file and not `IMPORT=1`:** with `DRY_RUN=1`, plan as an import from an empty state and show it on the status page, changing nothing else (`dry-run`, with a push). Otherwise `no-state`: change nothing, and say on the status page to set `IMPORT=1` once.
+3. For each object in the state that is missing from the list, ask `getTask`. Only `exists: false` or `archived: true` counts as gone. A gone task moves to `state.gone`, and the status page counts it. **A gone task whose object is back in the list** (restored from the Bin) leaves `state.gone`, and this run writes all its sync-owned fields from GitHub's current line, even those that look unchanged.
+4. `planChanges`, then `isBraked`. **Braked:** if `readStatus().allow` is true and `plan.hash === state.allowed`, apply and clear Allow this. If Allow this is ticked but the hash differs, clear it, so a tick never lets through a change I didn't see. Then save `plan.hash` as `state.allowed`, write what would change on the status page (titles are fine there, because it is private), and end with `braked` and no push.
 5. **`DRY_RUN=1`:** write the plan's counts and the first 20 changes on the status page, change nothing else, and end with `dry-run` and a push.
-6. **Apply:** creates first, saving the state file after each create, so an interrupted import carries on without duplicates. Then updates, then archives. Save the state file atomically (write a temporary file, then rename it). End with `applied` and a push.
+6. **Apply:** creates first. After each create, write its new object id into the state's task and save the state file, so an interrupted import carries on without duplicates. Then updates, then archives. Save the state file atomically (write a temporary file, then rename it). End with `applied` and a push.
 
 The status page always shows the time of the last good run, the outcome, the counts and the problem, if any. `push` fetches the Kuma URL with `?status=up&msg=OK` and never fails a run.
 
@@ -241,7 +241,7 @@ The status page always shows the time of the last good run, the outcome, the cou
   - A log line captured in any test contains no token, no repository name and no task text.
 - [ ] **Step 2: Run them and see them fail.**
 - [ ] **Step 3: Write `sync.mjs`.**
-- [ ] **Step 4: Run every test in the folder.** Run: `node --test kubernetes/apps/roadmap-sync/tests/`. Expected: all PASS.
+- [ ] **Step 4: Run every test in the folder.** Run: `node --test 'kubernetes/apps/roadmap-sync/tests/*.test.mjs'`. Expected: all PASS.
 - [ ] **Step 5: Commit Phase 1** (after the owner's yes), one commit per task, in task order.
 
 ---
@@ -283,7 +283,7 @@ The status page always shows the time of the last good run, the outcome, the cou
   8. Test the NetworkPolicy with a throwaway pod in `default` that must time out on `anytype-api.roadmap-sync:31012`.
 
   Add the warning that **the bot must never join another space**. Under Known Limitations, list the design's limits plus: a task deleted in Anytype stays deleted until restored from the Bin.
-- [ ] **Step 5: Run every test once more.** `node --test kubernetes/apps/roadmap-sync/tests/` passes.
+- [ ] **Step 5: Run every test once more.** `node --test 'kubernetes/apps/roadmap-sync/tests/*.test.mjs'` passes.
 - [ ] **Step 6: Commit, push and give the owner the compare link** (after the owner's yes): `https://github.com/jaydendh/Homelab/compare/main...feat/roadmap-agent?expand=1`.
 
 ### Owner checkpoint A
@@ -388,7 +388,7 @@ The pieces:
   - Mount the skill read-only at `/home/node/.claude/skills/roadmap-coach`.
   - Mount `managed-mcp.json` at `/etc/claude-code/managed-mcp.json`, with the same server as `pick/mcp.json`. First confirm from the Claude Code docs that 2.1.332 reads that path. It takes over MCP for the pod's sessions, and the pod has no other MCP servers today.
   - Add the env `ANYTYPE_API_KEY` from the Secret `roadmap-anytype`, with `optional: true`, so the pod starts without it.
-- [ ] **Step 4: Run every test.** Run `node --test kubernetes/apps/roadmap-sync/tests/` and `node --test images/agent-office/hook/`. Both pass.
+- [ ] **Step 4: Run every test.** Run `node --test 'kubernetes/apps/roadmap-sync/tests/*.test.mjs'` and `node --test 'images/agent-office/hook/*.test.mjs'`. Both pass. Also correct the same bare-directory command in the claude-code README and in the comment at the top of `copies.test.mjs`, which fail on Node 24 the same way.
 - [ ] **Step 5: Update the claude-code README.** Add Anytype to the overview and the "What it can do" table. Add a "Roadmap coach" section with the chat examples from the design. Under Known Limitations, note that every session can read the Anytype key in its environment, and that merging this restarts the pod and drops the open homelab chat.
 - [ ] **Step 6: Commit Phase 3, push, and give the compare link** (after the owner's yes).
 
