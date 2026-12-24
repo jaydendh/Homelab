@@ -115,3 +115,4 @@ Each case prints `PASS` or `FAIL`.
 - [ ] Connect my phone and PC
 - [ ] Send the nightly copy to TrueNAS, with an alert in Uptime Kuma if it does not arrive
 - [ ] Restore from a copy once, to prove it works
+- [ ] Copy my roadmap into a Roadmap space on this server: see [roadmap-sync](../roadmap-sync/README.md)

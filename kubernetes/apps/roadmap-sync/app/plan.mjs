@@ -1,0 +1,182 @@
+import { createHash, randomUUID } from "node:crypto";
+import { DONE_NAME, SYNC_PROPS } from "./schema.mjs";
+
+const [ROADMAP_ID, FILE, HEADING, PLACE, TICKED, DONE_ON] = SYNC_PROPS.map((p) => p.name);
+
+// YYYY-MM-DD in the given time zone.
+export function localDate(now, zone) {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: zone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
+
+// Kept in the state for a task that was already ticked when the roadmap was first imported.
+// It means "has no Done on date, and never gets one": the Done on property stays empty in Anytype.
+export const BEFORE_IMPORT = "before-import";
+const shown = (doneOn) => (doneOn === BEFORE_IMPORT ? null : doneOn);
+
+const byPlace = (a, b) => a.place - b.place;
+
+// Pair the leftovers that share a key, in order of place.
+function pairBy(keyOf, oldLeft, newLeft, pairs) {
+  const groups = new Map();
+  for (const o of oldLeft) {
+    const k = keyOf(o);
+    if (!groups.has(k)) groups.set(k, { olds: [], news: [] });
+    groups.get(k).olds.push(o);
+  }
+  for (const n of newLeft) {
+    const g = groups.get(keyOf(n));
+    if (g) g.news.push(n);
+  }
+  const usedOld = new Set();
+  const usedNew = new Set();
+  for (const { olds, news } of groups.values()) {
+    olds.sort(byPlace);
+    news.sort(byPlace);
+    for (let i = 0; i < Math.min(olds.length, news.length); i++) {
+      pairs.push([olds[i], news[i]]);
+      usedOld.add(olds[i]);
+      usedNew.add(news[i]);
+    }
+  }
+  return [oldLeft.filter((o) => !usedOld.has(o)), newLeft.filter((n) => !usedNew.has(n))];
+}
+
+export function matchTasks(old, files) {
+  const all = files.flatMap((f) => f.tasks.map((t) => ({ ...t, file: f.name })));
+  const pairs = [];
+  let oldLeft = [...old];
+  let newLeft = all;
+  // Key parts are joined with NUL, which cannot appear in a file name or a line.
+  const steps = [
+    (t) => `${t.file}\0${t.raw}`, // same file, same line (a move to another heading)
+    (t) => t.raw, // same line in another file (a renamed file)
+    (t) => `${t.file}\0${t.heading}`, // same file, same heading (a reword)
+  ];
+  for (const keyOf of steps) [oldLeft, newLeft] = pairBy(keyOf, oldLeft, newLeft, pairs);
+  return { pairs, added: newLeft, removed: oldLeft };
+}
+
+function stable(value) {
+  if (Array.isArray(value)) return value.map(stable);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.keys(value).sort().map((k) => [k, stable(value[k])]));
+  }
+  return value;
+}
+
+export function planChanges({ state, files, live, today, importing }) {
+  const { pairs, added, removed } = matchTasks(state.tasks, files);
+  const gone = new Set(state.gone);
+  const creates = [];
+  const updates = [];
+  const archives = [];
+  const next = [];
+
+  for (const [s, t] of pairs) {
+    const base = { ...s, file: t.file, heading: t.heading, raw: t.raw, title: t.title, done: t.done, place: t.place, notes: t.notes };
+    if (gone.has(s.id)) {
+      next.push({ ...base, doneOn: s.doneOn });
+      continue;
+    }
+    if (s.objectId === null) {
+      // Created in a run that stopped before Anytype answered: create it now.
+      const doneOn = t.done ? s.doneOn ?? today : null;
+      next.push({ ...base, doneOn });
+      creates.push({ id: s.id, fields: createFields(s.id, t, doneOn) });
+      continue;
+    }
+    const seen = live.get(s.objectId);
+    if (!seen) {
+      next.push(s); // Anytype did not report it: leave it alone
+      continue;
+    }
+    const tickChanged = t.done !== s.done;
+    const anytypeDone = tickChanged ? t.done : seen.done;
+    let doneOn = s.doneOn;
+    if (!t.done && !anytypeDone) doneOn = null;
+    else if (doneOn === null) doneOn = today;
+
+    const fields = {};
+    if (t.file !== s.file) fields[FILE] = t.file;
+    if (t.heading !== s.heading) fields[HEADING] = t.heading;
+    if (t.place !== s.place) fields[PLACE] = t.place;
+    if (t.title !== s.title) fields.name = t.title;
+    if (t.notes !== s.notes) fields.body = t.notes;
+    if (t.done !== s.done) fields[TICKED] = t.done;
+    if (tickChanged && seen.done !== t.done) fields[DONE_NAME] = t.done;
+    if (shown(doneOn) !== shown(s.doneOn)) fields[DONE_ON] = shown(doneOn);
+    if (Object.keys(fields).length) updates.push({ id: s.id, objectId: s.objectId, fields });
+    next.push({ ...base, doneOn });
+  }
+
+  for (const t of added) {
+    const id = randomUUID();
+    const doneOn = t.done ? (importing ? BEFORE_IMPORT : today) : null;
+    creates.push({ id, fields: createFields(id, t, doneOn) });
+    next.push({ id, objectId: null, file: t.file, heading: t.heading, raw: t.raw, title: t.title, done: t.done, place: t.place, notes: t.notes, doneOn });
+  }
+
+  const stillGone = new Set(next.map((t) => t.id));
+  for (const s of removed) {
+    if (gone.has(s.id) || s.objectId === null) continue; // nothing in Anytype to archive
+    // A ticked task that is removed still counts for its week: stamp Done on first.
+    const doneSomewhere = s.done || live.get(s.objectId)?.done === true;
+    if (doneSomewhere && s.doneOn === null) { // the before-import marker is not null: no stamp
+      updates.push({ id: s.id, objectId: s.objectId, fields: { [DONE_ON]: today } });
+    }
+    archives.push({ id: s.id, objectId: s.objectId });
+  }
+
+  const hash = createHash("sha256")
+    .update(JSON.stringify(stable({ creates: creates.map(hashable), updates, archives })))
+    .digest("hex");
+  return {
+    creates,
+    updates,
+    archives,
+    nextState: {
+      version: 1,
+      tasks: next,
+      gone: state.gone.filter((id) => stillGone.has(id)),
+      allowed: state.allowed,
+    },
+    hash,
+  };
+}
+
+// New ids are random, so they are left out of the hash: the same input must hash the same.
+function hashable({ fields }) {
+  const { [ROADMAP_ID]: _id, ...rest } = fields;
+  return { fields: rest };
+}
+
+function createFields(id, t, doneOn) {
+  const fields = {
+    [ROADMAP_ID]: id,
+    name: t.title,
+    body: t.notes,
+    [FILE]: t.file,
+    [HEADING]: t.heading,
+    [PLACE]: t.place,
+    [TICKED]: t.done,
+    [DONE_ON]: shown(doneOn),
+  };
+  if (t.done) fields[DONE_NAME] = true;
+  return fields;
+}
+
+// A task that only moved (Place, File, Heading) is not a change the owner made: it stays in the
+// plan and the hash, but does not count toward the limit.
+const MOVE_ONLY = new Set([FILE, HEADING, PLACE]);
+const isMove = (u) => Object.keys(u.fields).every((k) => MOVE_ONLY.has(k));
+
+export function isBraked(plan, { maxArchives = 20, maxChanges = 50, importing }) {
+  if (importing) return false;
+  const changes = plan.creates.length + plan.updates.filter((u) => !isMove(u)).length;
+  return plan.archives.length > maxArchives || changes > maxChanges;
+}
