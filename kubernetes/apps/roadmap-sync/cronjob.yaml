@@ -1,0 +1,146 @@
+# The morning pick: at 06:00 Chicago time, Claude runs without a chat (pick/pick.sh) and, using only
+# Anytype's MCP tools, picks This week and Today in the Roadmap space. It reads the instructions from
+# coach/SKILL.md. On success the script tells Uptime Kuma.
+#
+# The Secret "roadmap-pick" is NOT in Git (keys: claude-token, anytype-key, kuma-push-url).
+# The README tells how to create it. Without it, the pod cannot start, and the job fails.
+# The files come from the ConfigMap "roadmap-pick" (see kustomization.yaml).
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: roadmap-pick
+  namespace: roadmap-sync
+  labels:
+    app: roadmap-pick
+spec:
+  schedule: "0 6 * * *"
+  timeZone: America/Chicago
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 900   # a missed morning is skipped, not made up hours later
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 900
+      template:
+        metadata:
+          labels:
+            app: roadmap-pick
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          # Stay off the control plane, like the homelab pod, so a pick can't slow the API server
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions:
+                      - key: node-role.kubernetes.io/control-plane
+                        operator: DoesNotExist
+          securityContext:
+            fsGroup: 1000   # so that user 1000 can read the office token's file (mode 0440)
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: pick
+              image: ghcr.io/jaydendh/claude-code-pod:0.1.0@sha256:235250c665ac1dc5b8e2121dcfe60d3b99bb55f7e69d50532c3b6befc1dd01f0
+              imagePullPolicy: IfNotPresent
+              command: [sh, /pick/pick.sh]
+              env:
+                - name: HOME   # Claude writes ~/.claude and npx writes ~/.npm, and the root filesystem is read-only
+                  value: /home/pick
+                - name: ANYTYPE_API_BASE_URL   # read by pick/check.mjs; the same address as in pick/mcp.json (a test keeps them equal)
+                  value: http://anytype-api.roadmap-sync.svc.cluster.local:31012
+                - name: PICK_MODEL
+                  value: sonnet
+                - name: DISABLE_AUTOUPDATER
+                  value: "1"
+                - name: CLAUDE_CODE_OAUTH_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: roadmap-pick
+                      key: claude-token
+                - name: ANYTYPE_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: roadmap-pick
+                      key: anytype-key
+                - name: KUMA_PUSH_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: roadmap-pick
+                      key: kuma-push-url
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+                limits:
+                  memory: 1Gi
+              volumeMounts:
+                - name: home
+                  mountPath: /home/pick
+                - name: tmp
+                  mountPath: /tmp
+                - name: pick
+                  mountPath: /pick
+                  readOnly: true
+                # The agent office hook, like in the homelab pod. Claude Code reads hooks only from
+                # managed settings here, so the settings block goes into managed-settings.d.
+                - name: office-hook
+                  mountPath: /etc/agent-office/hook
+                  readOnly: true
+                - name: office-settings
+                  mountPath: /etc/claude-code/managed-settings.d
+                  readOnly: true
+                - name: office-agents   # the team list the hook sends (see the comment at the volume)
+                  mountPath: /etc/agent-office/agents
+                  readOnly: true
+                - name: office-token
+                  mountPath: /etc/agent-office/token
+                  readOnly: true
+          volumes:
+            - name: office-hook
+              configMap:
+                name: roadmap-pick-office
+                items:
+                  - key: office-hook.mjs
+                    path: office-hook.mjs
+            - name: office-settings
+              configMap:
+                name: roadmap-pick-office
+                items:
+                  - key: 70-office.json
+                    path: 70-office.json
+            # The office replaces a machine's whole team at each PUT, and the hook sends one at every
+            # session start, read from ~/.claude/agents (empty here). The settings give it this folder
+            # instead (--agents-dir), which holds only roadmap-bot, so the pick never removes him.
+            - name: office-agents
+              configMap:
+                name: roadmap-pick-office
+                items:
+                  - key: roadmap-bot.md
+                    path: roadmap-bot.md
+            # Made by hand, not in Git. Optional: without it the pod starts anyway and the hook
+            # quietly does nothing. 0440 so that group 1000 (fsGroup) can read it.
+            - name: office-token
+              secret:
+                secretName: agent-office-token
+                optional: true
+                defaultMode: 0440
+            - name: home
+              emptyDir: {}
+            - name: tmp
+              emptyDir: {}
+            - name: pick
+              configMap:
+                name: roadmap-pick
