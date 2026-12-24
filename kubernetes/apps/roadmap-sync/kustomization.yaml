@@ -1,6 +1,6 @@
 # Deploys the roadmap sync: one pod with anytype-cli (a headless Anytype client signed in as a bot)
 # and the Node.js program that copies my GitHub roadmap into the Roadmap space in Anytype.
-# Builds the ConfigMap "roadmap-sync-code" from app/*.mjs.
+# Builds the ConfigMap "roadmap-sync-code" from app/*.mjs and the ConfigMap "roadmap-pick" from pick/ and coach/SKILL.md.
 # The name suffix is off because Argo CD does not prune here, so each change to the program
 # would leave an old ConfigMap behind. After a change to one of these files, delete the pod once to load it.
 # The tests folder is not listed on purpose: it is not deployed.
@@ -10,17 +10,38 @@ resources:
   - pvc.yaml
   - statefulset.yaml
   - service.yaml
+  - service-lists.yaml
   - networkpolicy-api.yaml
+  - networkpolicy-lists.yaml
+  - networkpolicy-pick.yaml
+  - cronjob.yaml
 configMapGenerator:
   - name: roadmap-sync-code
     namespace: roadmap-sync
     files:
       - app/anytype.mjs
       - app/github.mjs
+      - app/lists.mjs
+      - app/office.mjs
       - app/plan.mjs
       - app/schema.mjs
       - app/sync.mjs
       - app/tasks.mjs
+  - name: roadmap-pick
+    namespace: roadmap-sync
+    files:
+      - pick/pick.sh
+      - pick/mcp.json
+      - pick/check.mjs
+      - coach/SKILL.md
+  # The morning pick's office hook, its settings block and its team list (see pick/office/ and
+  # tests/office-copies.test.mjs). Mounted in three places, so a separate ConfigMap from "roadmap-pick".
+  - name: roadmap-pick-office
+    namespace: roadmap-sync
+    files:
+      - pick/office/office-hook.mjs
+      - pick/office/70-office.json
+      - pick/office/roadmap-bot.md
 generatorOptions:
   disableNameSuffixHash: true
   labels:

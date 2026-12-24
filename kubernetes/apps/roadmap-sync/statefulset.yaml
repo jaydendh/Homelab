@@ -152,8 +152,17 @@ spec:
               value: "0"
             - name: TIMEZONE   # weeks start on Monday 00:00 in this zone
               value: America/Chicago
-          # No probes on purpose: the program has no port. It exits with an error when something
-          # is wrong, and Kubernetes restarts it.
+            # Shows the sync as "roadmap-bot" in the agent office. Without the Secret
+            # agent-office-token the file is missing and the program quietly sends nothing.
+            - name: OFFICE_URL
+              value: http://agent-office.agent-office.svc.cluster.local
+            - name: OFFICE_TOKEN_FILE
+              value: /office/OFFICE_TOKEN
+          ports:
+            - name: lists   # Today and This week as JSON, for the homepage only (networkpolicy-lists.yaml)
+              containerPort: 8080
+          # No probes on purpose: the program exits with an error when something is wrong, and
+          # Kubernetes restarts it. The port only serves the homepage's cards.
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -176,6 +185,9 @@ spec:
             - name: secret
               mountPath: /secret
               readOnly: true
+            - name: office-token
+              mountPath: /office
+              readOnly: true
       volumes:
         - name: data
           persistentVolumeClaim:
@@ -191,6 +203,12 @@ spec:
             secretName: roadmap-sync
             optional: true
             defaultMode: 0440   # owner and group (1000) can read, nobody else
+        # Made by hand, not in Git (key OFFICE_TOKEN). Optional: the pod starts without it.
+        - name: office-token
+          secret:
+            secretName: agent-office-token
+            optional: true
+            defaultMode: 0440
         - name: anytype-config   # the same Secret, but only the connection file
           secret:
             secretName: roadmap-sync
