@@ -1,4 +1,4 @@
-// Checks that the morning pick left its note: a page named "Pick note <date>" (the coach may add a
+// Checks that the weekly pick left its note: a page named "Pick note <date>" (the coach may add a
 // suffix such as "(2)") in the Roadmap space. Usage: node check.mjs YYYY-MM-DD
 // Reads ANYTYPE_API_BASE_URL and ANYTYPE_API_KEY. Exits 0 when the note exists, 1 otherwise.
 // Search can lag behind a write, so a missing note is looked for up to 4 times, PICK_CHECK_WAIT_MS

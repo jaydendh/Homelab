@@ -2,7 +2,7 @@
 
 > A small Node.js program that copies the tasks of my private roadmap on GitHub into a Roadmap space in Anytype every 5 minutes, next to a headless Anytype client signed in as a bot.
 
-This project is part of my [Homelab](../../../README.md). My roadmap is a private GitHub repository with one Markdown file per area (see the [progress dashboard](../roadmap-progress/README.md)). This app copies its tasks into a **Roadmap** space on my own [Anytype server](../anytype/README.md), so that I can see them on my phone. Later steps let Claude pick my tasks for the week and for today in that space. It is managed by [Argo CD](../../argocd/README.md), which deploys any change pushed to this folder. The design is in [the roadmap agent design](../../../docs/superpowers/specs/2026-12-23-roadmap-agent-design.md).
+This project is part of my [Homelab](../../../README.md). My roadmap is a private GitHub repository with one Markdown file per area (see the [progress dashboard](../roadmap-progress/README.md)). This app copies its tasks into a **Roadmap** space on my own [Anytype server](../anytype/README.md), so that I can see them on my phone. Later steps let Claude pick my tasks for the week in that space. It is managed by [Argo CD](../../argocd/README.md), which deploys any change pushed to this folder. The design is in [the roadmap agent design](../../../docs/superpowers/specs/2026-12-23-roadmap-agent-design.md).
 
 **Stage 1 never writes to the roadmap.** The GitHub key can only read.
 
@@ -16,7 +16,7 @@ This project is part of my [Homelab](../../../README.md). My roadmap is a privat
 | **Anytype client** | [anytype-cli](https://github.com/anyproto/anytype-cli) `v0.5.4`, installed on the volume by an init container and checked by SHA-256 |
 | **Image** | `node:24.24.0-alpine3.25`, pinned by digest, for all three containers. The program is mounted from a ConfigMap, so no image to build. It needs Node.js 24.2 or newer |
 | **Deployed by** | Argo CD, automated sync from this folder on `main` |
-| **Address** | No web address. The Anytype API is the Service `anytype-api` (ClusterIP, port 31012), reachable only from the homelab session and the morning pick. The Service `roadmap-lists` (port 80, inside the cluster only) serves the two homepage cards |
+| **Address** | No web address. The Anytype API is the Service `anytype-api` (ClusterIP, port 31012), reachable only from the homelab session and the morning pick. The Service `roadmap-lists` (port 80, inside the cluster only) serves the homepage card |
 | **Needs** | A Secret `roadmap-sync` that is not in Git, a bot account, and an invite to the Roadmap space (the owner steps below) |
 | **Storage** | One 5Gi `local-path` volume: the bot's account (`anytype`), the program (`bin`) and the sync's state (`sync`) |
 | **Starts as** | A dry run. It changes nothing until I set `DRY_RUN` to `"0"` |
@@ -101,15 +101,15 @@ The names are in [app/schema.mjs](app/schema.mjs) and nowhere else in the code.
 
 ## 🏠 Today and This week on the homepage
 
-The sync keeps the two lists in memory after each run that read Anytype's tasks (also a dry run, a braked run or a run with no state yet) and serves them as small read-only JSON on port 8080 of the `sync` container. The [homepage](../homepage/README.md) draws them as two cards on its Anytype tab.
+The sync keeps the lists in memory after each run that read Anytype's tasks (also a dry run, a braked run or a run with no state yet) and serves them as small read-only JSON on port 8080 of the `sync` container. The [homepage](../homepage/README.md) draws This week as one card on its Anytype tab.
 
 | Address | Gives |
 |---|---|
-| `GET /today.json` | The tasks whose **List** is **Today**, then a last row `<done> of <total> done` |
-| `GET /week.json` | The tasks whose **List** is **This week**, then a last row `Done this week: <n>` (ticks since Monday 00:00 in `TIMEZONE`) |
+| `GET /today.json` | The tasks whose **List** is **Today**, then a last row `<done> of <total> done`. No card reads it any more (there is no Today list). |
+| `GET /week.json` | The tasks whose **List** is **This week** (or the old value **Today**, so no open task is hidden), then a last row `Done this week: <n>` (ticks since Monday 00:00 in `TIMEZONE`) |
 | `GET /healthz` | `{"ok":true}` |
 
-- **Rows.** Each task is `☐ <title>` or `☑ <title>` (a tick also gets the label `done`), sorted by file and then place, with titles cut at 80 characters. Archived tasks are left out. A ticked task stays on Today until the next morning's pick moves it to This week. A list longer than 28 tasks shows 28, then `… and N more`, then the summary row.
+- **Rows.** Each task is `☐ <title>` or `☑ <title>` (a tick also gets the label `done`), sorted by file and then place, with titles cut at 80 characters. Archived tasks are left out. A list longer than 28 tasks shows 28, then `… and N more`, then the summary row.
 - **Stale rule.** The last row says `synced <m> min ago`. If the last good read is more than 15 minutes old (three missed runs), or the sync has not run yet since it started, the card shows only `The sync hasn't run for <m> minutes` (or `The sync hasn't run yet`). A failed run leaves the old lists in place until then.
 - **Who can see them.** The Service `roadmap-lists` (port 80 to 8080) is reachable only from the pods `app: homepage` in the namespace `homepage`, by [networkpolicy-lists.yaml](networkpolicy-lists.yaml). The policy sits next to `anytype-api`, which is unchanged. The homepage itself has no login, so anyone who can open it sees the task titles. I chose this on 2026-12-24.
 - **When the stale line appears.** When the pod runs but its reads keep failing (Anytype or GitHub down), the lists turn stale after 15 minutes. A stopped pod shows the homepage's own error instead, and a restarted pod shows `The sync hasn't run yet` until its first good read.
@@ -296,7 +296,6 @@ In the Anytype app, in the Roadmap space, make these views over the type **Roadm
 
 | View | How |
 |---|---|
-| **Today** | **List** is `Today`, and **Done** is off |
 | **This week** | **List** is `This week`, and **Done** is off |
 | **Not ticked in GitHub yet** | **Done** is on, and **Ticked in GitHub** is off |
 | **Roadmap** | Grouped by **File**, then **Heading**, ordered by **Place** |
@@ -324,12 +323,13 @@ If this one times out, the policy is too strict and the homelab session cannot u
 
 ## 🌅 Morning pick
 
-At 06:00 America/Chicago the CronJob `roadmap-pick` starts one pod that runs Claude without a chat. Claude gets only Anytype's MCP tools (no shell, no files, no web) and reads its instructions from [coach/SKILL.md](coach/SKILL.md). It picks **This week** and **Today** and writes the pick note. When Claude ends well **and the pick note for today exists in the Roadmap space**, [pick/pick.sh](pick/pick.sh) calls the Uptime Kuma push URL.
+Every day at 06:00 America/Chicago the CronJob `roadmap-pick` starts one pod. It first runs a cheap check, [pick/precheck.mjs](pick/precheck.mjs), which reads the Roadmap space (no Claude) and prints one word: `weekly` (no pick note dated this Monday or later starts with the line "Week's first pick", so this is the week's first pick), `refill` (the week's first pick has run and **This week** has no open task, so I finished everything and want the next 10) or `skip` (anything else). On `skip` the pod pushes to Uptime Kuma, says "nothing to pick" and stops without starting Claude. On `weekly` or `refill` it runs Claude without a chat. If the check cannot ask Anytype it prints `error` and the run counts as failed. Claude gets only Anytype's MCP tools (no shell, no files, no web) and reads its instructions from [coach/SKILL.md](coach/SKILL.md). It picks the 10 tasks for **This week** (the whole week's picks on `weekly`, the next 10 on `refill`) and writes the pick note. When Claude ends well **and the pick note for today exists in the Roadmap space**, [pick/pick.sh](pick/pick.sh) calls the Uptime Kuma push URL.
 
 | File | What it does |
 |---|---|
 | [cronjob.yaml](cronjob.yaml) | The schedule, the pinned image, the Secret as environment variables, a read-only root filesystem with `HOME` and `/tmp` on throwaway volumes. `backoffLimit: 0`: a failed pick is not retried, the next morning is the next try. `startingDeadlineSeconds: 900`: a missed morning is skipped. |
 | [pick/pick.sh](pick/pick.sh) | Runs `claude -p` with `--tools ""` (no built-in tools), `--strict-mcp-config` and only [pick/mcp.json](pick/mcp.json), `--allowedTools mcp__anytype`, and the instructions through `--append-system-prompt-file`. Claude exits 0 even when every Anytype call failed, so after exit code 0 the script runs [pick/check.mjs](pick/check.mjs), which asks the Anytype API for a page named `Pick note <today's date>` (a suffix such as `(2)` is fine) in the Roadmap space. It pushes to Uptime Kuma only when the note is found. The log shows only three safe fields of Claude's answer (`subtype`, `is_error`, `num_turns`), never its text, so no task text reaches the pod log. |
+| [pick/precheck.mjs](pick/precheck.mjs) | The cheap check before Claude: looks for a pick note this week whose first line is exactly "Week's first pick", and counts the open tasks on **This week** (the old value `Today` counts too). Prints `weekly`, `refill` or `skip`, or `error` with exit 1. Never prints a key or task text. If the roadmap or Focus has nothing left to pick, `refill` starts Claude every morning and a pick note is written each time (harmless). |
 | [pick/check.mjs](pick/check.mjs) | The note check above. It prints one short fixed reason and exits 1 when the note is missing or Anytype cannot be asked. |
 | [pick/mcp.json](pick/mcp.json) | One MCP server, `@anyproto/anytype-mcp@2.0.3`, pointed at the Service `anytype-api`. The key comes from the environment. It is started through `env -u CLAUDE_CODE_OAUTH_TOKEN -u KUMA_PUSH_URL`, and `npm_config_ignore_scripts` is `true`, so the package's install scripts do not run. The wrapper keeps the Claude token and the push URL out of the server's own environment, but **it is not a wall**: code running as the same user in the pod can still read them through `/proc` (the `claude` process and `sh pick.sh` hold them). The real fix is to bake the package into the image, with no run-time fetch, as the [claude-code README](../claude-code/README.md) says. |
 | [networkpolicy-pick.yaml](networkpolicy-pick.yaml) | The pod may reach only DNS, the sync pod on 31012, Uptime Kuma on 3001, the agent office on 8000 (see [In the agent office](#-in-the-agent-office)), and the internet outside the private ranges. |
@@ -342,7 +342,7 @@ The image is `ghcr.io/jaydendh/claude-code-pod:0.1.0`, pinned by digest too. Aft
 
 1. **The token.** On the PC, run `claude setup-token`, and sign in when asked. It prints a token once. I keep it in my password manager and do not paste it anywhere else.
 2. **The Anytype key.** The `pick` API key from step 3 above (all spaces, on the bot, as the other two keys).
-3. **A second Push monitor in Uptime Kuma.** Type **Push**, name `roadmap-pick`, **Heartbeat Interval** `93600` seconds (26 hours: one morning plus a margin), save, and copy the push URL. Use the in-cluster form of it, because the pod may not reach private addresses and a name such as `uptime.home.lan` resolves to one:
+3. **A second Push monitor in Uptime Kuma.** Type **Push**, name `roadmap-pick`, **Heartbeat Interval** `93600` seconds (26 hours: one morning plus a margin; the job pushes every morning, also when it has nothing to pick), save, and copy the push URL. Use the in-cluster form of it, because the pod may not reach private addresses and a name such as `uptime.home.lan` resolves to one:
    `http://uptime-kuma.uptime-kuma.svc.cluster.local:3001/api/push/<token>` (keep the path and query that Uptime Kuma shows after `/api/push/`).
 4. **The Secret.** The values never go on a command line. The Kuma URL must be the in-cluster form from step 3.
 
@@ -390,7 +390,7 @@ The image is `ghcr.io/jaydendh/claude-code-pod:0.1.0`, pinned by digest too. Aft
    kubectl -n roadmap-sync logs -f job/pick-test
    ```
 
-   The log shows a line `claude: subtype=... is_error=... num_turns=...`, then must end with `pick done` and `pushed to Uptime Kuma`. If it says `pick failed: the note check failed`, nothing was pushed, and the line `check failed: <reason>` just above it says why (no note found after 4 tries 5 seconds apart, Anytype not reachable, or a refused key). Then I open the pick note in the Roadmap space and read it: **This week** holds at most 10 tasks and **Today** at most 3, each with a **Why**. If the job fails, I check two things first: that Anytype accepts the request's `Host` header (`anytype-api.roadmap-sync.svc.cluster.local:31012`, with the port; the API allows that name, and if it refuses the form with the port, I tell Claude and we fix it), and that the model name `sonnet` is accepted. When done, `kubectl -n roadmap-sync delete job pick-test`.
+   The log shows a line `claude: subtype=... is_error=... num_turns=...`, then must end with `pick done` and `pushed to Uptime Kuma`. If it says `pick failed: the note check failed`, nothing was pushed, and the line `check failed: <reason>` just above it says why (no note found after 4 tries 5 seconds apart, Anytype not reachable, or a refused key). Then I open the pick note in the Roadmap space and read it: **This week** holds at most 10 open tasks, each with a **Why**. If the job fails, I check two things first: that Anytype accepts the request's `Host` header (`anytype-api.roadmap-sync.svc.cluster.local:31012`, with the port; the API allows that name, and if it refuses the form with the port, I tell Claude and we fix it), and that the model name `sonnet` is accepted. A test run in the middle of the week may print `nothing to pick` and push: the pre-check found nothing due, and Claude did not run. That is correct. When done, `kubectl -n roadmap-sync delete job pick-test`.
 7. **The NetworkPolicy test.** From a throwaway pod with the label `app=roadmap-pick` (so the same policy applies), the sync API must answer, a lab address or another pod must not, and the internet must. The test looks for an HTTP answer, because `wget` also exits with an error on a 401 or 404, which would look like "blocked". The target of the second request must be something the policy does **not** allow (so not the Uptime Kuma pod on 3001, and not the sync pod on 31012):
 
    ```bash

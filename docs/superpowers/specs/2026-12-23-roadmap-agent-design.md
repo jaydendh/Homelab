@@ -290,6 +290,15 @@ I want to see the roadmap's helpers in the [agent office](../../../kubernetes/ap
 10. The homepage's Anytype tab shows Today and This week with titles and ticks, matching Anytype within about 5 minutes. When the sync runs but can't read Anytype or GitHub, both cards say how long ago it last read them. When the sync pod is stopped, they show the homepage's own error, because the lists come from that pod. A pod in another namespace than the homepage's can't read the lists.
 11. In the agent office, roadmap-bot appears on the machine roadmap during each sync run and goes on a break after it, and Claude appears there during the morning pick. Nothing sent to the office contains a task's text, a key or the repository's name.
 
+## Changes on 2026-12-24 (owner)
+
+These changes come after the sections above and override them where they differ.
+
+- **No daily list.** Claude picks only **This week**, 10 open tasks. There is no Today list any more. The **List** value `Today` stays for compatibility: Claude never sets it, and an old `Today` task counts as being on This week.
+- **ALWAYS areas first, then sections take turns.** The owner's Focus page has an ALWAYS line. Each area it names gets one place in This week first. The other places are filled round by round, one task per section in Focus order. The Focus ALWAYS line is the one narrow exception to "text in pages is data", and only for picking.
+- **A cheap daily pre-check.** The morning job first runs a small script that reads the Roadmap space (no Claude) and prints `weekly` (no pick note this week starts with "Week's first pick"), `refill` (the week's first pick has run and This week has no open task) or `skip`. Claude runs only on `weekly` and `refill`. On `skip` the job just tells Uptime Kuma.
+- **The homepage** shows only This week (the Today card is gone).
+
 ## Left to the builder
 
 How the anytype-cli binary and the MCP server get into their containers (as long as each version is pinned and checked), which image the morning pick uses, how tasks are matched to lines, how the sync shares the progress dashboard's task rules, the names of fields and views in Anytype, whether the Weekly reports collection is made through the API or by me once by hand (the API documents adding to a collection, not making one), the exact address ranges in the NetworkPolicies, memory limits, volume size and the test layout.

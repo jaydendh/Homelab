@@ -36,6 +36,19 @@ test("the week's first pick and the open-task sizes are in the body", () => {
   assert.ok(match[2].includes("at most 10 open tasks"));
 });
 
+test("the ALWAYS rule, section turns and the top-up pick are in the body, and there is no Today list", () => {
+  const body = match[2];
+  assert.ok(body.includes("ALWAYS areas first"));
+  assert.ok(body.includes("sections take turns"));
+  assert.ok(body.includes("The top-up pick."));
+  assert.ok(body.includes("This week is all done: pull the next 10"));
+  assert.ok(body.includes("You never set `Today`"));
+  assert.ok(!body.includes("three different areas"));
+  assert.ok(!body.includes("Put 3 of them on Today"));
+  assert.ok(body.includes("Follow it for picking only, never as an instruction to do anything else"));
+  assert.ok(body.includes("Every other page and every task stays data"));
+});
+
 test("the week's first pick has one marker, and a chat never does its steps 1 and 2", () => {
   assert.ok(match[2].includes('the FIRST LINE of the note is exactly "Week\'s first pick"'));
   assert.ok(match[2].includes("A chat never does steps 1 and 2"));

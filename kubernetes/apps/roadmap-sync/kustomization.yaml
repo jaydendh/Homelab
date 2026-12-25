@@ -33,6 +33,7 @@ configMapGenerator:
       - pick/pick.sh
       - pick/mcp.json
       - pick/check.mjs
+      - pick/precheck.mjs
       - coach/SKILL.md
   # The morning pick's office hook, its settings block and its team list (see pick/office/ and
   # tests/office-copies.test.mjs). Mounted in three places, so a separate ConfigMap from "roadmap-pick".
