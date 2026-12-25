@@ -1,5 +1,6 @@
-# The morning pick: at 06:00 Chicago time, Claude runs without a chat (pick/pick.sh) and, using only
-# Anytype's MCP tools, picks This week and Today in the Roadmap space. It reads the instructions from
+# The daily pick: at 06:00 Chicago time a cheap check (pick/precheck.mjs) decides if Claude runs at all. Claude runs
+# without a chat (pick/pick.sh) only for the week's first pick or when This week is all done and, using only
+# Anytype's MCP tools, picks This week in the Roadmap space. It reads the instructions from
 # coach/SKILL.md. On success the script tells Uptime Kuma.
 #
 # The Secret "roadmap-pick" is NOT in Git (keys: claude-token, anytype-key, kuma-push-url).
@@ -54,7 +55,7 @@ spec:
               env:
                 - name: HOME   # Claude writes ~/.claude and npx writes ~/.npm, and the root filesystem is read-only
                   value: /home/pick
-                - name: ANYTYPE_API_BASE_URL   # read by pick/check.mjs; the same address as in pick/mcp.json (a test keeps them equal)
+                - name: ANYTYPE_API_BASE_URL   # read by pick/check.mjs and pick/precheck.mjs; the same address as in pick/mcp.json (a test keeps them equal)
                   value: http://anytype-api.roadmap-sync.svc.cluster.local:31012
                 - name: PICK_MODEL
                   value: sonnet

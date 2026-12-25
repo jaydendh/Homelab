@@ -14,7 +14,7 @@ const KEY = "key-secret-456";
 const RESULT_TEXT = "SECRET-TASK-TEXT";
 
 // Runs pick.sh with fake claude, curl and check in front. They record their arguments.
-function run(claudeExit, checkExit = 0) {
+function run(claudeExit, checkExit = 0, outcome = "weekly", precheckExit = 0) {
   const dir = mkdtempSync(join(tmpdir(), "pick-"));
   const claudeLog = join(dir, "claude.args");
   const curlLog = join(dir, "curl.args");
@@ -29,12 +29,14 @@ function run(claudeExit, checkExit = 0) {
   fake("claude", claudeLog, claudeExit, `echo '${json}'\n`);
   fake("curl", curlLog, 0);
   const check = fake("check", checkLog, checkExit);
+  const precheck = fake("precheck", join(dir, "precheck.args"), precheckExit, `echo ${outcome}\n`);
   const r = spawnSync("sh", [script], {
     env: {
       PATH: `${dir}:${process.env.PATH}`,
       PICK_MODEL: "sonnet",
       PICK_DATE: "2026-12-22 03:00 UTC", // Monday evening in Chicago, already Tuesday in UTC
       PICK_CHECK: check,
+      PICK_PRECHECK: precheck,
       CLAUDE_CODE_OAUTH_TOKEN: TOKEN,
       ANYTYPE_API_KEY: KEY,
       KUMA_PUSH_URL: "http://kuma.invalid/api/push/tok",
@@ -65,7 +67,31 @@ test("the prompt holds the weekday and the date", () => {
   const { claude } = run(0);
   const prompt = claude.trim().split("\n")[1];
   assert.equal(prompt,
-    "[Do the morning pick for Monday 2026-12-21 in America/Chicago. Follow the roadmap-coach instructions.]");
+    "[Do the week's first pick for Monday 2026-12-21 in America/Chicago. Follow the roadmap-coach instructions.]");
+});
+
+test("on refill the prompt asks for the next 10, with the same date", () => {
+  const { claude } = run(0, 0, "refill");
+  assert.equal(claude.trim().split("\n")[1],
+    "[This week is all done: pull the next 10 for Monday 2026-12-21 in America/Chicago. Follow the roadmap-coach instructions.]");
+});
+
+test("on skip Claude and the note check do not run, and Uptime Kuma is told", () => {
+  const { r, claude, check, curl } = run(0, 0, "skip");
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /nothing to pick/);
+  assert.equal(claude, "");
+  assert.equal(check, "");
+  assert.match(curl, /kuma\.invalid/);
+});
+
+test("a failed or unreadable pre-check is a failed run: no Claude, no push", () => {
+  for (const [outcome, exit] of [["error", 1], ["weekly", 1], ["nonsense", 0]]) {
+    const { r, claude, curl } = run(0, 0, outcome, exit);
+    assert.notEqual(r.status, 0);
+    assert.equal(claude, "");
+    assert.equal(curl, "");
+  }
 });
 
 test("the checker gets the same date as the prompt", () => {
@@ -230,6 +256,8 @@ test("pick.sh with the real check.mjs works with only the CronJob's variable nam
     env.ANYTYPE_API_BASE_URL = cronEnv.some((e) => e.name === "ANYTYPE_API_BASE_URL") ? fake.base : "";
     env.KUMA_PUSH_URL = "http://kuma.invalid/api/push/tok";
     env.HOME = dir;
+    fakeBin("precheck", "echo weekly");
+    env.PICK_PRECHECK = join(dir, "precheck");
     env.PICK_CHECK = `node ${checkScript}`; // the real check.mjs; only its path differs (/pick does not exist here)
     const child = spawn("sh", [script], { env, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
