@@ -35,7 +35,7 @@ data:
       Anytype:
         tab: Anytype
         style: row
-        columns: 3
+        columns: 2
       Roadmap:
         tab: Progress
         style: row
@@ -292,22 +292,6 @@ data:
               - label: Memory
                 format: {type: bytes}
                 query: 'sum(container_memory_working_set_bytes{namespace="anytype",container!=""})'
-      # Today: read from the roadmap sync in this cluster, which keeps the list in
-      # memory after each run (every 5 minutes). The rows are drawn from its JSON,
-      # a tick shows as a filled box and "done", and an old answer says so itself.
-      - Today:
-          icon: mdi-calendar-today
-          description: "Today's picks from Anytype"
-          widget:
-            type: customapi
-            url: http://roadmap-lists.roadmap-sync.svc.cluster.local/today.json
-            refreshInterval: 60000
-            display: dynamic-list
-            mappings:
-              items: items
-              name: name
-              label: label
-              limit: 30
       # This week: read from the roadmap sync in this cluster, which keeps the list in
       # memory after each run (every 5 minutes). The rows are drawn from its JSON,
       # a tick shows as a filled box and "done", and an old answer says so itself.

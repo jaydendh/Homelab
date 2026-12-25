@@ -32,8 +32,9 @@ function weekStart(now, zone) {
 const order = (a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : (a.place ?? Infinity) - (b.place ?? Infinity) || 0);
 
 export function buildLists(tasks, now, zone) {
-  const rows = (listName) => [...tasks.values()]
-    .filter((t) => !t.archived && t.list === listName)
+  // The week card also shows the old value Today, so no open task is hidden.
+  const rows = (...names) => [...tasks.values()]
+    .filter((t) => !t.archived && names.includes(t.list))
     .sort(order)
     .map((t) => ({ title: cut(t.name), done: t.done }));
   const monday = weekStart(now, zone);
@@ -41,7 +42,7 @@ export function buildLists(tasks, now, zone) {
   // Archived tasks count too (the sync sets Done on before it archives). Only a real date counts:
   // "before-import" would sort after any date as text.
   for (const t of tasks.values()) if (/^\d{4}-\d{2}-\d{2}$/.test(t.doneOn ?? "") && t.doneOn >= monday) doneThisWeek++;
-  return { at: now.getTime(), today: rows(TODAY), week: rows(WEEK), doneThisWeek };
+  return { at: now.getTime(), today: rows(TODAY), week: rows(WEEK, TODAY), doneThisWeek };
 }
 
 export function cardJson(snapshot, which, now) {

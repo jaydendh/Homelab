@@ -22,7 +22,8 @@ test("buildLists takes Today and This week, not archived, sorted by file then pl
   );
   const s = buildLists(tasks, WED, ZONE);
   assert.deepEqual(s.today, [{ title: "A9", done: false }, { title: "B1", done: true }, { title: "B2", done: false }]);
-  assert.deepEqual(s.week.map((r) => r.title), ["W0", "W1"]);
+  // The week card also shows tasks still marked with the old value Today.
+  assert.deepEqual(s.week.map((r) => r.title), ["W0", "W1", "A9", "B1", "B2"]);
   assert.equal(s.at, WED.getTime());
 });
 
