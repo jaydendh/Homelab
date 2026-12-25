@@ -60,7 +60,7 @@ flowchart LR
 | Restart an app by deleting its pod, after asking me | Create, edit or scale anything, or run `kubectl rollout restart` |
 | Push a branch to this repository | Push to `main` or merge a pull request |
 | Log in to machines I have added, as an unprivileged user | Use `sudo` there, or reach machines I have not added over SSH |
-| Read the Roadmap space in Anytype, change which tasks are on Today and This week and why, and write notes and reports there | Reach any other Anytype space (the key reaches only the Roadmap space) |
+| Read the Roadmap space in Anytype, change which tasks are on This week and why, and write notes and reports there | Reach any other Anytype space (the key reaches only the Roadmap space) |
 | Use the tools in its container | Use the connectors on my Claude account, such as email |
 | Write to its home folder and `/tmp` | Change anything else in its container, or run as root |
 
@@ -83,14 +83,14 @@ This pod is the one place that reports to the [agent office](../agent-office/REA
 
 ## 🗓️ The Roadmap Coach
 
-Every session in this pod has Anytype's tools for the **Roadmap** space and the skill `roadmap-coach`, so I can ask about my tasks in the homelab chat. The morning job at 06:00 picks This week and Today with the same instructions (see [roadmap-sync](../roadmap-sync/README.md)); here I ask, and it explains or changes things.
+Every session in this pod has Anytype's tools for the **Roadmap** space and the skill `roadmap-coach`, so I can ask about my tasks in the homelab chat. The morning job at 06:00 checks every morning, with a cheap check that costs nothing, whether a pick is due: the week's first pick on Monday, or the next 10 when I have finished everything on This week. It uses the same instructions (see [roadmap-sync](../roadmap-sync/README.md)); here I ask, and it explains or changes things.
 
 | I say | What happens |
 |---|---|
-| "Why is the router task on Today?" | It answers from the task's Why, my Focus page and the day's pick notes |
+| "Why is the router task on This week?" | It answers from the task's Why, my Focus page and the latest pick notes |
 | "Why not the backup task?" | It explains what it weighed, using the same notes |
-| "School comes first this month" | It changes Focus, picks This week and Today again, and lists what came in and what went out |
-| "I'm done with those, give me more" | It refills Today from This week and says why |
+| "School comes first this month" | It changes Focus, picks This week again, and lists what came in and what went out |
+| "I'm done with those, give me more" | It tops This week up to 10 open tasks and says why |
 | "Help me with the second one" | It reads the task and its notes and helps, like any homelab chat |
 | "I also fixed the printer today" | It adds that to this week's **Done outside the roadmap** list, so the report counts it |
 | "Go over my week with me" | It walks me through the latest weekly report and answers questions about it |
