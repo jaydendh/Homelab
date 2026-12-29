@@ -140,7 +140,9 @@ function decode(bytes) {
  * would differ from the input anywhere but in those boxes.
  */
 export function flipLines(text, changes) {
-  const bom = text.startsWith("\uFEFF") ? "\uFEFF" : "";
+  // The sync's reader drops up to two byte order marks before it counts the task lines (one in
+  // its decoder, one by hand), so the writer counts them the same way. The marks stay in the file.
+  const bom = /^\uFEFF{0,2}/.exec(text)[0];
   const parts = text.split(LINE_SPLIT); // lines at even places, their line ends at odd places
   const found = taskLines(text.slice(bom.length));
   const applied = [];
@@ -189,7 +191,13 @@ const FENCE = /^ {0,3}(`{3,}|~{3,})/;
  * Adds `lines` to the entry `## <date>` in a log.md written newest first. If there is no such
  * entry, one is made above the newest older entry, or at the end. Only adds lines.
  */
-export function addToLog(text, date, lines) {
+export function addToLog(whole, date, lines) {
+  // A byte order mark stays at the very start of the file, even when the new entry goes first.
+  const bom = /^\uFEFF*/.exec(whole)[0];
+  return bom + addToLogText(whole.slice(bom.length), date, lines);
+}
+
+function addToLogText(text, date, lines) {
   const eol = text.match(/\r\n|\r|\n/)?.[0] ?? "\n";
   if (text === "") return ["# Log", "", `## ${date}`, ...lines, ""].join(eol);
   const parts = text.split(LINE_SPLIT);
@@ -200,7 +208,7 @@ export function addToLog(text, date, lines) {
   const dated = []; // [{ i, date }]
   const ends = new Set(); // lines that end an entry
   for (let i = 0; i < count; i++) {
-    const line = lineAt(i).replace(/^\uFEFF/, "");
+    const line = lineAt(i);
     const f = FENCE.exec(line);
     if (fence) {
       if (f && f[1][0] === fence[0] && f[1].length >= fence.length) fence = null;
@@ -239,10 +247,14 @@ export function addToLog(text, date, lines) {
   return out + [`## ${date}`, ...lines, ""].join(eol);
 }
 
-// True when `after` is `before` with lines added and none changed or taken away.
-function onlyAdds(before, after) {
+// True when `after` is `before` with lines added and none changed or taken away, and the byte
+// order marks at the start (if any) are the same.
+function onlyAdds(whole, wholeAfter) {
+  const bom = /^\uFEFF*/.exec(whole)[0];
+  if (/^\uFEFF*/.exec(wholeAfter)[0] !== bom) return false;
+  const before = whole.slice(bom.length);
   const a = before === "" ? [] : before.split(/\r\n|\r|\n/);
-  const b = after.split(/\r\n|\r|\n/);
+  const b = wholeAfter.slice(bom.length).split(/\r\n|\r|\n/);
   let i = 0;
   for (const line of b) if (i < a.length && line === a[i]) i++;
   return i === a.length && b.length > a.length;
@@ -355,6 +367,19 @@ export async function writeCheckOffs({ api, repo, token, branch = "main", date, 
   });
   const commitSha = sha(newCommit?.sha);
   // Never a force-push: if main moved since it was read, GitHub answers 422 and nothing changes.
-  await json("PATCH", `${base}/git/refs/heads/${branch}`, token, { body: { sha: commitSha, force: false }, conflictOn: [409, 422] });
+  try {
+    await json("PATCH", `${base}/git/refs/heads/${branch}`, token, { body: { sha: commitSha, force: false }, conflictOn: [409, 422] });
+  } catch (e) {
+    // No answer, or a bad one, does not prove that main did not move: look before saying so.
+    // If main is this commit, it landed. If the look fails too, the first error stands.
+    if (!(e instanceof WriteError) || e.reason !== CANT_WRITE) throw e;
+    let tip = null;
+    try {
+      tip = (await json("GET", `${base}/git/ref/heads/${branch}`, token))?.object?.sha ?? null;
+    } catch {
+      // keep the first error
+    }
+    if (tip !== commitSha) throw e;
+  }
   return { outcome: "committed", commit: commitSha, applied: done, skipped: notDone };
 }

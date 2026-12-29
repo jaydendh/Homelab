@@ -23,6 +23,7 @@ function sha(text) {
  *   beforeRefUpdate(fn)   runs fn once, just before the next ref update is answered
  *   failWrites(status)    answer every write (POST, PATCH) with this status
  *   protect()             main becomes a protected branch: the ref update answers 422, not a conflict
+ *   loseRefAnswer()       the next ref update is made, but answered with a 502, as if the answer was lost
  *   writes                [{ method, path, auth, body }] for every write
  *   reads                 [{ path, auth }] for every read
  *   commits()             the commits on main, newest first: { sha, message, parents, body }
@@ -39,6 +40,7 @@ export async function startFakeGitHub(files, options = {}) {
   let hook = null;
   let writeFailure = null;
   let protectedBranch = false;
+  let loseAnswer = false;
   let seq = 0;
 
   const blobOf = (name, text) => {
@@ -152,6 +154,10 @@ export async function startFakeGitHub(files, options = {}) {
         }
         if (!c.parents.includes(tip)) return reply(422, { message: "Update is not a fast forward" });
         tip = c.sha;
+        if (loseAnswer) {
+          loseAnswer = false;
+          return reply(502, "{}");
+        }
         return reply(200, { ref: `refs/heads/${BRANCH}`, object: { type: "commit", sha: tip } });
       }
       return reply(404, "{}");
@@ -174,6 +180,7 @@ export async function startFakeGitHub(files, options = {}) {
     beforeRefUpdate(fn) { hook = fn; },
     failWrites(status) { writeFailure = status; },
     protect() { protectedBranch = true; },
+    loseRefAnswer() { loseAnswer = true; },
     commits() {
       const out = [];
       for (let c = commitStore.get(tip); c; c = commitStore.get(c.parents[0])) out.push(c);

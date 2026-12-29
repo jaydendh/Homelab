@@ -149,6 +149,24 @@ test("a protected main is a refused push, not a conflict, so it is not retried q
   assert.equal(gh.text("a.md"), "- [ ] Alpha 1\n");
 });
 
+test("a lost answer to the ref update is checked: if main is our commit, it counts as committed", async (t) => {
+  const gh = await fake(t, { "a.md": "- [ ] Alpha 1\n", "log.md": LOG });
+  gh.loseRefAnswer();
+  const r = await write(gh, [{ file: "a.md", line: "Alpha 1", nth: 0, done: true, title: "Alpha 1" }]);
+  assert.equal(r.outcome, "committed");
+  assert.equal(gh.commits()[0].sha, r.commit);
+  assert.equal(gh.text("a.md"), "- [x] Alpha 1\n");
+});
+
+test("a byte order mark stays at the very start of log.md, and two marks read as the sync reads them", async (t) => {
+  assert.equal(addToLog("\uFEFF## 2026-12-20\n- old\n", DATE, ["- Did: x"]), "\uFEFF## 2026-12-28\n- Did: x\n\n## 2026-12-20\n- old\n");
+  assert.equal(addToLog("\uFEFF## 2026-12-28\n- old\n", DATE, ["- Did: x"]), "\uFEFF## 2026-12-28\n- old\n- Did: x\n");
+  const gh = await fake(t, { "a.md": "\uFEFF\uFEFF- [ ] A\n- [ ] A\n", "log.md": "\uFEFF## 2026-12-20\n- old\n" });
+  await write(gh, [{ file: "a.md", line: "A", nth: 0, done: true, title: "A" }]);
+  assert.equal(gh.text("a.md"), "\uFEFF\uFEFF- [x] A\n- [ ] A\n", "the first line, as the sync's reader counts it");
+  assert.equal(gh.text("log.md"), "\uFEFF## 2026-12-28\n- Did: A (ticked in Anytype)\n\n## 2026-12-20\n- old\n");
+});
+
 test("GitHub refusing the key, or not finding the roadmap, gives a fixed reason without the key or the repository", async (t) => {
   for (const [status, reason] of [[401, WRITE_REFUSED], [403, WRITE_REFUSED], [404, WRITE_NOT_FOUND]]) {
     const gh = await startFakeGitHub({}, { status });
