@@ -83,8 +83,9 @@ export function headingText(raw) {
   return plainText(raw, HEADING_MAX) || NO_HEADING;
 }
 
-// Walks the file once. Returns [{ task, section }] where `section` is a number that is the
-// same for the tasks of one heading's section (two headings with the same text get two).
+// Walks the file once. Returns [{ task, section, index }] where `section` is a number that is the
+// same for the tasks of one heading's section (two headings with the same text get two), and
+// `index` is the task's line in `text.split(LINE_END)`.
 function scan(text) {
   const found = [];
   let name = NO_HEADING;
@@ -103,7 +104,7 @@ function scan(text) {
     }
   };
 
-  for (const original of text.split(LINE_END)) {
+  for (const [index, original] of text.split(LINE_END).entries()) {
     const line = expandTabs(original);
     if (!strip(line)) continue;
     const indent = line.length - lstrip(line).length;
@@ -140,7 +141,7 @@ function scan(text) {
         notes: "",
       };
       task.title = plainText(task.raw, TITLE_MAX);
-      found.push({ task, section, lines: [] });
+      found.push({ task, section, index, lines: [] });
       open = { lines: [], indent, column: item };
       found[found.length - 1].lines = open.lines;
     } else {
@@ -157,6 +158,11 @@ function scan(text) {
 /** The tasks of a file in file order. See the plan for the fields. */
 export function parseTasks(text) {
   return scan(text).map((f) => f.task);
+}
+
+/** [{ task, index }] in file order: each task and its line in `text.split(/\r\n|\r|\n/)`. For the writer. */
+export function taskLines(text) {
+  return scan(text).map((f) => ({ task: f.task, index: f.index }));
 }
 
 /** [[heading, done, total]] in file order, for headings with tasks outside code blocks. */
