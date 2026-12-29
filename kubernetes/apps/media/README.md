@@ -90,10 +90,22 @@ kubectl exec -n media deploy/qbittorrent -c qbittorrent -- curl -s https://ipinf
 Then connect the apps, once, in their web pages:
 
 1. **qBittorrent:** the first password is in `kubectl logs -n media deploy/qbittorrent -c qbittorrent`. Log in as `admin` and set my own. It changes at every restart until I do.
-2. **Sonarr and Radarr:** set a login. Under Settings > Media Management, add the root folder `/data/library/tv` or `/data/library/movies`, and check that **Use Hardlinks instead of Copy** is on. Under Settings > Download Clients, add qBittorrent: host `qbittorrent`, port `8080`, category `tv` or `movies`.
+2. **Sonarr and Radarr:** set a login. Under Settings > Media Management, add the root folder `/data/library/tv` or `/data/library/movies`, and check that **Use Hardlinks instead of Copy** is on. Under Settings > Download Clients, add qBittorrent: host `qbittorrent`, port `8080`, category `tv` or `movies`. Keep **Remove Completed** on and leave Post-Import Category empty.
 3. **Prowlarr:** set a login, add indexers, then under Settings > Apps add Sonarr (`http://sonarr:8989`) and Radarr (`http://radarr:7878`), with `http://prowlarr:9696` as the Prowlarr server. The API keys are in each app under Settings > General.
 4. **Jellyfin:** add `library/tv` and `library/movies` as libraries, from wherever its container mounts the share. Make an API key in the Dashboard.
 5. **Sonarr and Radarr again:** under Settings > Connect, add Emby / Jellyfin with that key. If Jellyfin sees the library at another path than `/data/library`, fill in the path mapping.
+
+## 🧹 Cleaning up downloads
+
+1. A download finishes, and Sonarr or Radarr imports it into `library` as a hardlink.
+2. qBittorrent keeps sharing it until it has uploaded as much as it downloaded (ratio 1) or 7 days of seeding have passed, whichever comes first. Then it stops the torrent.
+3. Sonarr or Radarr removes the stopped torrent and deletes its files from `downloads`.
+
+The copy in `library` stays, so Jellyfin still plays it. Until step 3 the two are the same file on disk, so waiting costs no extra space.
+
+The limits are in qBittorrent under Options > BitTorrent. The action there must stay **Stop torrent**: if qBittorrent removes torrents itself, Sonarr and Radarr can lose track of them. Private trackers often ask for longer seeding; set that per indexer. Torrents I add to qBittorrent by hand are only stopped, never deleted.
+
+Nothing deletes from `library`. That stays a manual choice, in Sonarr or Radarr.
 
 ## 🔐 How the VPN lock works
 

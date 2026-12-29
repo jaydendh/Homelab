@@ -32,7 +32,8 @@ spec:
       initContainers:
         # First start only: without this, the image saves to /downloads, which is not on the
         # share and would fill the node's disk. It also ties qBittorrent to the tunnel (tun0),
-        # a second lock next to Gluetun's firewall. An existing settings file is left alone.
+        # a second lock next to Gluetun's firewall. Seeding stops at ratio 1 or after 7 days,
+        # whichever comes first; Sonarr and Radarr then delete the download. An existing settings file is left alone.
         - name: first-settings
           image: busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
           command:
@@ -47,6 +48,8 @@ spec:
               [BitTorrent]
               Session\DefaultSavePath=/data/downloads/
               Session\TempPath=/data/downloads/incomplete/
+              Session\GlobalMaxRatio=1
+              Session\GlobalMaxSeedingMinutes=10080
               Session\Interface=tun0
               Session\InterfaceName=tun0
 
