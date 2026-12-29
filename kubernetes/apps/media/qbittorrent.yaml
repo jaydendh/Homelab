@@ -88,14 +88,16 @@ spec:
           image: qmcgaw/gluetun:v3.41.4@sha256:b395fc6795b153dbbbee49e30a44b3684dc111e924d4ccdf0b48d9c42a40a3f6
           restartPolicy: Always
           env:
-            # "custom": the server, key and address all come from the provider's own WireGuard
-            # file, so changing provider means changing only the Secret.
             - name: VPN_SERVICE_PROVIDER
-              value: custom
+              value: nordvpn
             - name: VPN_TYPE
               value: wireguard
-            - name: WIREGUARD_CONF_SECRETFILE
-              value: /vpn/wg0.conf
+            - name: WIREGUARD_PRIVATE_KEY_SECRETFILE
+              value: /vpn/private-key
+            - name: SERVER_COUNTRIES
+              value: United States
+            - name: SERVER_CATEGORIES   # only servers where Nord allows torrents
+              value: P2P
             - name: FIREWALL_INPUT_PORTS   # the web page and its API, from inside the cluster
               value: "8080"
           startupProbe:
@@ -182,7 +184,7 @@ spec:
             claimName: media
         - name: vpn
           secret:
-            secretName: vpn         # NOT in Git, key wg0.conf. See README.md
+            secretName: vpn         # NOT in Git: new-vpn-key.ps1 makes it
             defaultMode: 0400
         - name: tun
           hostPath:

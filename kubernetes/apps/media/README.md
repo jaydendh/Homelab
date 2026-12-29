@@ -34,6 +34,7 @@ flowchart LR
 | [storage-check.yaml](storage-check.yaml) | Runs once: makes the folders and proves hardlinks work |
 | `prowlarr.yaml`, `sonarr.yaml`, `radarr.yaml` | One app each: Deployment, settings volume, Service, Ingress |
 | [qbittorrent.yaml](qbittorrent.yaml) | The same, plus Gluetun, the VPN client |
+| [new-vpn-key.ps1](new-vpn-key.ps1) | Puts the NordVPN key into the cluster as a Secret. Run it by hand |
 
 The share, seen from the apps:
 
@@ -53,14 +54,20 @@ Everything is under **one** mount. With two mounts, or two TrueNAS datasets, a h
 2. **Path.** Put the share's path in [storage.yaml](storage.yaml), in place of `/mnt/CHANGE-ME/media`. Do this before merging: a PersistentVolume's path can't be changed later, only deleted and made again.
 3. **Name.** In OPNsense, under Unbound DNS > Overrides, add `truenas.home.lan` with the TrueNAS address. Without it, the `*.home.lan` wildcard sends the name to the control-plane node.
 4. **Nodes.** On all three: `sudo apt install nfs-common`, then check that `getent hosts truenas.home.lan` gives the TrueNAS address.
-5. **VPN.** On the VPN provider's website, make a WireGuard configuration for a Linux or router device and download the `.conf` file. Keep it outside the repository. Its `Endpoint` must be a number address, not a name. Then, in PowerShell:
+5. **VPN.** NordVPN has no WireGuard file to download. Its key comes from an access token, and [new-vpn-key.ps1](new-vpn-key.ps1) does the exchange:
 
-   ```powershell
-   kubectl create namespace media
-   kubectl create secret generic vpn -n media --from-file=wg0.conf="$HOME\Downloads\<file>.conf"
-   ```
+   1. In [Nord Account](https://my.nordaccount.com), open **NordVPN**, then **Advanced settings** > **Get access token**, and generate a temporary one. The script needs it only once.
+   2. On my PC, with my kubeconfig, run:
 
-   Delete the file afterwards: it holds the key. Use it for nothing else, because one key on two devices breaks both. To change server or provider, delete the Secret, make it again from the new file and delete the qBittorrent pod.
+      ```powershell
+      powershell -ExecutionPolicy Bypass -File new-vpn-key.ps1
+      ```
+
+   3. Paste the token when asked. It isn't shown.
+
+   It saves the key as the Secret `vpn` in the namespace `media` and keeps nothing on the PC. To replace the key, run it again and delete the qBittorrent pod. The country is `SERVER_COUNTRIES` in [qbittorrent.yaml](qbittorrent.yaml).
+
+   This can also wait until after the merge: only qBittorrent needs it, and it stays stopped until the Secret is there.
 
 ## ✅ After merging
 
@@ -109,5 +116,5 @@ Only qBittorrent uses the VPN. Prowlarr's searches go out over the normal connec
 
 - **No backup.** The library is on one USB disk, and each app's settings are on one node's disk.
 - **An app stays on its node.** Its settings volume is `local-path`, so if that node is down, the app is too.
-- **No incoming port.** The VPN's port isn't forwarded, so there are fewer peers and seeding is slower.
+- **No incoming port.** NordVPN has no port forwarding, so there are fewer peers and seeding is slower.
 - **HTTP only**, like the other apps for now.
