@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { runOnce, readSettings } from "../app/sync.mjs";
-import { makeClient } from "../app/anytype.mjs";
+import { makeClient, AnytypeError, API } from "../app/anytype.mjs";
 import { readRoadmap } from "../app/github.mjs";
 import { writeCheckOffs, WRITE_REFUSED } from "../app/writer.mjs";
 import { startFakeGitHub, REPO } from "./fake-github.mjs";
@@ -157,7 +157,7 @@ test("write-back starts as a dry run: it lists the lines it would tick and write
   }
 });
 
-test("changed on both sides: GitHub's reword goes first and the tick waits one run; a removed line wins outright", async (t) => {
+test("changed on both sides: GitHub wins, nothing is written, and with write-back on the tick in Anytype is undone", async (t) => {
   const a = "## A\n- [ ] Alpha 1\n- [ ] Alpha 2\n- [ ] Alpha 3\n- [ ] Alpha 4\n";
   const w = await setup(t, { "a.md": a, "log.md": LOG }, ON);
   await w.import();
@@ -172,21 +172,118 @@ test("changed on both sides: GitHub's reword goes first and the tick waits one r
   assert.equal(r.writeBack.outcome, "none");
   assert.equal(r.writeBack.held, 2);
   assert.equal(commitsByUs(w).length, 0, "nothing is written while both sides changed the task");
-  assert.equal(w.task("Alpha 2, reworded") !== undefined, true, "GitHub's wording wins");
-  assert.equal(ticked(w.task("Alpha 2, reworded")), true, "and the tick on the phone is kept");
+  const reworded = w.task("Alpha 2, reworded");
+  assert.ok(reworded, "GitHub's wording wins");
+  assert.equal(ticked(reworded), false, "and so does GitHub's tick: the tick on the phone is undone");
+  assert.equal(doneOn(reworded), null);
   assert.equal(w.tasks().find((o) => o.name === "Alpha 3").archived, true, "a removed line wins: archived");
   assert.equal(tickedInGitHub(w.task("Alpha 4")), true, "ticked on both sides: nothing to write");
   assert.match(w.page(), /changed on both sides/i);
-  assert.match(w.page(), /Alpha 2, reworded \(a\.md\): reworded or moved on GitHub/);
+  assert.match(w.page(), /Alpha 2, reworded \(a\.md\): reworded or moved on GitHub\. GitHub wins: the tick in Anytype is undone/);
   assert.match(w.page(), /Alpha 3 \(a\.md\): removed on GitHub/);
 
-  // Next run, the line is settled on GitHub, so the tick goes through onto the reworded line.
+  // The next run has nothing left to write: an uncertain match is never written later either.
   const next = await w.run({ now: LATER });
-  assert.equal(next.writeBack.outcome, "committed");
-  assert.equal(next.writeBack.ticks, 1);
-  assert.equal(w.gh.text("a.md"), "## A\n- [ ] Alpha 1\n- [x] Alpha 2, reworded\n- [x] Alpha 4\n");
-  assert.match(w.gh.text("log.md"), /- Did: Alpha 2, reworded \(ticked in Anytype\)/);
-  assert.doesNotMatch(w.gh.text("log.md"), /Alpha [34]/, "no log line for a tick that was not written");
+  assert.equal(next.writeBack.outcome, "none");
+  assert.equal(next.writeBack.held, 0);
+  assert.equal(commitsByUs(w).length, 0);
+  assert.equal(w.gh.text("log.md"), LOG);
+});
+
+test("changed on both sides during the dry run: listed, and stage 1 leaves the tick in Anytype as before", async (t) => {
+  const w = await setup(t, { "a.md": "## A\n- [ ] Alpha 1\n- [ ] Alpha 2\n", "log.md": LOG });
+  await w.import();
+  await w.tick("Alpha 2");
+  w.gh.push({ "a.md": "## A\n- [ ] Alpha 1\n- [ ] Alpha 2, reworded\n" });
+  const r = await w.run();
+  assert.equal(r.writeBack.held, 1);
+  assert.equal(ticked(w.task("Alpha 2, reworded")), true);
+  assert.match(w.page(), /a real run, GitHub wins/);
+
+  // It stays held in later dry runs: a guess is never listed as a tick to write...
+  const later = await w.run({ now: LATER });
+  assert.equal(later.writeBack.ticks, 0);
+  assert.equal(later.writeBack.held, 1);
+  assert.match(w.page(), /Alpha 2, reworded \(a\.md\): changed on both sides in an earlier run/);
+  // ...and once write-back is on, GitHub wins: nothing is written, the tick in Anytype is undone.
+  const on = await w.run({ now: LATER, settings: { ...w.settings, ...ON } });
+  assert.equal(on.writeBack.outcome, "none");
+  assert.equal(commitsByUs(w).length, 0);
+  assert.equal(ticked(w.task("Alpha 2, reworded")), false);
+  assert.deepEqual(w.state().unsure, [w.stateTask("Alpha 2, reworded").id], "kept until a run sees both sides agree");
+  assert.equal((await w.run({ now: LATER, settings: { ...w.settings, ...ON } })).counts.updates, 0);
+  assert.equal(w.state().unsure, undefined, "both sides agree now, so the mark is gone");
+});
+
+// The same line twice in one file: which copy is which is only certain while the file's task
+// lines stay as they were.
+const TWICE = "## Home\n- [ ] Review\n  home notes\n## Work\n- [ ] Review\n  work notes\n";
+for (const [what, after] of [
+  ["GitHub removes the ticked copy", "## Home\n  home notes\n## Work\n- [ ] Review\n  work notes\n"],
+  ["GitHub moves the other copy above it", "## Work\n- [ ] Review\n  work notes\n## Home\n- [ ] Review\n  home notes\n"],
+]) {
+  test(`a line that is in the file twice is never ticked on the wrong copy: ${what}`, async (t) => {
+    const w = await setup(t, { "a.md": TWICE, "log.md": LOG }, ON);
+    await w.import();
+    const home = w.tasks().find((o) => o.properties.some((p) => p.key === "heading" && p.text === "Home"));
+    await w.anytype.updateTask(await w.space(), home.id, { Done: true });
+    w.gh.push({ "a.md": after });
+    const r = await w.run();
+    assert.equal(r.writeBack.outcome, "none");
+    assert.equal(r.writeBack.held, 1);
+    assert.equal(w.gh.text("a.md"), after, "nothing is written");
+    assert.equal(commitsByUs(w).length, 0);
+    assert.ok(w.tasks().filter((o) => !o.archived).every((o) => !ticked(o)), "GitHub wins: no copy stays ticked in Anytype");
+    assert.equal((await w.run({ now: LATER })).writeBack.outcome, "none", "and nothing is written later");
+    assert.equal(commitsByUs(w).length, 0);
+  });
+}
+
+test("a line that is in the file twice is written when the file's task lines are as they were", async (t) => {
+  const w = await setup(t, { "a.md": TWICE, "log.md": LOG }, ON);
+  await w.import();
+  const work = w.tasks().find((o) => o.properties.some((p) => p.key === "heading" && p.text === "Work"));
+  await w.anytype.updateTask(await w.space(), work.id, { Done: true });
+  w.gh.push({ "a.md": TWICE + "\nmore text, no task\n" });
+  const r = await w.run();
+  assert.equal(r.writeBack.outcome, "committed");
+  assert.equal(w.gh.text("a.md"), "## Home\n- [ ] Review\n  home notes\n## Work\n- [x] Review\n  work notes\n\nmore text, no task\n");
+});
+
+test("a commit that landed is saved at once: if Anytype then fails and I untick on GitHub, it is not written again", async (t) => {
+  const w = await setup(t, { "a.md": "## A\n- [ ] Alpha 1\n", "log.md": LOG }, ON);
+  await w.import();
+  await w.tick("Alpha 1");
+  const broken = { ...w.anytype, updateTask: async () => { throw new AnytypeError(API); } };
+  const r = await w.run({ anytype: broken });
+  assert.equal(r.outcome, "failed");
+  assert.equal(r.writeBack.outcome, "committed", "the log and the result still say the commit landed");
+  assert.equal(w.gh.text("a.md"), "## A\n- [x] Alpha 1\n");
+  assert.equal(w.stateTask("Alpha 1").done, true, "the state already knows GitHub has the tick");
+
+  w.gh.push({ "a.md": "## A\n- [ ] Alpha 1\n" }); // I untick it on GitHub
+  const next = await w.run({ now: LATER });
+  assert.equal(next.writeBack.outcome, "none", "an untick on GitHub is a GitHub change, not a tick to write again");
+  assert.equal(commitsByUs(w).length, 1);
+  assert.equal((w.gh.text("log.md").match(/- Did: Alpha 1/g) ?? []).length, 1);
+  assert.equal(ticked(w.task("Alpha 1")), false, "Anytype follows GitHub's untick");
+  assert.equal(tickedInGitHub(w.task("Alpha 1")), false);
+});
+
+test("a commit that landed before Anytype failed: the next run still sets Ticked in GitHub", async (t) => {
+  const w = await setup(t, { "a.md": "## A\n- [ ] Alpha 1\n", "log.md": LOG }, ON);
+  await w.import();
+  await w.tick("Alpha 1");
+  const broken = { ...w.anytype, updateTask: async () => { throw new AnytypeError(API); } };
+  assert.equal((await w.run({ anytype: broken })).outcome, "failed");
+  assert.equal(tickedInGitHub(w.task("Alpha 1")), false);
+  const next = await w.run({ now: LATER });
+  assert.equal(next.outcome, "applied");
+  assert.equal(next.writeBack.outcome, "none");
+  assert.equal(tickedInGitHub(w.task("Alpha 1")), true, "it leaves Not ticked in GitHub yet");
+  assert.equal(doneOn(w.task("Alpha 1")), "2026-12-21");
+  assert.equal(w.state().written, undefined, "and the mark is cleared");
+  assert.equal((await w.run({ now: LATER })).counts.updates, 0);
 });
 
 test("the brake: 51 ticks in Anytype stop the run; Allow this lets exactly them through in one commit", async (t) => {

@@ -137,8 +137,11 @@ It compares three versions: GitHub now, Anytype now, and how both looked after t
 | Unchanged | Ticked or unticked | **Written to GitHub** (the write-back) |
 | Ticked or unticked | Unchanged | Copied to Anytype (stage 1, as before) |
 | Ticked | Ticked (or both unticked) | They agree. Nothing is written, and no log line |
-| The line was reworded, or moved to another file | Ticked or unticked | **Changed on both sides, GitHub wins.** The new wording goes to Anytype, my tick stays there, and it is written at the next run, onto the settled line |
+| The line was reworded, or moved to another file | Ticked or unticked | **Changed on both sides, GitHub wins.** The new wording goes to Anytype, and my tick there is set back to GitHub's. Nothing is written, then or later: the match between the old line and the new one is a guess. If I still mean it, I tick it again |
+| The line is in its file more than once, and the file's task lines changed (one added, removed, reworded or moved) | Ticked or unticked | **GitHub wins,** as above. Which copy is which is a guess then, and a guess could tick the wrong copy |
 | The line was removed | Ticked or unticked | **GitHub wins.** The task is archived (stage 1) and nothing is written |
+
+The Sync status page lists each task GitHub won, with why. A task held this way stays held, in the state file's `unsure` list, until a run sees both sides agree, so a run that stops partway, or the dry run, can never turn the guess into a write. A line that is in its file twice is written only while that file's task lines are exactly as they were (other text may change).
 
 The ticks I made in Anytype during stage 1 (the view "Not ticked in GitHub yet") count as "ticked in Anytype", so the first real run writes them all. An untick works the same way: a task ticked on GitHub that I unticked in Anytype is unticked on GitHub. A task moved to another heading in the same file is the same line, so its tick goes through at once.
 
@@ -148,7 +151,7 @@ The ticks I made in Anytype during stage 1 (the view "Not ticked in GitHub yet")
 
 - **Only the box of each task line,** `[ ]` to `[x]`, or `[x]`/`[X]` to `[ ]`. Every other character and every other line stays as it was, the notes indented under a task too. It never adds, moves or deletes a task line. Before it sends anything, it compares the old and new text line by line and refuses if anything else would change.
 - **One line per tick in today's entry of `log.md`** (`## YYYY-MM-DD`, today in `TIMEZONE`): `- Did: <title> (ticked in Anytype)` or `- Reopened: <title> (unticked in Anytype)`. If today has no entry yet, it makes one above the newest entry. It only adds lines: an untick leaves the earlier `Did` line where it is.
-- **Never the files the sync does not read as tasks** (the README, `roadmap.md`, `focus.md`, `inbox.md`), nothing in a folder, and never a file that is not UTF-8 text. A byte order mark and Windows line ends are kept.
+- **Never the files the sync does not read as tasks** (the README, `roadmap.md`, `focus.md`, `inbox.md`), nothing in a folder, and never a file that is not UTF-8 text. A byte order mark stays at the very start of the file, even when the new `log.md` entry goes first, and Windows line ends are kept.
 
 ### How it commits
 
@@ -156,6 +159,8 @@ The ticks I made in Anytype during stage 1 (the view "Not ticked in GitHub yet")
 - **No author or committer is sent,** so GitHub puts the owner of the write key, me, as both. No Claude, no bot, no `Co-authored-by`.
 - **Never a force-push.** It builds the commit on the commit it read and moves `main` with `force: false`. If I pushed in between, GitHub answers "not a fast forward", the commit is dropped, and the next run tries again from the new state. If a file changed between the sync's read and the writer's, that is the same conflict, found before anything is sent. A conflict is normal, so that run still reports to Uptime Kuma.
 - **The commit comes first,** then the Anytype updates, worked out from GitHub as it is after the commit. So the task gets **Ticked in GitHub** and **Done on** in the same run and leaves "Not ticked in GitHub yet". If the commit does not land, stage 1 goes ahead with GitHub as it was read, and my tick waits in Anytype for the next run.
+- **A commit that lands is saved at once.** Before Anytype is told, the state file records the new tick, and marks the task (`written`) so that the next run sets **Ticked in GitHub** if this run stops partway. Without that, an untick I then made on GitHub would look like a tick still to write, and it would be written twice.
+- **A lost answer is checked.** If GitHub's answer to moving `main` does not arrive, the writer reads `main` again: if it is the new commit, the tick counts as written. If that read fails too, the page says the write failed; the commit may still be there, and the next run sees it on GitHub.
 
 ### Safety
 
@@ -167,7 +172,7 @@ The ticks I made in Anytype during stage 1 (the view "Not ticked in GitHub yet")
 
 ### The dry run
 
-While `WRITE_BACK_DRY_RUN` is not `"0"`, every run writes nothing to GitHub, and the Sync status page lists, under **Would tick in GitHub**, each line it would change (`- tick: <title> (<file>)` or `- untick: ...`), and each task that changed on both sides. That list should match the view **Not ticked in GitHub yet**, plus any unticks.
+While `WRITE_BACK_DRY_RUN` is not `"0"`, every run writes nothing to GitHub, and the Sync status page lists, under **Would tick in GitHub**, each line it would change (`- tick: <title> (<file>)` or `- untick: ...`), and each task that changed on both sides, with what a real run does (GitHub wins, and the tick in Anytype is set back). In the dry run, that tick stays in Anytype, and the task stays listed as changed on both sides until it agrees with GitHub. That list should match the view **Not ticked in GitHub yet**, plus any unticks.
 
 ### The one writer, for the next callers
 
@@ -551,7 +556,7 @@ node --test 'kubernetes/apps/roadmap-sync/tests/*.test.mjs'
 node --test 'images/agent-office/hook/*.test.mjs'   # the hook, whose copy the morning pick uses
 ```
 
-The tests of stage 2 are [tests/writer.test.mjs](tests/writer.test.mjs) (the writer on its own) and [tests/write-back.test.mjs](tests/write-back.test.mjs) (the sync: a tick, an untick, the dry run, a task changed on both sides, the brake, a push at the same moment, a refused key). The fake GitHub serves the Git data API on one branch, so a commit made in one run is what the next run reads.
+The tests of stage 2 are [tests/writer.test.mjs](tests/writer.test.mjs) (the writer on its own) and [tests/write-back.test.mjs](tests/write-back.test.mjs) (the sync: a tick, an untick, the dry run, a task changed on both sides, a line that is in its file twice, the brake, a push at the same moment, a commit followed by an Anytype failure, a refused key). The fake GitHub serves the Git data API on one branch, so a commit made in one run is what the next run reads.
 
 On macOS, the tests of `pick.sh` fail, because it uses `date -d`, which GNU and busybox have and macOS does not. The Docker command below runs them in the pod's own image.
 
@@ -585,7 +590,8 @@ To update anytype-cli, I read the new release's page, change the URL and both SH
 - **If I reword a line and move it to another heading in one edit,** it counts as a new task. The old one is archived and the new one has no **List** or **Why**.
 - **Until `WRITE_BACK_DRY_RUN` is `"0"`, ticking in Anytype does not tick GitHub.** It shows in "Not ticked in GitHub yet", and on the Sync status page under **Would tick in GitHub**.
 - **Only ticks go back to GitHub.** A task I add, reword or delete in Anytype stays an Anytype matter, as in stage 1. The 19 Dec design's "What I did" text in the log line, and adding tasks from Anytype, are not built.
-- **A tick on a line I reword on GitHub in the same 5 minutes waits one run,** and a tick on a line I remove there is dropped with the task. GitHub wins both times.
+- **A tick on a line I change on GitHub in the same 5 minutes is not written.** Reworded, moved to another file, removed, or, for a line that is in its file more than once, any change to that file's task lines: GitHub wins, the tick in Anytype is set back, and the Sync status page lists it. I tick it again if I still mean it.
+- **One narrow case can write a tick twice.** GitHub takes the commit but its answer is lost, the writer's check of `main` fails too, and I untick that line on GitHub before the next run. That run then sees my Anytype tick as new and writes it again, with a second `Did` line.
 - **The log line holds the task's title,** links shown as their text and cut at 300 characters, and the source. An untick adds a `Reopened` line; it does not take the `Did` line away.
 - **The write-back's commits are not signed.** They carry my name because the key is mine.
 - **The Anytype API v2 is a preview and may change.** anytype-cli is pinned, so nothing changes until I upgrade it.

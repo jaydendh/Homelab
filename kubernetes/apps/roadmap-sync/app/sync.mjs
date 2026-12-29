@@ -91,6 +91,9 @@ function loadState(statePath) {
   try {
     const s = JSON.parse(text);
     if (s.version !== 1 || !Array.isArray(s.tasks) || !Array.isArray(s.gone)) throw new Error();
+    // Stage 2's marks (see run): kept only while they are needed, so most states have neither.
+    if (s.unsure !== undefined && !Array.isArray(s.unsure)) throw new Error();
+    if (s.written !== undefined && (s.written === null || typeof s.written !== "object" || Array.isArray(s.written))) throw new Error();
     return s;
   } catch {
     throw new StateError();
@@ -132,10 +135,12 @@ function writeBackText(wb) {
       ...writes.slice(0, SHOWN).map((x) => `- ${x.done ? "tick" : "untick"}: ${x.title} (${x.file})`));
   }
   if (held.length > 0) {
-    out.push("", `Changed on both sides, so not written this run (GitHub wins), first ${Math.min(SHOWN, held.length)} of ${held.length}:`,
+    const dry = outcome === "dry-run";
+    const undone = (h) => `${dry ? "In a real run, GitHub wins" : "GitHub wins"}: the ${h.done ? "tick" : "untick"} in Anytype is undone and nothing is written${dry ? "; in this dry run it stays" : ""}`;
+    out.push("", `Changed on both sides, so never written (GitHub wins), first ${Math.min(SHOWN, held.length)} of ${held.length}:`,
       ...held.slice(0, SHOWN).map((h) => `- ${h.title} (${h.file}): ${h.why}. ${h.why.startsWith("removed")
         ? "The task is archived and nothing is written"
-        : `GitHub's change is copied first; the ${h.done ? "tick" : "untick"} is written next run`}`));
+        : undone(h)}`));
   }
   return out.join("\n");
 }
@@ -305,9 +310,26 @@ async function run({ settings, now, github, anytype, statePath, push, lists, log
   }
   state.gone = [...gone];
 
-  // 4. Plan. `from` is GitHub as read, or as it is after this run's write-back commit.
+  // 4. Stage 2 first: the ticks made in Anytype that GitHub does not have yet, and the tasks
+  // changed on both sides (`unsure`), which are never written. With write-back on, stage 1 sets
+  // their tick in Anytype back to GitHub's (GitHub wins). In a dry run the write-backs are only
+  // listed and left out of the brake and its fingerprint, so stage 1 runs exactly as before.
+  const writeBackOn = !settings.dryRun && settings.writeBackDryRun === false;
+  const wb = { outcome: writeBackOn ? "on" : "dry-run", writes: [], held: [], applied: [], reason: null };
+  let unsure = [];
+  if (!noState) {
+    const r = planWriteBacks({ state, files, live, gone, skip: restored, unsure: new Set(state.unsure ?? []) });
+    Object.assign(wb, { writes: r.writes, held: r.held });
+    unsure = r.unsure;
+  }
+  const followGitHub = new Set(writeBackOn ? unsure : []);
+  // Tasks a write-back commit ticked in a run that stopped before Anytype heard of it.
+  const written = { ...(state.written ?? {}) };
+  const forceTicked = new Set(Object.keys(written));
+
+  // Plan. `from` is GitHub as read, or as it is after this run's write-back commit.
   const makePlan = (from) => {
-    const plan = planChanges({ state, files: from, live, today, importing: noState });
+    const plan = planChanges({ state, files: from, live, today, importing: noState, followGitHub, forceTicked });
     for (const id of restored) {
       // A restored task gets every sync-owned field from GitHub, even those that look unchanged.
       const nt = plan.nextState.tasks.find((t) => t.id === id);
@@ -327,12 +349,6 @@ async function run({ settings, now, github, anytype, statePath, push, lists, log
     return { plan, hash };
   };
   let { plan, hash } = makePlan(files);
-
-  // Stage 2: the ticks made in Anytype that GitHub does not have yet. In a dry run they are only
-  // listed, and they are left out of the brake and its fingerprint, so stage 1 runs exactly as before.
-  const writeBackOn = !settings.dryRun && settings.writeBackDryRun === false;
-  const wb = { outcome: writeBackOn ? "on" : "dry-run", writes: [], held: [], applied: [], reason: null };
-  if (!noState) Object.assign(wb, planWriteBacks({ state, files, live, gone, skip: restored }));
   const writingBack = writeBackOn && wb.writes.length > 0;
   if (writingBack) {
     const writes = wb.writes.map((x) => [x.id, x.file, x.line, x.nth, x.done]);
@@ -400,6 +416,21 @@ async function run({ settings, now, github, anytype, statePath, push, lists, log
       wb.outcome = "committed";
       wb.applied = r.applied;
       if (r.applied.length > 0) {
+        // The commit is on GitHub: record that before anything else can fail. Otherwise a run
+        // that stops now would leave the old tick in the state, and an untick I then make on
+        // GitHub would look like a tick still to write, so it would be written a second time.
+        for (const x of r.applied) {
+          written[x.id] = x.done;
+          if (oldById.has(x.id)) oldById.set(x.id, { ...oldById.get(x.id), done: x.done });
+        }
+        saveState(statePath, {
+          ...state,
+          tasks: state.tasks.map((t) => oldById.get(t.id) ?? t),
+          gone: [...new Set([...state.gone, ...restored])], // a restored task is not rewritten yet
+          unsure: [...new Set([...(state.unsure ?? []), ...unsure])],
+          written,
+          statusId,
+        });
         const flips = new Map(r.applied.map((x) => [`${x.file}\0${x.place}`, x.done]));
         const after = files.map((f) => ({
           ...f,
@@ -413,6 +444,12 @@ async function run({ settings, now, github, anytype, statePath, push, lists, log
       wb.reason = e instanceof WriteError ? e.reason : UNEXPECTED;
     }
   }
+  // The marks the next run needs: `unsure` until both sides agree, `written` until Anytype has
+  // been told (a run that applied everything has told it).
+  const marks = (stopped) => ({
+    ...(unsure.length > 0 ? { unsure } : {}),
+    ...(stopped && Object.keys(written).length > 0 ? { written } : {}),
+  });
   const created = new Map();
   const pendingUpdates = new Set(plan.updates.map((u) => u.id));
   const next = plan.nextState;
@@ -429,6 +466,7 @@ async function run({ settings, now, github, anytype, statePath, push, lists, log
     allowed: state.allowed,
     statusId,
     lastGood,
+    ...marks(true),
   });
   try {
     if (plan.creates.length > 0) saveState(statePath, partial()); // so an orphan can be adopted later
@@ -452,6 +490,7 @@ async function run({ settings, now, github, anytype, statePath, push, lists, log
     allowed: null,
     statusId,
     lastGood: iso,
+    ...marks(false),
   };
   saveState(statePath, final);
   const before = statusId;
