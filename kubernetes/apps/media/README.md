@@ -51,7 +51,7 @@ Everything is under **one** mount. With two mounts, or two TrueNAS datasets, a h
 ## 🛠️ Before merging
 
 1. **Share.** In TrueNAS, use one dataset for the whole tree above, shared over NFS to the lab subnet. Set **Mapall User** and **Mapall Group** on the share to the dataset's owner, so every file gets the same owner. If Jellyfin uses this same share, check that its media still plays afterwards.
-2. **Path.** Put the share's path in [storage.yaml](storage.yaml), in place of `/mnt/CHANGE-ME/media`. Do this before merging: a PersistentVolume's path can't be changed later, only deleted and made again.
+2. **Path.** The share's path is in [storage.yaml](storage.yaml). `showmount -e truenas.storage.lan` on a node lists it. It must be right before merging: a PersistentVolume's path can't be changed later, only deleted and made again.
 3. **Name.** In OPNsense, under Unbound DNS > Overrides, add host `truenas`, domain `storage.lan`, with the TrueNAS address. It can't be under `home.lan`: OPNsense turns the `*.home.lan` wildcard into a zone where every name gives the control-plane node.
 4. **Nodes.** On all three: `sudo apt install nfs-common`, then check that `getent hosts truenas.storage.lan` gives the TrueNAS address.
 5. **VPN.** NordVPN has no WireGuard file to download. Its key comes from an access token, and [new-vpn-key.ps1](new-vpn-key.ps1) does the exchange:
