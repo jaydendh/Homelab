@@ -64,6 +64,8 @@ The wildcard means a new service needs no DNS change. Any hostname ending in `.h
 | `office.home.lan` | [Agent office](../kubernetes/apps/agent-office/README.md) |
 | `progress.home.lan` | [Roadmap progress dashboard](../kubernetes/apps/roadmap-progress/README.md) |
 | `grafana.home.lan` | [Grafana](../kubernetes/monitoring/README.md) |
+| `prowlarr`, `sonarr`, `radarr` and `qbittorrent`, each `.home.lan` | [Media stack](../kubernetes/apps/media/README.md) |
+| `truenas.home.lan` | TrueNAS itself, not Traefik: its own host override, used by the cluster to mount the media share |
 
 ---
 

@@ -1,0 +1,229 @@
+# qBittorrent behind a VPN: one pod.
+#   first-settings  writes qBittorrent's settings file, on the first start only.
+#   gluetun      the VPN client. Its firewall drops everything that does not use the tunnel.
+#   qbittorrent  the download client, on Gluetun's network.
+#
+# Needs the Secret "vpn", which is NOT in Git. Without it the pod does not start
+# (CreateContainerConfigError), so it can never download without the VPN.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: qbittorrent
+  namespace: media
+  labels:
+    app: qbittorrent
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate          # never two copies on the same settings
+  selector:
+    matchLabels:
+      app: qbittorrent
+  template:
+    metadata:
+      labels:
+        app: qbittorrent
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # First start only: without this, the image saves to /downloads, which is not on the
+        # share and would fill the node's disk. It also ties qBittorrent to the tunnel (tun0),
+        # a second lock next to Gluetun's firewall. An existing settings file is left alone.
+        - name: first-settings
+          image: busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              f=/config/qBittorrent/qBittorrent.conf
+              [ ! -e "$f" ] || { echo "settings exist, nothing to do"; exit 0; }
+              mkdir -p /config/qBittorrent
+              cat > "$f" <<'EOF'
+              [BitTorrent]
+              Session\DefaultSavePath=/data/downloads/
+              Session\TempPath=/data/downloads/incomplete/
+              Session\Interface=tun0
+              Session\InterfaceName=tun0
+
+              [LegalNotice]
+              Accepted=true
+
+              [Network]
+              PortForwardingEnabled=false
+
+              [Preferences]
+              WebUI\Address=*
+              WebUI\ServerDomains=*
+              EOF
+              echo "wrote the first settings"
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          volumeMounts:
+            - name: config
+              mountPath: /config
+        # An init container that keeps running (a sidecar): qBittorrent starts only after the
+        # startup probe passes, so never before the tunnel is up. Both share one network, and
+        # Gluetun's firewall allows nothing out except through the tunnel.
+        - name: gluetun
+          image: qmcgaw/gluetun:v3.41.4@sha256:b395fc6795b153dbbbee49e30a44b3684dc111e924d4ccdf0b48d9c42a40a3f6
+          restartPolicy: Always
+          envFrom:
+            - secretRef:
+                name: vpn       # NOT in Git: provider, key, address. See README.md
+          env:
+            - name: FIREWALL_INPUT_PORTS   # the web page and its API, from inside the cluster
+              value: "8080"
+          startupProbe:
+            exec:
+              command: [/gluetun-entrypoint, healthcheck]
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60    # five minutes
+          securityContext:
+            capabilities:
+              add: ["NET_ADMIN"]    # to make the tunnel and the firewall rules
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              memory: 512Mi
+          volumeMounts:
+            - name: tun
+              mountPath: /dev/net/tun
+      containers:
+        - name: qbittorrent
+          image: linuxserver/qbittorrent:5.3.2@sha256:5f60c84225b8798b5e5d80773b5f9788858062ae925984be76718bea912f32a7
+          env:
+            - name: PUID
+              value: "1000"
+            - name: PGID
+              value: "1000"
+            - name: UMASK
+              value: "002"
+            - name: TZ
+              value: America/Chicago
+            - name: WEBUI_PORT
+              value: "8080"
+          ports:
+            - name: http
+              containerPort: 8080
+          startupProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 5
+          # The image starts as root to set the owner of /config, then runs the app as user 1000.
+          # These are the only rights that needs.
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+              add: ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 256Mi
+            limits:
+              memory: 2Gi
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            - name: data
+              mountPath: /data      # the whole share in one mount, or hardlinks do not work
+      volumes:
+        - name: config
+          persistentVolumeClaim:
+            claimName: qbittorrent
+        - name: data
+          persistentVolumeClaim:
+            claimName: media
+        - name: tun
+          hostPath:
+            path: /dev/net/tun
+            type: CharDevice
+---
+# Settings and database, on the node's own disk: SQLite and NFS do not mix well.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: qbittorrent
+  namespace: media
+  labels:
+    app: qbittorrent
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: qbittorrent
+  namespace: media
+  labels:
+    app: qbittorrent
+spec:
+  type: ClusterIP
+  selector:
+    app: qbittorrent
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      protocol: TCP
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: qbittorrent
+  namespace: media
+  labels:
+    app: qbittorrent
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: qbittorrent.home.lan
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: qbittorrent
+                port:
+                  number: 8080

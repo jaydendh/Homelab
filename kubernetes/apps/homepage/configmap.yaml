@@ -149,6 +149,26 @@ data:
           description: 3D office with all my Claude agents
           href: http://office.home.lan
           siteMonitor: http://agent-office.agent-office.svc.cluster.local/healthz
+      - Sonarr:
+          icon: sonarr
+          description: TV shows
+          href: http://sonarr.home.lan
+          siteMonitor: http://sonarr.media.svc.cluster.local:8989/ping
+      - Radarr:
+          icon: radarr
+          description: Movies
+          href: http://radarr.home.lan
+          siteMonitor: http://radarr.media.svc.cluster.local:7878/ping
+      - Prowlarr:
+          icon: prowlarr
+          description: Indexers for Sonarr and Radarr
+          href: http://prowlarr.home.lan
+          siteMonitor: http://prowlarr.media.svc.cluster.local:9696/ping
+      - qBittorrent:
+          icon: qbittorrent
+          description: Downloads, only through the VPN
+          href: http://qbittorrent.home.lan
+          siteMonitor: http://qbittorrent.media.svc.cluster.local:8080/
       - Claude homelab:
           icon: claude-ai
           href: https://claude.ai/code

@@ -1,0 +1,41 @@
+# The media share on TrueNAS, the same files Jellyfin reads. One share holds both the
+# downloads and the library, so Sonarr and Radarr can hardlink instead of copying.
+#
+# The server is a name on purpose: this repository is public, so its address is not in Git.
+# The node mounts the share, not the pod, so the node must be able to resolve the name
+# and must have nfs-common installed. README.md has both steps.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: media
+  labels:
+    app: media
+spec:
+  capacity:
+    storage: 1Ti          # Kubernetes needs a number; NFS does not enforce it
+  accessModes:
+    - ReadWriteMany
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef:               # nobody else can claim this volume
+    namespace: media
+    name: media
+  nfs:
+    server: truenas.home.lan
+    path: /mnt/CHANGE-ME/media   # the share's path in TrueNAS: Shares > NFS
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: media
+  namespace: media
+  labels:
+    app: media
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: ""    # empty: never let local-path make a volume for this
+  volumeName: media
+  resources:
+    requests:
+      storage: 1Ti

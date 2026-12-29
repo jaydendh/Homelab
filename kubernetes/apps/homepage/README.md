@@ -20,7 +20,7 @@ The page has five tabs. `Home` has four groups:
 
 | Group | Shows |
 |---|---|
-| Apps | Argo CD, Headlamp, Grafana, Uptime Kuma, Prometheus, k3s MCP, the agent office and the Claude pod, each with a dot that says whether it answers |
+| Apps | Argo CD, Headlamp, Grafana, Uptime Kuma, Prometheus, k3s MCP, the agent office, the media stack and the Claude pod, each with a dot that says whether it answers |
 | Machines | The three nodes with CPU, memory and disk, OPNsense, and a dimmed card for megatron |
 | Cluster | Nodes ready, pods with a problem, alerts firing, and the fullest disk |
 | Links | GitHub, the Homelab and k3s-mcp repositories, Claude, the Tailscale admin page, and the Cloudflare dashboard |

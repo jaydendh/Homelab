@@ -170,7 +170,7 @@ Each project below is deployed on this infrastructure. Some are documented in th
 | **cert-manager** | Gets and renews TLS certificates from Let's Encrypt for the lab, installed by Argo CD from the upstream Helm chart through a small wrapper chart | [kubernetes/apps/cert-manager](kubernetes/apps/cert-manager/README.md) |
 | **https** | The wildcard certificate for `*.lab.crimsonbadger.org` and the Traefik setting that serves it, deployed by Argo CD from plain manifests | [kubernetes/apps/https](kubernetes/apps/https/README.md) |
 | **AI chat page** | Open WebUI and Ollama in a container on megatron, reached at `ai.home.lan` through a Service with no selector and a hand-made EndpointSlice | [kubernetes/apps/ai](kubernetes/apps/ai/README.md), [proxmox/ai](proxmox/ai/README.md) |
-| **Media Automation Stack** | Containerized media pipeline (Sonarr, Radarr, Prowlarr, qBittorrent, Jellyseerr) on k3s with automated malware scanning (ClamAV) | _link_ |
+| **Media stack** | Prowlarr, Sonarr, Radarr and qBittorrent on k3s, downloading through a VPN into the TrueNAS share that Jellyfin plays from | [kubernetes/apps/media](kubernetes/apps/media/README.md) |
 | **Monitoring Stack** | Prometheus + Grafana deployment, dashboards, and alert rules | [kubernetes/monitoring](kubernetes/monitoring/README.md) |
 | _more coming_ | | |
 

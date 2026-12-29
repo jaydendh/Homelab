@@ -1,0 +1,111 @@
+# 🎞️ Media stack
+
+> Prowlarr, Sonarr, Radarr and qBittorrent on k3s, downloading through a VPN and filing into the TrueNAS share that Jellyfin plays from. Deployed by Argo CD from this folder.
+
+This project is part of my [Homelab](../../../README.md). [Jellyfin](../../../proxmox/jellyfin/README.md) stays in its container on Proxmox, next to the GPU. The two sides meet at the files: the apps write to the share, Jellyfin reads it.
+
+```mermaid
+flowchart LR
+    P["Prowlarr<br/>indexers"] --> S["Sonarr<br/>TV"]
+    P --> R["Radarr<br/>movies"]
+    S --> Q["qBittorrent<br/>behind Gluetun"]
+    R --> Q
+    Q -->|"VPN only"| I["Internet"]
+    Q -->|"downloads"| T["TrueNAS share"]
+    S -->|"library/tv"| T
+    R -->|"library/movies"| T
+    T --> J["Jellyfin<br/>on Proxmox"]
+    S -.->|"rescan"| J
+    R -.->|"rescan"| J
+```
+
+| App | Address | Port |
+|---|---|---|
+| Prowlarr | `http://prowlarr.home.lan` | 9696 |
+| Sonarr | `http://sonarr.home.lan` | 8989 |
+| Radarr | `http://radarr.home.lan` | 7878 |
+| qBittorrent | `http://qbittorrent.home.lan` | 8080 |
+
+## 🗂️ Files
+
+| File | Job |
+|---|---|
+| [storage.yaml](storage.yaml) | Connects the cluster to the NFS share |
+| [storage-check.yaml](storage-check.yaml) | Runs once: makes the folders and proves hardlinks work |
+| `prowlarr.yaml`, `sonarr.yaml`, `radarr.yaml` | One app each: Deployment, settings volume, Service, Ingress |
+| [qbittorrent.yaml](qbittorrent.yaml) | The same, plus Gluetun, the VPN client |
+
+The share, seen from the apps:
+
+```
+/data
+├── downloads      qBittorrent saves here
+└── library
+    ├── tv         Sonarr
+    └── movies     Radarr
+```
+
+Everything is under **one** mount. With two mounts, or two TrueNAS datasets, a hardlink is impossible and every import becomes a full copy.
+
+## 🛠️ Before merging
+
+1. **Share.** In TrueNAS, use one dataset for the whole tree above, shared over NFS to the lab subnet. Set **Mapall User** and **Mapall Group** on the share to the dataset's owner, so every file gets the same owner. If Jellyfin uses this same share, check that its media still plays afterwards.
+2. **Path.** Put the share's path in [storage.yaml](storage.yaml), in place of `/mnt/CHANGE-ME/media`. Do this before merging: a PersistentVolume's path can't be changed later, only deleted and made again.
+3. **Name.** In OPNsense, under Unbound DNS > Overrides, add `truenas.home.lan` with the TrueNAS address. Without it, the `*.home.lan` wildcard sends the name to the control-plane node.
+4. **Nodes.** On all three: `sudo apt install nfs-common`, then check that `getent hosts truenas.home.lan` gives the TrueNAS address.
+5. **VPN.** Make a WireGuard key at the VPN provider and save this as `vpn.env`, outside the repository:
+
+   ```
+   VPN_SERVICE_PROVIDER=<provider, as Gluetun spells it>
+   VPN_TYPE=wireguard
+   WIREGUARD_PRIVATE_KEY=<key>
+   WIREGUARD_ADDRESSES=<address from the provider's config>
+   SERVER_COUNTRIES=<country>
+   ```
+
+   Some providers need other settings; the [Gluetun wiki](https://github.com/qdm12/gluetun-wiki) has a page for each. Then:
+
+   ```
+   kubectl create namespace media
+   kubectl create secret generic vpn -n media --from-env-file=vpn.env
+   ```
+
+   Delete `vpn.env` afterwards. To change it later, delete the Secret, make it again and delete the qBittorrent pod.
+
+## ✅ After merging
+
+```
+kubectl logs -n media job/storage-check
+kubectl get pods -n media
+```
+
+The check must say `OK` for `tv` and `movies`. If its pod is stuck in `ContainerCreating`, `kubectl describe pod` shows why the mount fails: usually the path, the name or `nfs-common`. The other pods should be `Running`.
+
+Check the VPN. This must show the VPN's address, not mine:
+
+```
+kubectl exec -n media deploy/qbittorrent -c qbittorrent -- curl -s https://ipinfo.io/ip
+```
+
+Then connect the apps, once, in their web pages:
+
+1. **qBittorrent:** the first password is in `kubectl logs -n media deploy/qbittorrent -c qbittorrent`. Log in as `admin` and set my own. It changes at every restart until I do.
+2. **Sonarr and Radarr:** set a login. Under Settings > Media Management, add the root folder `/data/library/tv` or `/data/library/movies`, and check that **Use Hardlinks instead of Copy** is on. Under Settings > Download Clients, add qBittorrent: host `qbittorrent`, port `8080`, category `tv` or `movies`.
+3. **Prowlarr:** set a login, add indexers, then under Settings > Apps add Sonarr (`http://sonarr:8989`) and Radarr (`http://radarr:7878`), with `http://prowlarr:9696` as the Prowlarr server. The API keys are in each app under Settings > General.
+4. **Jellyfin:** add `library/tv` and `library/movies` as libraries, from wherever its container mounts the share. Make an API key in the Dashboard.
+5. **Sonarr and Radarr again:** under Settings > Connect, add Emby / Jellyfin with that key. If Jellyfin sees the library at another path than `/data/library`, fill in the path mapping.
+
+## 🔐 How the VPN lock works
+
+- qBittorrent and Gluetun share one network, and Gluetun's firewall lets nothing out except through the tunnel. If the VPN drops, downloads stop.
+- qBittorrent starts only after Gluetun says the tunnel works, and without the Secret the pod doesn't start at all.
+- qBittorrent is also tied to the tunnel's interface, `tun0`, in its own settings.
+
+Only qBittorrent uses the VPN. Prowlarr's searches go out over the normal connection.
+
+## ⚠️ Known limitations
+
+- **No backup.** The library is on one USB disk, and each app's settings are on one node's disk.
+- **An app stays on its node.** Its settings volume is `local-path`, so if that node is down, the app is too.
+- **No incoming port.** The VPN's port isn't forwarded, so there are fewer peers and seeding is slower.
+- **HTTP only**, like the other apps for now.

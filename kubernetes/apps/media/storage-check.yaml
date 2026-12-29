@@ -1,0 +1,66 @@
+# Runs once. Makes the folders the apps use, then proves that a file in downloads can be
+# hardlinked into the library. It never changes or deletes anything that is already there.
+# Look at the result with: kubectl logs -n media job/storage-check
+# To run it again, delete the Job; Argo CD makes a new one.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: storage-check
+  namespace: media
+  labels:
+    app: storage-check
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        app: storage-check
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: storage-check
+          image: busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              umask 002
+              cd /data
+              mkdir -p downloads/tv downloads/movies library/tv library/movies
+              for kind in tv movies; do
+                a="downloads/$kind/.storage-check-$$"
+                b="library/$kind/.storage-check-$$"
+                trap 'rm -f "$a" "$b"' EXIT
+                echo test > "$a"
+                ln "$a" "$b"
+                [ "$(stat -c %i "$a")" = "$(stat -c %i "$b")" ]
+                rm -f "$a" "$b"
+                echo "OK: $kind can be written and hardlinked"
+              done
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: media
