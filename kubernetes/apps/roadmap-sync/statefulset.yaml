@@ -1,11 +1,12 @@
 # One pod, two containers, one volume:
 #   anytype  anytype-cli, a headless Anytype client signed in as a bot that joined only the Roadmap space.
 #            Its API listens on 31012 for the sync (127.0.0.1) and, through the Service, for the picks.
-#   sync     node /app/sync.mjs, which copies the GitHub roadmap into that space every 5 minutes.
+#   sync     node /app/sync.mjs, which copies the GitHub roadmap into that space every 5 minutes and
+#            (stage 2, behind WRITE_BACK_DRY_RUN) sends ticks made in Anytype back to GitHub.
 # The init container puts the pinned anytype-cli binary on the volume, so the image needs no build.
 #
-# The Secret "roadmap-sync" is NOT in Git (keys: github-token, roadmap-repo, anytype-key, kuma-push-url
-# and client-config.yml). The README tells how to create it. The pod starts without it; the sync
+# The Secret "roadmap-sync" is NOT in Git (keys: github-token, roadmap-repo, anytype-key, kuma-push-url,
+# client-config.yml, and for stage 2 github-write-token). The README tells how to create it. The pod starts without it; the sync
 # then ends with an error and Kubernetes retries until the Secret is there.
 #
 # A StatefulSet, not a Deployment, so that two copies never share the bot's data (as in the anytype app).
@@ -150,6 +151,11 @@ spec:
             # "1" only for the first import, into an empty space. Then back to "0" for good.
             - name: IMPORT
               value: "0"
+            # Stage 2: ticks made in Anytype go back to GitHub only when this is exactly "0" (and
+            # DRY_RUN is "0"). Until then the Sync status page lists the lines it would tick, and
+            # nothing is written. "0" also needs the key github-write-token in the Secret (README).
+            - name: WRITE_BACK_DRY_RUN
+              value: "1"
             - name: TIMEZONE   # weeks start on Monday 00:00 in this zone
               value: America/Chicago
             # Shows the sync as "roadmap-bot" in the agent office. Without the Secret

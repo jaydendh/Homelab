@@ -175,8 +175,58 @@ function createFields(id, t, doneOn) {
 const MOVE_ONLY = new Set([FILE, HEADING, PLACE]);
 const isMove = (u) => Object.keys(u.fields).every((k) => MOVE_ONLY.has(k));
 
-export function isBraked(plan, { maxArchives = 20, maxChanges = 50, importing }) {
+// `writeIds`: the tasks whose tick goes back to GitHub this run (stage 2). A task counts once,
+// even when Anytype also gets an update for it.
+export function isBraked(plan, { maxArchives = 20, maxChanges = 50, importing, writeIds = [] }) {
   if (importing) return false;
-  const changes = plan.creates.length + plan.updates.filter((u) => !isMove(u)).length;
+  const counted = new Set(plan.updates.filter((u) => !isMove(u)).map((u) => u.id));
+  const changes = plan.creates.length + counted.size + writeIds.filter((id) => !counted.has(id)).length;
   return plan.archives.length > maxArchives || changes > maxChanges;
+}
+
+// Stage 2: the ticks and unticks made in Anytype that GitHub does not have yet.
+//
+// Three versions: GitHub now (`files`), Anytype now (`live`), and how both looked after the last
+// run (the state's `done`, which is GitHub's tick then; Anytype was set to it, unless I changed
+// it in Anytype since). A tick is one of two values, so:
+//
+//   Anytype changed, GitHub did not   -> write Anytype's tick to GitHub (a write)
+//   both changed                      -> they agree; nothing to write
+//   GitHub changed, Anytype did not   -> stage 1 copies GitHub's tick to Anytype
+//
+// The line must be the same line as last run (same file, same text). If GitHub reworded, moved or
+// removed it in the same window, GitHub wins (held): stage 1 copies GitHub's change, and a tick on
+// a reworded or moved line goes next run, once the line is settled. A removed line is archived.
+//
+// Missing is not unticked: only an object that came back with its own Roadmap ID counts, so an
+// answer without properties can never look like an untick. `skip` holds tasks that stage 1
+// rewrites from GitHub this run (restored from the Bin).
+export function planWriteBacks({ state, files, live, gone, skip = new Set() }) {
+  const { pairs, removed } = matchTasks(state.tasks, files);
+  const byName = new Map(files.map((f) => [f.name, f]));
+  const writes = [];
+  const held = [];
+  const anytypeTick = (s) => {
+    if (s.objectId === null || gone.has(s.id) || skip.has(s.id)) return null;
+    const seen = live.get(s.objectId);
+    if (!seen || seen.archived || seen.rmId !== s.id || seen.done === s.done) return null;
+    return seen.done;
+  };
+  for (const [s, t] of pairs) {
+    const done = anytypeTick(s);
+    if (done === null || t.done !== s.done) continue;
+    if (t.file !== s.file || t.raw !== s.raw) {
+      held.push({ id: s.id, file: t.file, title: t.title, done, why: "reworded or moved on GitHub" });
+      continue;
+    }
+    const f = byName.get(t.file);
+    const nth = f.tasks.filter((x) => x.raw === t.raw && x.place < t.place).length;
+    writes.push({ id: s.id, file: t.file, line: t.raw, nth, place: t.place, done, title: t.title, ...(f.sha ? { blob: f.sha } : {}) });
+  }
+  for (const s of removed) {
+    const done = anytypeTick(s);
+    if (done !== null) held.push({ id: s.id, file: s.file, title: s.title, done, why: "removed on GitHub" });
+  }
+  const order = (a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : (a.place ?? 0) - (b.place ?? 0) || (a.title < b.title ? -1 : 1));
+  return { writes: writes.sort(order), held: held.sort(order) };
 }

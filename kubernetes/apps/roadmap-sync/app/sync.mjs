@@ -1,4 +1,6 @@
-// One-way sync: the private GitHub roadmap -> the Roadmap space in Anytype, every 5 minutes.
+// The sync between the private GitHub roadmap and the Roadmap space in Anytype, every 5 minutes.
+// Stage 1: GitHub -> Anytype. Stage 2 (write-back): a tick or untick made in Anytype goes back to
+// GitHub through writer.mjs, behind its own setting, WRITE_BACK_DRY_RUN.
 // Standard library only. Logs carry counts and short reasons, never a key, the repository or task text.
 // The status page (private, in Anytype) may show task titles.
 import fs from "node:fs";
@@ -6,7 +8,8 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { ReadError, readRoadmap } from "./github.mjs";
 import { AnytypeError, CANT_REACH, makeClient } from "./anytype.mjs";
-import { BEFORE_IMPORT, localDate, planChanges, isBraked } from "./plan.mjs";
+import { BEFORE_IMPORT, localDate, planChanges, planWriteBacks, isBraked } from "./plan.mjs";
+import { WriteConflict, WriteError, writeCheckOffs } from "./writer.mjs";
 import { DONE_NAME, SYNC_PROPS } from "./schema.mjs";
 import { buildLists, makeListServer, makeSnapshotStore } from "./lists.mjs";
 import { makeOffice } from "./office.mjs";
@@ -54,17 +57,23 @@ export function readSettings(env, secretDir = "/secret") {
   const maxArchives = whole(env, "MAX_ARCHIVES", 20);
   const maxChanges = whole(env, "MAX_CHANGES", 50);
   const kuma = secret(secretDir, "kuma-push-url", true);
+  // Stage 2 writes to GitHub only when this is exactly "0" (and DRY_RUN is "0"). Until then it
+  // lists, on the Sync status page, the lines it would tick, and needs no write key.
+  const writeBackDryRun = env.WRITE_BACK_DRY_RUN !== "0";
   return {
     spaceName: env.SPACE_NAME || "Roadmap",
     timezone: env.TIMEZONE || "America/Chicago",
     dryRun: env.DRY_RUN !== "0", // a real run only when DRY_RUN is exactly "0"
+    writeBackDryRun,
     importing: env.IMPORT === "1",
     maxArchives,
     maxChanges,
     anytypeUrl: env.ANYTYPE_URL || "http://127.0.0.1:31012",
     githubApi: env.GITHUB_API || "https://api.github.com",
     stateDir: env.STATE_DIR || "/data/sync",
-    githubToken: secret(secretDir, "github-token"),
+    githubToken: secret(secretDir, "github-token"), // read-only: every read uses this one
+    // Contents read and write on the roadmap only: used only to write the check-offs.
+    githubWriteToken: writeBackDryRun ? null : secret(secretDir, "github-write-token"),
     repo: secret(secretDir, "roadmap-repo"),
     anytypeKey: secret(secretDir, "anytype-key"),
     kumaUrl: kuma || null,
@@ -104,7 +113,34 @@ function describe(plan, titleOf) {
   return lines;
 }
 
-function pageText({ when, lastGood, outcome, problem, counts, gone, note, changes, github }) {
+const ticksIn = (list) => list.filter((x) => x.done).length;
+const toTick = (list) => `${ticksIn(list)} to tick, ${list.length - ticksIn(list)} to untick`;
+
+// The write-back's part of the Sync status page, or null when there is nothing to say.
+function writeBackText(wb) {
+  if (!wb || (wb.writes.length === 0 && wb.held.length === 0)) return null;
+  const out = [];
+  const { outcome, writes, held } = wb;
+  if (outcome === "dry-run") out.push(`- Write-back to GitHub: dry run, nothing was written: ${toTick(writes)}. It writes only when DRY_RUN and WRITE_BACK_DRY_RUN are both "0"`);
+  if (outcome === "braked") out.push(`- Write-back to GitHub: braked with the rest, nothing was written: ${toTick(writes)}`);
+  if (outcome === "committed") out.push(`- Write-back to GitHub: ticked ${ticksIn(wb.applied)}, unticked ${wb.applied.length - ticksIn(wb.applied)}, in one commit`);
+  if (outcome === "conflict") out.push(`- Write-back to GitHub: ${wb.reason}, so nothing was written (${toTick(writes)}). It tries again next run`);
+  if (outcome === "failed") out.push(`- Write-back to GitHub: ${wb.reason}. Nothing was written (${toTick(writes)})`);
+  if (writes.length > 0 && outcome !== "committed") {
+    const label = outcome === "dry-run" ? "Would tick in GitHub" : "To tick in GitHub";
+    out.push("", `${label}, first ${Math.min(SHOWN, writes.length)} of ${writes.length}:`,
+      ...writes.slice(0, SHOWN).map((x) => `- ${x.done ? "tick" : "untick"}: ${x.title} (${x.file})`));
+  }
+  if (held.length > 0) {
+    out.push("", `Changed on both sides, so not written this run (GitHub wins), first ${Math.min(SHOWN, held.length)} of ${held.length}:`,
+      ...held.slice(0, SHOWN).map((h) => `- ${h.title} (${h.file}): ${h.why}. ${h.why.startsWith("removed")
+        ? "The task is archived and nothing is written"
+        : `GitHub's change is copied first; the ${h.done ? "tick" : "untick"} is written next run`}`));
+  }
+  return out.join("\n");
+}
+
+function pageText({ when, lastGood, outcome, problem, counts, gone, note, changes, github, writeBack }) {
   const out = [
     `- Last good run: ${lastGood ?? "none yet"}`,
     `- This run (${when}): ${outcome}`,
@@ -117,10 +153,31 @@ function pageText({ when, lastGood, outcome, problem, counts, gone, note, change
   if (changes?.length) {
     out.push("", `First ${Math.min(SHOWN, changes.length)} of ${changes.length} changes:`, ...changes.slice(0, SHOWN));
   }
+  const wb = writeBackText(writeBack);
+  if (wb) out.push("", wb);
   return out.join("\n");
 }
 
 const ZERO = { creates: 0, updates: 0, archives: 0 };
+const NO_WRITE_BACK = { outcome: "none", ticks: 0, unticks: 0, held: 0 };
+
+// The run's result for the write-back: counts and a fixed reason only, never a title.
+function writeBackResult(wb) {
+  const list = wb.outcome === "committed" ? wb.applied : wb.writes;
+  const outcome = wb.writes.length === 0 ? "none" : wb.outcome;
+  return { outcome, ticks: ticksIn(list), unticks: list.length - ticksIn(list), held: wb.held.length, ...(wb.reason ? { reason: wb.reason } : {}) };
+}
+
+function writeBackLog(r) {
+  if (!r || (r.outcome === "none" && r.held === 0)) return null;
+  const n = `${r.ticks} to tick, ${r.unticks} to untick, ${r.held} held`;
+  if (r.outcome === "dry-run") return `write-back dry run: ${n}`;
+  if (r.outcome === "braked") return `write-back braked: ${n}`;
+  if (r.outcome === "committed") return `write-back committed: ${r.ticks} ticked, ${r.unticks} unticked, ${r.held} held`;
+  if (r.outcome === "conflict") return `write-back conflict: ${r.reason}, trying again next run`;
+  if (r.outcome === "failed") return `write-back failed: ${r.reason}`;
+  return `write-back: ${r.held} held, changed on both sides`;
+}
 const countsOf = (plan) => ({ creates: plan.creates.length, updates: plan.updates.length, archives: plan.archives.length });
 
 // The office is a courtesy: a call that throws, or answers late, never touches the run.
@@ -139,12 +196,14 @@ export async function runOnce({ settings, now, github, anytype, statePath, log, 
     result = await run({ settings, now, github, anytype, statePath, push, lists, log, office });
   } catch (e) {
     const reason = e instanceof ReadError || e instanceof AnytypeError || e instanceof StateError ? e.reason : UNEXPECTED;
-    result = { outcome: "failed", counts: { ...ZERO }, reason };
+    result = { outcome: "failed", counts: { ...ZERO }, reason, writeBack: e?.writeBack ?? NO_WRITE_BACK };
     await reportFailure({ settings, now, anytype, statePath, reason, started: e?.applyStarted === true });
   }
   const c = result.counts;
   tell(office, "rest");
   log(`run ${result.outcome}: ${c.creates} create, ${c.updates} update, ${c.archives} archive${result.reason ? `, ${result.reason}` : ""}`);
+  const wbLine = writeBackLog(result.writeBack);
+  if (wbLine) log(wbLine);
   return result;
 }
 
@@ -246,41 +305,59 @@ async function run({ settings, now, github, anytype, statePath, push, lists, log
   }
   state.gone = [...gone];
 
-  // 4. Plan.
-  const plan = planChanges({ state, files, live, today, importing: noState });
-  for (const id of restored) {
-    // A restored task gets every sync-owned field from GitHub, even those that look unchanged.
-    const nt = plan.nextState.tasks.find((t) => t.id === id);
-    if (!nt || nt.objectId === null) continue;
-    const fields = { [FILE]: nt.file, [HEADING]: nt.heading, [PLACE]: nt.place, name: nt.title, body: nt.notes, [TICKED]: nt.done, [DONE_ON]: nt.doneOn === BEFORE_IMPORT ? null : nt.doneOn };
-    if (nt.done && !live.get(nt.objectId).done) fields[DONE_NAME] = true;
-    const u = plan.updates.find((x) => x.id === id);
-    if (u) u.fields = { ...fields, ...u.fields };
-    else plan.updates.push({ id, objectId: nt.objectId, fields });
+  // 4. Plan. `from` is GitHub as read, or as it is after this run's write-back commit.
+  const makePlan = (from) => {
+    const plan = planChanges({ state, files: from, live, today, importing: noState });
+    for (const id of restored) {
+      // A restored task gets every sync-owned field from GitHub, even those that look unchanged.
+      const nt = plan.nextState.tasks.find((t) => t.id === id);
+      if (!nt || nt.objectId === null) continue;
+      const fields = { [FILE]: nt.file, [HEADING]: nt.heading, [PLACE]: nt.place, name: nt.title, body: nt.notes, [TICKED]: nt.done, [DONE_ON]: nt.doneOn === BEFORE_IMPORT ? null : nt.doneOn };
+      if (nt.done && !live.get(nt.objectId).done) fields[DONE_NAME] = true;
+      const u = plan.updates.find((x) => x.id === id);
+      if (u) u.fields = { ...fields, ...u.fields };
+      else plan.updates.push({ id, objectId: nt.objectId, fields });
+    }
+    // Allow this counts for that exact change only: forced restore updates are part of the fingerprint.
+    let hash = plan.hash;
+    if (restored.size > 0) {
+      const forced = plan.updates.filter((u) => restored.has(u.id)).map((u) => [u.id, u.objectId, u.fields]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+      if (forced.length > 0) hash = createHash("sha256").update(plan.hash + JSON.stringify(forced)).digest("hex");
+    }
+    return { plan, hash };
+  };
+  let { plan, hash } = makePlan(files);
+
+  // Stage 2: the ticks made in Anytype that GitHub does not have yet. In a dry run they are only
+  // listed, and they are left out of the brake and its fingerprint, so stage 1 runs exactly as before.
+  const writeBackOn = !settings.dryRun && settings.writeBackDryRun === false;
+  const wb = { outcome: writeBackOn ? "on" : "dry-run", writes: [], held: [], applied: [], reason: null };
+  if (!noState) Object.assign(wb, planWriteBacks({ state, files, live, gone, skip: restored }));
+  const writingBack = writeBackOn && wb.writes.length > 0;
+  if (writingBack) {
+    const writes = wb.writes.map((x) => [x.id, x.file, x.line, x.nth, x.done]);
+    hash = createHash("sha256").update(hash + JSON.stringify({ writes })).digest("hex");
   }
-  // Allow this counts for that exact change only: forced restore updates are part of the fingerprint.
-  let hash = plan.hash;
-  if (restored.size > 0) {
-    const forced = plan.updates.filter((u) => restored.has(u.id)).map((u) => [u.id, u.objectId, u.fields]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
-    if (forced.length > 0) hash = createHash("sha256").update(plan.hash + JSON.stringify(forced)).digest("hex");
-  }
-  const counts = countsOf(plan);
+  let counts = countsOf(plan);
   const oldById = new Map(state.tasks.map((t) => [t.id, t]));
   const titleOf = (id) => oldById.get(id)?.title ?? "(unknown)";
   const changes = describe(plan, titleOf);
   const goneCount = plan.nextState.gone.length;
   // The rest of an interrupted import is not a new change: leave it out of the brake's count.
   const braking = { ...plan, creates: plan.creates.filter((c) => !resuming.has(c.id)) };
-  const braked = isBraked(braking, { maxArchives: settings.maxArchives, maxChanges: settings.maxChanges, importing: noState });
+  const braked = isBraked(braking, {
+    maxArchives: settings.maxArchives, maxChanges: settings.maxChanges, importing: noState,
+    writeIds: writingBack ? wb.writes.map((x) => x.id) : [],
+  });
 
   // 5. Dry run: show the plan, change nothing else (not even the state or Allow this).
   if (settings.dryRun) {
     await write(status.allow, {
-      github: found, when: iso, lastGood: iso, outcome: "dry-run", problem: null, counts, gone: goneCount, changes,
+      github: found, when: iso, lastGood: iso, outcome: "dry-run", problem: null, counts, gone: goneCount, changes, writeBack: wb,
       note: `Dry run: nothing was changed.${braked ? " A real run would be braked until you tick Allow this." : ""}`,
     });
     await push();
-    return { outcome: "dry-run", counts };
+    return { outcome: "dry-run", counts, writeBack: writeBackResult(wb) };
   }
 
   // Brake.
@@ -293,18 +370,49 @@ async function run({ settings, now, github, anytype, statePath, push, lists, log
       state.allowed = hash;
       // A restored task is still waiting for its rewrite: keep it in gone until an apply.
       state.gone = [...new Set([...state.gone, ...restored])];
+      if (writingBack) wb.outcome = "braked";
       await write(false, {
-        github: found, when: iso, lastGood, outcome: "braked", problem: "too many changes at once", counts, gone: goneCount, changes,
+        github: found, when: iso, lastGood, outcome: "braked", problem: "too many changes at once", counts, gone: goneCount, changes, writeBack: wb,
         note: "Braked: nothing was changed. Tick Allow this to let exactly these changes through. "
           + "Tick it the same day: Done on dates are part of the change, so a change allowed after local midnight is held once more.",
       });
       state.statusId = statusId;
       saveState(statePath, state);
-      return { outcome: "braked", counts };
+      return { outcome: "braked", counts, writeBack: writeBackResult(wb) };
     }
   }
 
-  // 6. Apply: creates, then updates, then archives.
+  // 6. Apply. First the write-back, as one commit on GitHub. If it lands, the plan for Anytype is
+  // made again from GitHub as it is now, so the tasks it ticked get Ticked in GitHub and Done on,
+  // and the state records the tick as agreed on both sides. If it does not land (a push at the
+  // same moment, or an error), nothing was written: stage 1 goes ahead with GitHub as read, the
+  // tick stays in Anytype, and the next run tries again.
+  const writing = counts.creates + counts.updates + counts.archives + (writingBack ? wb.writes.length : 0);
+  if (writing > 0) tell(office, "typing", writing);
+  if (writingBack) {
+    try {
+      const r = await github.write({
+        changes: wb.writes, date: today, source: "Anytype",
+        max: allowedRun ? wb.writes.length : settings.maxChanges,
+      });
+      // "nothing" means GitHub no longer matches what this run read: the same as a push in between.
+      if (r.outcome !== "committed") throw new WriteConflict();
+      wb.outcome = "committed";
+      wb.applied = r.applied;
+      if (r.applied.length > 0) {
+        const flips = new Map(r.applied.map((x) => [`${x.file}\0${x.place}`, x.done]));
+        const after = files.map((f) => ({
+          ...f,
+          tasks: f.tasks.map((t) => (flips.has(`${f.name}\0${t.place}`) ? { ...t, done: flips.get(`${f.name}\0${t.place}`) } : t)),
+        }));
+        ({ plan } = makePlan(after)); // the brake and its fingerprint were decided above
+        counts = countsOf(plan);
+      }
+    } catch (e) {
+      wb.outcome = e instanceof WriteConflict ? "conflict" : "failed";
+      wb.reason = e instanceof WriteError ? e.reason : UNEXPECTED;
+    }
+  }
   const created = new Map();
   const pendingUpdates = new Set(plan.updates.map((u) => u.id));
   const next = plan.nextState;
@@ -322,8 +430,6 @@ async function run({ settings, now, github, anytype, statePath, push, lists, log
     statusId,
     lastGood,
   });
-  const writing = counts.creates + counts.updates + counts.archives;
-  if (writing > 0) tell(office, "typing", writing);
   try {
     if (plan.creates.length > 0) saveState(statePath, partial()); // so an orphan can be adopted later
     for (const c of plan.creates) {
@@ -333,7 +439,10 @@ async function run({ settings, now, github, anytype, statePath, push, lists, log
     for (const u of plan.updates) await anytype.updateTask(spaceId, u.objectId, u.fields);
     for (const a of plan.archives) await anytype.archiveTask(spaceId, a.objectId);
   } catch (e) {
-    if (e && typeof e === "object") e.applyStarted = true; // the failure page must not say "nothing changed"
+    if (e && typeof e === "object") {
+      e.applyStarted = true; // the failure page must not say "nothing changed"
+      e.writeBack = writeBackResult(wb); // a commit that landed is still reported
+    }
     throw e;
   }
 
@@ -347,12 +456,14 @@ async function run({ settings, now, github, anytype, statePath, push, lists, log
   saveState(statePath, final);
   const before = statusId;
   await write(false, {
-    github: found, when: iso, lastGood: iso, outcome: "applied", problem: null, counts, gone: goneCount,
+    github: found, when: iso, lastGood: iso, outcome: "applied", problem: null, counts, gone: goneCount, writeBack: wb,
     note: allowedRun ? "These changes were allowed, and Allow this is cleared." : null,
   });
   if (statusId !== before) saveState(statePath, { ...final, statusId });
-  await push();
-  return { outcome: "applied", counts };
+  // A write-back that failed (not a conflict, which is retried and normal) skips the push, so
+  // Uptime Kuma raises an alert: a refused or expired write key must not go unnoticed.
+  if (wb.outcome !== "failed") await push();
+  return { outcome: "applied", counts, writeBack: writeBackResult(wb) };
 }
 
 // Run, and when Anytype can't be reached (it may still be starting), try again after 30 s,
@@ -384,7 +495,11 @@ function makePush(url) {
 async function main() {
   const settings = readSettings(process.env);
   const anytype = makeClient({ base: settings.anytypeUrl, key: settings.anytypeKey });
-  const github = { read: () => readRoadmap({ api: settings.githubApi, repo: settings.repo, token: settings.githubToken }) };
+  const github = {
+    read: () => readRoadmap({ api: settings.githubApi, repo: settings.repo, token: settings.githubToken }),
+    // Only called when WRITE_BACK_DRY_RUN is "0", and then the write key is there (readSettings).
+    write: (req) => writeCheckOffs({ api: settings.githubApi, repo: settings.repo, token: settings.githubWriteToken, ...req }),
+  };
   const statePath = path.join(settings.stateDir, "state.json");
   const push = makePush(settings.kumaUrl);
   const log = (line) => console.log(line);

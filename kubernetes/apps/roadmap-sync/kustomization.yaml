@@ -1,5 +1,6 @@
 # Deploys the roadmap sync: one pod with anytype-cli (a headless Anytype client signed in as a bot)
-# and the Node.js program that copies my GitHub roadmap into the Roadmap space in Anytype.
+# and the Node.js program that copies my GitHub roadmap into the Roadmap space in Anytype, and
+# (stage 2, app/writer.mjs) sends ticks made in Anytype back to GitHub.
 # Builds the ConfigMap "roadmap-sync-code" from app/*.mjs and the ConfigMap "roadmap-pick" from pick/ and coach/SKILL.md.
 # The name suffix is off because Argo CD does not prune here, so each change to the program
 # would leave an old ConfigMap behind. After a change to one of these files, delete the pod once to load it.
@@ -27,6 +28,7 @@ configMapGenerator:
       - app/schema.mjs
       - app/sync.mjs
       - app/tasks.mjs
+      - app/writer.mjs
   - name: roadmap-pick
     namespace: roadmap-sync
     files:
