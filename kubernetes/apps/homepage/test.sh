@@ -47,12 +47,42 @@ if sed 's/"[^"]*"//g' "$work"/config/*.yaml | grep '{{HOMEPAGE_VAR_'; then
   fail "a {{HOMEPAGE_VAR_...}} value is not in quotes"
 fi
 
+# 2c. No API key in Git: every key, password, username or token in the config is
+# a {{HOMEPAGE_VAR_...}} reference, which the pod fills in from a Secret.
+if grep -nE '^[[:space:]]*(key|password|username|token|apiKey|secret):' "$work"/config/*.yaml \
+    | grep -vE ':[[:space:]]*"\{\{HOMEPAGE_VAR_[A-Z0-9_]+\}\}"[[:space:]]*$'; then
+  fail "a key, password, username or token is not a {{HOMEPAGE_VAR_...}} reference"
+fi
+
+# 2d. Both Secrets stay optional, so the page starts without them.
+for s in homepage-addresses homepage-widget-keys; do
+  grep -A1 "name: $s" "$here/deployment.yaml" | grep -q "optional: true" \
+    || fail "deployment.yaml: the Secret $s is not an optional envFrom"
+done
+
 # 3. No IPv4 address in any manifest (the repository is public).
 if grep -nE '(^|[^0-9.])[0-9]{1,3}(\.[0-9]{1,3}){3}($|[^0-9])' "$here"/*.yaml; then
   fail "a manifest contains something that looks like an IPv4 address"
 fi
 
 # 4. Start the image with the pod's restrictions and a free local port.
+# Made-up values for every variable the config uses, as the two Secrets give them
+# (the README lists the same names). The addresses must show up in the page; the
+# keys must never reach the browser. ".invalid" names never resolve.
+fake_addresses=(
+  HOMEPAGE_VAR_OPNSENSE_URL=http://opnsense.invalid
+  HOMEPAGE_VAR_PROXMOX_URL=https://proxmox.invalid:8006
+  HOMEPAGE_VAR_TRUENAS_URL=https://truenas.invalid
+  HOMEPAGE_VAR_JELLYFIN_URL=http://jellyfin.invalid:8096
+)
+fake_keys=(
+  HOMEPAGE_VAR_ARGOCD_TOKEN=fake-secret-argocd-token
+  HOMEPAGE_VAR_PROXMOX_TOKEN_ID=fake-secret-proxmox-token-id
+  HOMEPAGE_VAR_PROXMOX_TOKEN_SECRET=fake-secret-proxmox-token-secret
+  HOMEPAGE_VAR_TRUENAS_KEY=fake-secret-truenas-key
+)
+envs=()
+for v in "${fake_addresses[@]}" "${fake_keys[@]}"; do envs+=(-e "$v"); done
 docker image inspect "$image" >/dev/null 2>&1 || docker pull "$image" >/dev/null || fail "image not found: $image"
 port="$(node -e 'const s=require("net").createServer().listen(0,()=>{console.log(s.address().port);s.close()})')"
 docker run -d --name "$name" --user 1000:1000 --read-only --cap-drop ALL \
@@ -60,6 +90,7 @@ docker run -d --name "$name" --user 1000:1000 --read-only --cap-drop ALL \
   --tmpfs /tmp:uid=1000,gid=1000 --tmpfs /app/.next/cache:uid=1000,gid=1000 \
   -v "$work/config:/app/config:ro" \
   -e HOMEPAGE_ALLOWED_HOSTS="pod.example:3000,home.home.lan" -e LOG_TARGETS=stdout \
+  "${envs[@]}" \
   -p "127.0.0.1:$port:3000" "$image" >/dev/null
 
 # 5. Wait for the health check (up to 2 minutes), then check the pages.
@@ -77,8 +108,27 @@ done
 [ "$(get home.home.lan "$work/validate" /api/validate)" = 200 ] || fail "/api/validate is not 200"
 [ "$(tr -d '[:space:]' < "$work/validate")" = "[]" ] || { cat "$work/validate"; fail "/api/validate is not []"; }
 [ "$(get home.home.lan "$work/services" /api/services)" = 200 ] || fail "/api/services is not 200"
-for n in "Argo CD" "megatron" "jayden1" "Nodes ready"; do
+for n in "Argo CD" "megatron" "TrueNAS" "jayden1" "Nodes ready" "AI chat"; do
   grep -q "$n" "$work/services" || fail "/api/services lacks: $n"
+done
+# The Home tab: its four groups, and the live widgets in them.
+for g in Cluster Storage AI Apps; do
+  grep -A1 "^  $g:" "$work/config/settings.yaml" | grep -q "tab: Home" \
+    || fail "settings.yaml: the $g group is not on the Home tab"
+done
+for n in '"type":"argocd"' '"type":"prometheus"' '"type":"uptimekuma"' '"type":"proxmox"' '"type":"truenas"'; do
+  grep -qF -- "$n" "$work/services" || fail "/api/services lacks the widget: $n"
+done
+# The Secrets: every variable was filled in (so the config uses only the names
+# above), the addresses reach the page, and no API key reaches the browser.
+if grep -o '{{HOMEPAGE_VAR_[A-Z0-9_]*}}' "$work/root" "$work/services"; then
+  fail "a {{HOMEPAGE_VAR_...}} variable was not filled in: add it to the README and to this test"
+fi
+grep -qF '"href":"http://opnsense.invalid"' "$work/services" || fail "the OPNsense address was not filled in"
+for kv in "${fake_keys[@]}"; do
+  if grep -qF -- "${kv#*=}" "$work/root" "$work/services"; then
+    fail "an API key reaches the browser: ${kv%%=*}"
+  fi
 done
 # The Dashboards tab: the two Grafana frames must be in the page's services.
 for n in "dash-cluster" "dash-nodes" "grafana.home.lan/d/"; do

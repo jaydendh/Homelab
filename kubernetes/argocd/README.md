@@ -119,6 +119,18 @@ kubectl get secret argocd-initial-admin-secret -n argocd \
 
 After signing in I set my own password under **User Info > Update Password**.
 
+### 6. A read-only account for the homepage
+
+The [homepage](../apps/homepage/README.md)'s Argo CD card counts the apps that are synced, out of sync or degraded. It asks Argo CD's API with a token of its own, so [values.yaml](values.yaml) also has a local account `homepage`. It has no password (`apiKey` only: it can't sign in to the web interface) and the built-in `role:readonly`, so it can read but never sync, change or delete anything.
+
+Argo CD doesn't manage itself here, so a merge alone changes nothing. Apply it with the same chart version as the running release (`helm list -n argocd` shows it):
+
+```bash
+helm upgrade argocd argo/argo-cd -n argocd --version <chart version of the running release> -f values.yaml
+```
+
+The token is made by hand and goes into the homepage's Secret, never into Git: see [the homepage README](../apps/homepage/README.md#-widget-api-keys).
+
 ---
 
 ## 📦 The Application

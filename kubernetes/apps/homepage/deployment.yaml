@@ -1,11 +1,13 @@
 # The homepage at http://home.home.lan. Its configuration is the ConfigMap "homepage".
 #
-# Optional Secret that is NOT in Git, with the addresses that must stay private
-# (create it once with kubectl, then restart the pod so it is read):
-#   kubectl -n homepage create secret generic homepage-addresses \
-#     --from-literal=HOMEPAGE_VAR_OPNSENSE_URL=<address of OPNsense, with http://>
-#   kubectl -n homepage rollout restart deploy/homepage
-# Without it the page still loads, with OPNsense shown as down.
+# Two optional Secrets that are NOT in Git. Each key becomes an environment
+# variable, and Homepage fills "{{HOMEPAGE_VAR_...}}" in its config from them:
+#   homepage-addresses    the addresses that must stay private (OPNsense, Proxmox,
+#                         TrueNAS, Jellyfin)
+#   homepage-widget-keys  the widgets' API tokens (Argo CD, Proxmox, TrueNAS)
+# The README has the kubectl commands. The pod reads them only when it starts, so
+# restart it after a change. Without them the page still loads: those cards show
+# as down, or their widget shows an error.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -54,6 +56,9 @@ spec:
           envFrom:
             - secretRef:
                 name: homepage-addresses
+                optional: true
+            - secretRef:
+                name: homepage-widget-keys
                 optional: true
           readinessProbe:
             httpGet:
