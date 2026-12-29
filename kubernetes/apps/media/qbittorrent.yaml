@@ -4,7 +4,7 @@
 #   qbittorrent  the download client, on Gluetun's network.
 #
 # Needs the Secret "vpn", which is NOT in Git. Without it the pod does not start
-# (CreateContainerConfigError), so it can never download without the VPN.
+# (it waits in Init), so it can never download without the VPN.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -87,10 +87,15 @@ spec:
         - name: gluetun
           image: qmcgaw/gluetun:v3.41.4@sha256:b395fc6795b153dbbbee49e30a44b3684dc111e924d4ccdf0b48d9c42a40a3f6
           restartPolicy: Always
-          envFrom:
-            - secretRef:
-                name: vpn       # NOT in Git: provider, key, address. See README.md
           env:
+            # "custom": the server, key and address all come from the provider's own WireGuard
+            # file, so changing provider means changing only the Secret.
+            - name: VPN_SERVICE_PROVIDER
+              value: custom
+            - name: VPN_TYPE
+              value: wireguard
+            - name: WIREGUARD_CONF_SECRETFILE
+              value: /vpn/wg0.conf
             - name: FIREWALL_INPUT_PORTS   # the web page and its API, from inside the cluster
               value: "8080"
           startupProbe:
@@ -111,6 +116,9 @@ spec:
           volumeMounts:
             - name: tun
               mountPath: /dev/net/tun
+            - name: vpn
+              mountPath: /vpn
+              readOnly: true
       containers:
         - name: qbittorrent
           image: linuxserver/qbittorrent:5.3.2@sha256:5f60c84225b8798b5e5d80773b5f9788858062ae925984be76718bea912f32a7
@@ -172,6 +180,10 @@ spec:
         - name: data
           persistentVolumeClaim:
             claimName: media
+        - name: vpn
+          secret:
+            secretName: vpn         # NOT in Git, key wg0.conf. See README.md
+            defaultMode: 0400
         - name: tun
           hostPath:
             path: /dev/net/tun

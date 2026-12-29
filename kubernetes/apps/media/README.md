@@ -53,24 +53,14 @@ Everything is under **one** mount. With two mounts, or two TrueNAS datasets, a h
 2. **Path.** Put the share's path in [storage.yaml](storage.yaml), in place of `/mnt/CHANGE-ME/media`. Do this before merging: a PersistentVolume's path can't be changed later, only deleted and made again.
 3. **Name.** In OPNsense, under Unbound DNS > Overrides, add `truenas.home.lan` with the TrueNAS address. Without it, the `*.home.lan` wildcard sends the name to the control-plane node.
 4. **Nodes.** On all three: `sudo apt install nfs-common`, then check that `getent hosts truenas.home.lan` gives the TrueNAS address.
-5. **VPN.** Make a WireGuard key at the VPN provider and save this as `vpn.env`, outside the repository:
+5. **VPN.** On the VPN provider's website, make a WireGuard configuration for a Linux or router device and download the `.conf` file. Keep it outside the repository. Its `Endpoint` must be a number address, not a name. Then, in PowerShell:
 
-   ```
-   VPN_SERVICE_PROVIDER=<provider, as Gluetun spells it>
-   VPN_TYPE=wireguard
-   WIREGUARD_PRIVATE_KEY=<key>
-   WIREGUARD_ADDRESSES=<address from the provider's config>
-   SERVER_COUNTRIES=<country>
-   ```
-
-   Some providers need other settings; the [Gluetun wiki](https://github.com/qdm12/gluetun-wiki) has a page for each. Then:
-
-   ```
+   ```powershell
    kubectl create namespace media
-   kubectl create secret generic vpn -n media --from-env-file=vpn.env
+   kubectl create secret generic vpn -n media --from-file=wg0.conf="$HOME\Downloads\<file>.conf"
    ```
 
-   Delete `vpn.env` afterwards. To change it later, delete the Secret, make it again and delete the qBittorrent pod.
+   Delete the file afterwards: it holds the key. Use it for nothing else, because one key on two devices breaks both. To change server or provider, delete the Secret, make it again from the new file and delete the qBittorrent pod.
 
 ## ✅ After merging
 
