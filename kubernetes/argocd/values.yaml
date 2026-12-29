@@ -4,6 +4,14 @@ global:
 configs:
   params:
     server.insecure: true
+  # A local account for the homepage's Argo CD widget: it has no password, logs in
+  # only with an API token, and may only read. The token is made by hand and kept
+  # in the homepage's Secret, not here (see kubernetes/apps/homepage/README.md).
+  cm:
+    accounts.homepage: apiKey
+  rbac:
+    policy.csv: |
+      g, homepage, role:readonly
 
 server:
   ingress:

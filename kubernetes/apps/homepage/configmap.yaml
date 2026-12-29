@@ -1,5 +1,9 @@
 # Homepage's whole configuration. The folder is mounted read-only at /app/config,
 # so every one of the nine files must exist, even the ones that only hold a comment.
+#
+# Addresses and API keys are never written here. A value like "{{HOMEPAGE_VAR_X}}"
+# is filled in from the pod's environment, which comes from two Secrets that are
+# not in Git (see the README). Keep every such value in quotes.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -10,26 +14,38 @@ metadata:
 data:
   settings.yaml: |
     title: Homelab
+    description: My homelab on one page
+    # One look everywhere: dark slate, thin card borders, flat theme-coloured icons.
     theme: dark
-    headerStyle: clean
+    color: slate
+    headerStyle: boxedWidgets
+    cardStyle: hairline
+    blockStyle: refined
+    iconStyle: theme
     statusStyle: dot
+    useEqualHeights: true
     hideVersion: true
+    disableIndexing: true
     target: _blank
     layout:
-      Apps:
-        tab: Home
-        style: row
-        columns: 4
-      Machines:
-        tab: Home
-        style: row
-        columns: 4
+      # Home tab: Cluster across the top, then Storage, AI and Apps side by side.
       Cluster:
         tab: Home
+        icon: mdi-kubernetes
         style: row
-        columns: 1
+        columns: 4
+      Storage:
+        tab: Home
+        icon: mdi-database
+      AI:
+        tab: Home
+        icon: mdi-robot-outline
+      Apps:
+        tab: Home
+        icon: mdi-apps
       Links:
         tab: Home
+        icon: mdi-link-variant
         style: row
         columns: 6
       Anytype:
@@ -56,6 +72,9 @@ data:
     ingress: false
 
   widgets.yaml: |
+    - greeting:
+        text_size: xl
+        text: Homelab
     - kubernetes:
         cluster:
           show: true
@@ -78,14 +97,20 @@ data:
     # Not used: nothing here talks to Docker. The file must exist.
 
   proxmox.yaml: |
-    # Not used: megatron is out of service. The file must exist.
+    # Not used: the megatron card has its own proxmox widget. The file must exist.
 
   custom.js: |
     // Not used. The file must exist.
 
   custom.css: |
-    /* Dims the card for megatron, which is out of service. */
-    #megatron { opacity: 0.6; }
+    /* A soft glow behind the page instead of a flat colour. No image, so nothing
+       is fetched from outside the lab. */
+    body {
+      background-image:
+        radial-gradient(60rem 30rem at 10% -10%, rgb(56 189 248 / 0.10), transparent 70%),
+        radial-gradient(50rem 30rem at 100% 110%, rgb(167 139 250 / 0.08), transparent 70%);
+      background-attachment: fixed;
+    }
     /* The two Grafana dashboards take 70% of the window's height. */
     #dash-cluster iframe, #dash-nodes iframe { height: 70vh; }
     /* The agent office takes 80% of the window's height. */
@@ -96,68 +121,120 @@ data:
   bookmarks.yaml: |
     - Links:
         - GitHub:
-            - abbr: GH
+            - icon: github
               href: https://github.com/jaydendh
         - Homelab:
-            - abbr: HL
+            - icon: mdi-source-repository
               href: https://github.com/jaydendh/Homelab
         - k3s-mcp:
-            - abbr: MC
+            - icon: mdi-source-repository
               href: https://github.com/jaydendh/k3s-mcp
         - Claude:
-            - abbr: CL
+            - icon: claude-ai
               href: https://claude.ai
         - Tailscale:
-            - abbr: TS
+            - icon: tailscale
               href: https://login.tailscale.com/admin/machines
         - Cloudflare:
-            - abbr: CF
+            - icon: cloudflare
               href: https://dash.cloudflare.com
 
   services.yaml: |
-    - Apps:
+    # Colours on the numbers: amber is worth a look, red needs fixing now.
+    # Nothing turns green on purpose, so a problem is the only thing that stands out.
+
+    # ---- Home tab ------------------------------------------------------------
+    # First row: the tools that deploy and watch the cluster, each with live numbers.
+    # Second row: the cluster's health and its three nodes.
+    - Cluster:
       - Argo CD:
           icon: argo-cd
           description: "GitOps: deploys this repository"
           href: http://argocd.home.lan
           siteMonitor: http://argocd-server.argocd.svc.cluster.local/healthz
-      - Headlamp:
-          icon: headlamp
-          description: Kubernetes web UI
-          href: http://headlamp.home.lan
-          siteMonitor: http://headlamp.headlamp.svc.cluster.local/
+          widget:
+            # Read-only account "homepage" (see kubernetes/argocd/values.yaml).
+            type: argocd
+            url: http://argocd-server.argocd.svc.cluster.local
+            key: "{{HOMEPAGE_VAR_ARGOCD_TOKEN}}"
+            fields: ["apps", "synced", "outOfSync", "degraded"]
+            highlight:
+              outOfSync: {numeric: [{level: warn, when: gt, value: 0}]}
+              degraded: {numeric: [{level: danger, when: gt, value: 0}]}
+      - Prometheus:
+          icon: prometheus
+          description: Metrics and alerts
+          siteMonitor: http://monitoring-kube-prometheus-prometheus.monitoring.svc.cluster.local:9090/-/healthy
+          widget:
+            # No login: Prometheus has none.
+            type: prometheus
+            url: http://monitoring-kube-prometheus-prometheus.monitoring.svc.cluster.local:9090
+            highlight:
+              targets_down: {numeric: [{level: warn, when: gt, value: 0}]}
       - Grafana:
           icon: grafana
           description: Dashboards
           href: http://grafana.home.lan
           siteMonitor: http://monitoring-grafana.monitoring.svc.cluster.local/api/health
+          widget:
+            # Grafana's own metrics, read from Prometheus. Homepage's grafana widget
+            # would need a Grafana server-admin login, which this page doesn't get.
+            type: prometheusmetric
+            url: http://monitoring-kube-prometheus-prometheus.monitoring.svc.cluster.local:9090
+            refreshInterval: 60000
+            metrics:
+              - label: Dashboards
+                format: {type: number}
+                query: 'sum(grafana_stat_totals_dashboard)'
+              - label: Data sources
+                format: {type: number}
+                query: 'sum(grafana_stat_totals_datasource)'
+              - label: Alerting
+                format: {type: number}
+                query: 'sum(grafana_alerting_alerts{state="alerting"}) or vector(0)'
+            highlight:
+              Alerting: {numeric: [{level: warn, when: gt, value: 0}]}
       - Uptime Kuma:
           icon: uptime-kuma
           description: Uptime checks
           href: http://kuma.home.lan
           siteMonitor: http://uptime-kuma.uptime-kuma.svc.cluster.local:3001/
-      - Prometheus:
-          icon: prometheus
-          description: Metrics
-          siteMonitor: http://monitoring-kube-prometheus-prometheus.monitoring.svc.cluster.local:9090/-/healthy
-      - k3s MCP:
-          icon: mdi-robot
-          description: Lets Claude read the cluster
-          siteMonitor: http://k3s-mcp.k3s-mcp.svc.cluster.local/healthz
-      - Agent office:
-          icon: mdi-office-building
-          description: 3D office with all my Claude agents
-          href: http://office.home.lan
-          siteMonitor: http://agent-office.agent-office.svc.cluster.local/healthz
-      - Claude homelab:
-          icon: claude-ai
-          href: https://claude.ai/code
-          description: "Claude Code in the cluster (green: the pod runs)"
-          namespace: claude-code
-          app: claude-code
-          podSelector: app=claude-code
-
-    - Machines:
+          widget:
+            # Reads the public status page with the slug "homelab" (see the README).
+            type: uptimekuma
+            url: http://uptime-kuma.uptime-kuma.svc.cluster.local:3001
+            slug: homelab
+            highlight:
+              down: {numeric: [{level: danger, when: gt, value: 0}]}
+              uptime: {numeric: [{level: warn, when: lt, value: 99}]}
+      - Cluster health:
+          icon: mdi-heart-pulse
+          description: From Prometheus
+          widget:
+            type: prometheusmetric
+            url: http://monitoring-kube-prometheus-prometheus.monitoring.svc.cluster.local:9090
+            refreshInterval: 15000
+            metrics:
+              - label: Nodes ready
+                format: {type: number}
+                query: 'sum(kube_node_status_condition{condition="Ready",status="true"})'
+              - label: Pods with a problem
+                format: {type: number}
+                query: 'count(group by (namespace, pod) (kube_pod_status_phase{phase=~"Pending|Failed|Unknown"} > 0 or kube_pod_container_status_waiting_reason > 0)) or vector(0)'
+              - label: Alerts firing
+                format: {type: number}
+                # The "unless" part skips the TargetDown alert of the hand-made
+                # proxmox-node scrape job, which still looks for megatron at its old
+                # address. Delete it once that job has the new address (see the README).
+                query: 'count(ALERTS{alertstate="firing",severity=~"warning|critical"} unless ALERTS{alertname="TargetDown",job="scrapeConfig/monitoring/proxmox-node"}) or vector(0)'
+              - label: Fullest disk
+                format: {type: percent, options: {maximumFractionDigits: 0}}
+                query: 'max(1 - node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) * 100'
+            highlight:
+              Nodes ready: {numeric: [{level: danger, when: lt, value: 3}]}
+              Pods with a problem: {numeric: [{level: warn, when: gt, value: 0}]}
+              Alerts firing: {numeric: [{level: warn, when: gt, value: 0}]}
+              Fullest disk: {numeric: [{level: danger, when: gte, value: 90}, {level: warn, when: gte, value: 80}]}
       - jayden1:
           icon: mdi-server
           description: k3s control plane
@@ -175,6 +252,10 @@ data:
               - label: Disk
                 format: {type: percent, options: {maximumFractionDigits: 0}}
                 query: 'avg((1 - node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) * on(namespace, pod) group_left(node) kube_pod_info{node="jayden1"}) * 100'
+            highlight: &node-limits
+              CPU: {numeric: [{level: danger, when: gte, value: 90}, {level: warn, when: gte, value: 75}]}
+              Memory: {numeric: [{level: danger, when: gte, value: 90}, {level: warn, when: gte, value: 80}]}
+              Disk: {numeric: [{level: danger, when: gte, value: 90}, {level: warn, when: gte, value: 80}]}
       - jayden2:
           icon: mdi-server
           description: k3s worker
@@ -192,6 +273,7 @@ data:
               - label: Disk
                 format: {type: percent, options: {maximumFractionDigits: 0}}
                 query: 'avg((1 - node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) * on(namespace, pod) group_left(node) kube_pod_info{node="jayden2"}) * 100'
+            highlight: *node-limits
       - jayden3:
           icon: mdi-server
           description: k3s worker
@@ -209,57 +291,79 @@ data:
               - label: Disk
                 format: {type: percent, options: {maximumFractionDigits: 0}}
                 query: 'avg((1 - node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) * on(namespace, pod) group_left(node) kube_pod_info{node="jayden3"}) * 100'
+            highlight: *node-limits
+
+    # The hypervisor and the NAS. Addresses come from the Secret homepage-addresses,
+    # API tokens from the Secret homepage-widget-keys. Both accept self-signed HTTPS.
+    - Storage:
+      - megatron:
+          icon: proxmox
+          description: "Proxmox VE: runs TrueNAS, Jellyfin and ai"
+          href: "{{HOMEPAGE_VAR_PROXMOX_URL}}"
+          siteMonitor: "{{HOMEPAGE_VAR_PROXMOX_URL}}"
+          widget:
+            # A read-only API token (role PVEAuditor), as "user@realm!token-name".
+            type: proxmox
+            url: "{{HOMEPAGE_VAR_PROXMOX_URL}}"
+            username: "{{HOMEPAGE_VAR_PROXMOX_TOKEN_ID}}"
+            password: "{{HOMEPAGE_VAR_PROXMOX_TOKEN_SECRET}}"
+      - TrueNAS:
+          icon: truenas
+          description: ZFS storage over NFS and SMB
+          href: "{{HOMEPAGE_VAR_TRUENAS_URL}}"
+          siteMonitor: "{{HOMEPAGE_VAR_TRUENAS_URL}}"
+          widget:
+            # Version 2 is the websocket API of TrueNAS 25.04 and later. The URL must
+            # be https://: TrueNAS revokes an API key that is sent over plain HTTP.
+            type: truenas
+            url: "{{HOMEPAGE_VAR_TRUENAS_URL}}"
+            key: "{{HOMEPAGE_VAR_TRUENAS_KEY}}"
+            version: 2
+            enablePools: true
+            highlight:
+              alerts: {numeric: [{level: warn, when: gt, value: 0}]}
+
+    - AI:
+      - AI chat:
+          icon: open-webui
+          description: "Open WebUI with local models on megatron's GPU"
+          href: http://ai.home.lan
+          siteMonitor: http://ai.ai.svc.cluster.local/health
+      - Claude homelab:
+          icon: claude-ai
+          href: https://claude.ai/code
+          description: "Claude Code in the cluster (green: the pod runs)"
+          namespace: claude-code
+          app: claude-code
+          podSelector: app=claude-code
+      - k3s MCP:
+          icon: mdi-robot
+          description: Lets Claude read the cluster
+          siteMonitor: http://k3s-mcp.k3s-mcp.svc.cluster.local/healthz
+      - Agent office:
+          icon: mdi-office-building
+          description: 3D office with all my Claude agents
+          href: http://office.home.lan
+          siteMonitor: http://agent-office.agent-office.svc.cluster.local/healthz
+
+    - Apps:
+      - Headlamp:
+          icon: headlamp
+          description: Kubernetes web UI
+          href: http://headlamp.home.lan
+          siteMonitor: http://headlamp.headlamp.svc.cluster.local/
+      - Jellyfin:
+          icon: jellyfin
+          description: Media server, GPU transcoding
+          href: "{{HOMEPAGE_VAR_JELLYFIN_URL}}"
+          siteMonitor: "{{HOMEPAGE_VAR_JELLYFIN_URL}}"
       - OPNsense:
           icon: opnsense
           description: Firewall and router
           href: "{{HOMEPAGE_VAR_OPNSENSE_URL}}"
           siteMonitor: "{{HOMEPAGE_VAR_OPNSENSE_URL}}"
-      - megatron:
-          id: megatron
-          icon: mdi-server-off
-          description: "Out of service: Proxmox, TrueNAS, Jellyfin"
-      # When megatron is back, delete the megatron card above and un-comment these.
-      # Each address comes from the Secret homepage-addresses, built like OPNsense's.
-      # - Proxmox:
-      #     icon: proxmox
-      #     description: Hypervisor
-      #     href: "{{HOMEPAGE_VAR_PROXMOX_URL}}"
-      #     siteMonitor: "{{HOMEPAGE_VAR_PROXMOX_URL}}"
-      # - TrueNAS:
-      #     icon: truenas
-      #     description: Storage
-      #     href: "{{HOMEPAGE_VAR_TRUENAS_URL}}"
-      #     siteMonitor: "{{HOMEPAGE_VAR_TRUENAS_URL}}"
-      # - Jellyfin:
-      #     icon: jellyfin
-      #     description: Media server
-      #     href: "{{HOMEPAGE_VAR_JELLYFIN_URL}}"
-      #     siteMonitor: "{{HOMEPAGE_VAR_JELLYFIN_URL}}"
 
-    - Cluster:
-      - Cluster health:
-          icon: mdi-heart-pulse
-          description: From Prometheus
-          widget:
-            type: prometheusmetric
-            url: http://monitoring-kube-prometheus-prometheus.monitoring.svc.cluster.local:9090
-            refreshInterval: 15000
-            metrics:
-              - label: Nodes ready
-                format: {type: number}
-                query: 'sum(kube_node_status_condition{condition="Ready",status="true"})'
-              - label: Pods with a problem
-                format: {type: number}
-                query: 'count(group by (namespace, pod) (kube_pod_status_phase{phase=~"Pending|Failed|Unknown"} > 0 or kube_pod_container_status_waiting_reason > 0)) or vector(0)'
-              - label: Alerts firing
-                format: {type: number}
-                # The "unless" part skips the one alert for megatron, which is out of
-                # service. It goes away when megatron is back.
-                query: 'count(ALERTS{alertstate="firing",severity=~"warning|critical"} unless ALERTS{alertname="TargetDown",job="scrapeConfig/monitoring/proxmox-node"}) or vector(0)'
-              - label: Fullest disk
-                format: {type: percent, options: {maximumFractionDigits: 0}}
-                query: 'max(1 - node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) * 100'
-
+    # ---- Anytype tab ---------------------------------------------------------
     - Anytype:
       # Anytype has no web page, so the card can't show notes. A click opens the
       # app. The link is "anytype:" WITHOUT the two slashes on purpose: with them
@@ -309,6 +413,7 @@ data:
               label: label
               limit: 30
 
+    # ---- Progress tab --------------------------------------------------------
     - Roadmap:
       # The page comes from the roadmap-progress program in this cluster. The
       # names and numbers are drawn by that page, not by this repository.
@@ -319,6 +424,7 @@ data:
             name: Progress
             src: http://progress.home.lan
 
+    # ---- Dashboards tab ------------------------------------------------------
     - Grafana:
       - Cluster:
           id: dash-cluster
@@ -333,6 +439,7 @@ data:
             name: Nodes
             src: "http://grafana.home.lan/d/7d57716318ee0dddbac5a7f451fb7753/?kiosk&theme=dark&refresh=30s"
 
+    # ---- Office tab ----------------------------------------------------------
     - Agents:
       - Office:
           id: office
