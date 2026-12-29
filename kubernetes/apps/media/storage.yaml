@@ -21,7 +21,7 @@ spec:
     namespace: media
     name: media
   nfs:
-    server: truenas.home.lan
+    server: truenas.storage.lan
     path: /mnt/CHANGE-ME/media   # the share's path in TrueNAS: Shares > NFS
 ---
 apiVersion: v1
