@@ -65,8 +65,9 @@ The Grafana admin password is passed on the command line and is deliberately not
 | `grafana.persistence` | Enabled, 2Gi on `local-path` | Dashboards and settings made in the interface survive a pod restart |
 | `prometheus.prometheusSpec.retention` | `15d` | Keeps two weeks of metrics, which bounds disk use |
 | `prometheus.prometheusSpec.storageSpec` | 20Gi on `local-path`, `ReadWriteOnce` | Metrics are kept on a volume instead of inside the pod |
-| `grafana.ingress` | Traefik, host `grafana.home.lan` | A hostname besides a node port, so the [homepage](../apps/homepage/README.md) can show it |
+| `grafana.ingress` | Traefik, hosts `grafana.lab.crimsonbadger.org` and the old `grafana.home.lan` | A hostname besides a node port, so the [homepage](../apps/homepage/README.md) can show it |
 | `grafana.grafana.ini` | `root_url`, `allow_embedding: true`, anonymous access as `Viewer` | Grafana may be shown inside another page, and dashboards can be viewed without a login |
+| `prometheus.ingress`, `prometheusSpec.externalUrl` | Traefik, host `prometheus.lab.crimsonbadger.org` | The same page by name and over `https`; links in alerts use it |
 | `grafana.service`, `prometheus.service` | `NodePort`, `32537` and `31939` | Set by hand on the live Services before they were in this file. Without these lines an upgrade turns both node ports off, and Uptime Kuma checks Grafana through its port |
 | `kubeScheduler`, `kubeControllerManager`, `kubeProxy` | `enabled: false` | k3s runs these inside its own process, so Prometheus can't find them as separate pods. Their three "Down" alerts fired all the time |
 
@@ -114,8 +115,8 @@ The machine details in [hardware/](../../hardware/README.md) came from this data
 
 | Interface | How |
 |---|---|
-| Grafana | `http://grafana.home.lan` through Traefik, or the `NodePort` `32537` on any cluster node |
-| Prometheus | The `NodePort` `31939` on any cluster node |
+| Grafana | `https://grafana.lab.crimsonbadger.org` through Traefik, or the `NodePort` `32537` on any cluster node |
+| Prometheus | `https://prometheus.lab.crimsonbadger.org` through Traefik, or the `NodePort` `31939` on any cluster node |
 
 Both are reachable from the lab network or the tailnet.
 
@@ -147,7 +148,6 @@ The stack uses roughly 1.5 GB of the cluster's 24 GB of memory.
 
 ## ⚠️ Known Limitations
 
-- **Prometheus is still reached by port.** Only Grafana has a hostname so far.
 - **Open to the whole network.** Anonymous viewing, and `allow_embedding`, let any website opened in a browser on this network show the dashboards in a frame, without being able to read them. A visitor without a login can also send their own queries to Prometheus through Grafana, which is no new exposure, since Prometheus has no login either.
 - **No scheduler, controller manager or kube-proxy metrics.** Those checks are off because k3s runs them inside its own process, so their dashboards and alerts are gone too.
 - **Data is tied to one node.** With `local-path`, losing that node's disk loses the metrics history and the Grafana settings.
@@ -158,7 +158,7 @@ The stack uses roughly 1.5 GB of the cluster's 24 GB of memory.
 ## 🔭 Next Steps
 
 - [x] An Ingress hostname for Grafana (`grafana.home.lan`)
-- [ ] An Ingress hostname for Prometheus, replacing its node port
+- [x] An Ingress hostname for Prometheus (`prometheus.lab.crimsonbadger.org`), next to its node port
 - [ ] A `ServiceMonitor` for Uptime Kuma's `/metrics` endpoint, with a Grafana dashboard for it
 - [ ] Alertmanager notifications to Discord
 - [ ] Move the release under Argo CD

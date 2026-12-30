@@ -7,6 +7,17 @@ metadata:
     app: ai
 spec:
   rules:
+    - host: ai.lab.crimsonbadger.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ai
+                port:
+                  number: 80
+    # The old name, until everything has moved to https
     - host: ai.home.lan
       http:
         paths:

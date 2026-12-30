@@ -121,6 +121,17 @@ metadata:
 spec:
   ingressClassName: traefik
   rules:
+    - host: prowlarr.lab.crimsonbadger.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: prowlarr
+                port:
+                  number: 9696
+    # The old name, until everything has moved to https
     - host: prowlarr.home.lan
       http:
         paths:

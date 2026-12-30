@@ -119,26 +119,27 @@ data:
       - Argo CD:
           icon: argo-cd
           description: "GitOps: deploys this repository"
-          href: http://argocd.home.lan
+          href: https://argocd.lab.crimsonbadger.org
           siteMonitor: http://argocd-server.argocd.svc.cluster.local/healthz
       - Headlamp:
           icon: headlamp
           description: Kubernetes web UI
-          href: http://headlamp.home.lan
+          href: https://headlamp.lab.crimsonbadger.org
           siteMonitor: http://headlamp.headlamp.svc.cluster.local/
       - Grafana:
           icon: grafana
           description: Dashboards
-          href: http://grafana.home.lan
+          href: https://grafana.lab.crimsonbadger.org
           siteMonitor: http://monitoring-grafana.monitoring.svc.cluster.local/api/health
       - Uptime Kuma:
           icon: uptime-kuma
           description: Uptime checks
-          href: http://kuma.home.lan
+          href: https://kuma.lab.crimsonbadger.org
           siteMonitor: http://uptime-kuma.uptime-kuma.svc.cluster.local:3001/
       - Prometheus:
           icon: prometheus
           description: Metrics
+          href: https://prometheus.lab.crimsonbadger.org
           siteMonitor: http://monitoring-kube-prometheus-prometheus.monitoring.svc.cluster.local:9090/-/healthy
       - k3s MCP:
           icon: mdi-robot
@@ -147,27 +148,27 @@ data:
       - Agent office:
           icon: mdi-office-building
           description: 3D office with all my Claude agents
-          href: http://office.home.lan
+          href: https://office.lab.crimsonbadger.org
           siteMonitor: http://agent-office.agent-office.svc.cluster.local/healthz
       - Sonarr:
           icon: sonarr
           description: TV shows
-          href: http://sonarr.home.lan
+          href: https://sonarr.lab.crimsonbadger.org
           siteMonitor: http://sonarr.media.svc.cluster.local:8989/ping
       - Radarr:
           icon: radarr
           description: Movies
-          href: http://radarr.home.lan
+          href: https://radarr.lab.crimsonbadger.org
           siteMonitor: http://radarr.media.svc.cluster.local:7878/ping
       - Prowlarr:
           icon: prowlarr
           description: Indexers for Sonarr and Radarr
-          href: http://prowlarr.home.lan
+          href: https://prowlarr.lab.crimsonbadger.org
           siteMonitor: http://prowlarr.media.svc.cluster.local:9696/ping
       - qBittorrent:
           icon: qbittorrent
           description: Downloads, only through the VPN
-          href: http://qbittorrent.home.lan
+          href: https://qbittorrent.lab.crimsonbadger.org
           siteMonitor: http://qbittorrent.media.svc.cluster.local:8080/
       - Claude homelab:
           icon: claude-ai
@@ -337,7 +338,7 @@ data:
           widget:
             type: iframe
             name: Progress
-            src: http://progress.home.lan
+            src: https://progress.lab.crimsonbadger.org
 
     - Grafana:
       - Cluster:
@@ -345,13 +346,13 @@ data:
           widget:
             type: iframe
             name: Cluster
-            src: "http://grafana.home.lan/d/efa86fd1d0c121a26444b636a3f509a8/?kiosk&theme=dark&refresh=30s"
+            src: "https://grafana.lab.crimsonbadger.org/d/efa86fd1d0c121a26444b636a3f509a8/?kiosk&theme=dark&refresh=30s"
       - Nodes:
           id: dash-nodes
           widget:
             type: iframe
             name: Nodes
-            src: "http://grafana.home.lan/d/7d57716318ee0dddbac5a7f451fb7753/?kiosk&theme=dark&refresh=30s"
+            src: "https://grafana.lab.crimsonbadger.org/d/7d57716318ee0dddbac5a7f451fb7753/?kiosk&theme=dark&refresh=30s"
 
     - Agents:
       - Office:
@@ -359,4 +360,4 @@ data:
           widget:
             type: iframe
             name: Office
-            src: http://office.home.lan
+            src: https://office.lab.crimsonbadger.org

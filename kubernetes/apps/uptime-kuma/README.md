@@ -19,7 +19,7 @@ I first deployed it by hand with `kubectl apply`. It is now managed by [Argo CD]
 | **Ingress controller** | Traefik `3.8` (bundled with k3s) |
 | **Storage** | `local-path` StorageClass (bundled with k3s) |
 | **Deployed by** | Argo CD, automated sync from this folder on `main` |
-| **URL** | `http://kuma.home.lan` (lab network and tailnet only) |
+| **URL** | `https://kuma.lab.crimsonbadger.org` (lab network and tailnet only) |
 
 ---
 
@@ -27,8 +27,8 @@ I first deployed it by hand with `kubectl apply`. It is now managed by [Argo CD]
 
 ```mermaid
 flowchart TD
-    B["Browser<br/>kuma.home.lan"] -->|"DNS: OPNsense Unbound wildcard *.home.lan"| T["Traefik ingress controller<br/>ports 80/443 on every node"]
-    T -->|"Ingress rule: host kuma.home.lan"| S["Service uptime-kuma<br/>ClusterIP, port 3001"]
+    B["Browser<br/>kuma.lab.crimsonbadger.org"] -->|"DNS: OPNsense Unbound wildcard *.lab.crimsonbadger.org"| T["Traefik ingress controller<br/>ports 80/443 on every node"]
+    T -->|"Ingress rule: host kuma.lab.crimsonbadger.org"| S["Service uptime-kuma<br/>ClusterIP, port 3001"]
     S -->|"selector app=uptime-kuma"| P["Pod uptime-kuma<br/>Deployment, 1 replica, Recreate"]
     P -->|"volumeMount /app/data"| V["PVC uptime-kuma<br/>2Gi, ReadWriteOnce, local-path"]
 ```
@@ -76,7 +76,7 @@ kubectl get endpointslices -n uptime-kuma   # should list the pod IP on port 300
 Routing can be tested before any DNS exists by sending the hostname by hand. A `302` to `/setup-database` on first run means Traefik matched the rule and reached the app:
 
 ```bash
-curl -I -H "Host: kuma.home.lan" http://<node-ip>/
+curl -I -H "Host: kuma.lab.crimsonbadger.org" http://<node-ip>/
 ```
 
 ---
@@ -97,10 +97,10 @@ The hostname has to resolve to a node running Traefik. Two settings make that wo
 
 | Where | Setting | Effect |
 |---|---|---|
-| **OPNsense** (Unbound DNS, host override) | `*.home.lan` → the control-plane node's address | Every `.home.lan` name points at Traefik; a new app only needs an Ingress |
-| **Tailscale** (split DNS) | OPNsense as the nameserver, restricted to `home.lan` | Devices on the tailnet send `.home.lan` lookups to OPNsense |
+| **OPNsense** (Unbound DNS, host override) | `*.lab.crimsonbadger.org` and the old `*.home.lan` → the control-plane node's address | Every name under them points at Traefik; a new app only needs an Ingress |
+| **Tailscale** (split DNS) | OPNsense as the nameserver, restricted to `lab.crimsonbadger.org` and `home.lan` | Devices on the tailnet send lookups for both to OPNsense |
 
-`nslookup` on Windows bypasses the per-domain rule Tailscale installs and reports the name as missing. `ping kuma.home.lan` or a browser uses the normal resolver and works.
+`nslookup` on Windows bypasses the per-domain rule Tailscale installs and reports the name as missing. `ping kuma.lab.crimsonbadger.org` or a browser uses the normal resolver and works.
 
 ---
 
@@ -142,7 +142,6 @@ Each agent still had the control-plane node's old address saved. Updating `K3S_U
 
 - **Data is tied to one node.** With `local-path`, the pod can only run on the node holding its volume, and losing that node's disk loses the data. There are no backups yet.
 - **DNS points at a single node.** If that node is down the hostname stops working, even though Traefik listens on all three.
-- **HTTP only.** There is no TLS certificate on the Ingress.
 
 ---
 
@@ -150,7 +149,7 @@ Each agent still had the control-plane node's old address saved. Updating `K3S_U
 
 - [ ] Discord notifications for outages
 - [ ] Scrape Uptime Kuma's `/metrics` endpoint with Prometheus (ServiceMonitor) and add a Grafana dashboard
-- [ ] TLS with cert-manager
+- [x] TLS with cert-manager
 - [ ] Monitors for the cluster nodes, the Kubernetes API and OPNsense
 - [ ] A floating virtual IP for Traefik (kube-vip or MetalLB)
 - [ ] Replicated or NFS-backed storage, and backups

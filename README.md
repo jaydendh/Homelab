@@ -50,7 +50,7 @@ flowchart TD
     PVE --> TN["TrueNAS<br/>ZFS storage"]
     PVE --> JF["Jellyfin<br/>GPU transcoding"]
     PVE --> AI["ai<br/>chat page, local models"]
-    TR -.->|"ai.home.lan"| AI
+    TR -.->|"ai.lab.crimsonbadger.org"| AI
     subgraph K3S["k3s cluster: 3 x Dell OptiPlex 7040"]
         TR["Traefik<br/>ingress"]
         ARGO["Argo CD<br/>GitOps"]
@@ -124,7 +124,7 @@ Workloads on the cluster are deployed by [Argo CD](kubernetes/argocd/README.md),
 - It pulls from GitHub, so nothing outside the lab needs credentials for the cluster or a route into it.
 - Manual changes to managed objects are reverted to match Git, which keeps this repository an accurate record of what is running.
 
-Argo CD itself is installed with Helm and reached through Traefik at a `.home.lan` hostname.
+Argo CD itself is installed with Helm and reached through Traefik at a hostname under `lab.crimsonbadger.org`.
 
 ---
 
@@ -170,8 +170,9 @@ Each project below is deployed on this infrastructure. Some are documented in th
 | **Headlamp** | Kubernetes web UI, installed by Argo CD from the upstream Helm chart through a small wrapper chart | [kubernetes/apps/headlamp](kubernetes/apps/headlamp/README.md) |
 | **cert-manager** | Gets and renews TLS certificates from Let's Encrypt for the lab, installed by Argo CD from the upstream Helm chart through a small wrapper chart | [kubernetes/apps/cert-manager](kubernetes/apps/cert-manager/README.md) |
 | **https** | The wildcard certificate for `*.lab.crimsonbadger.org` and the Traefik setting that serves it, deployed by Argo CD from plain manifests | [kubernetes/apps/https](kubernetes/apps/https/README.md) |
-| **AI chat page** | Open WebUI and Ollama in a container on megatron, reached at `ai.home.lan` through a Service with no selector and a hand-made EndpointSlice | [kubernetes/apps/ai](kubernetes/apps/ai/README.md), [proxmox/ai](proxmox/ai/README.md) |
+| **AI chat page** | Open WebUI and Ollama in a container on megatron, reached at `ai.lab.crimsonbadger.org` through a Service with no selector and a hand-made EndpointSlice | [kubernetes/apps/ai](kubernetes/apps/ai/README.md), [proxmox/ai](proxmox/ai/README.md) |
 | **Media stack** | Prowlarr, Sonarr, Radarr and qBittorrent on k3s, downloading through a VPN into the TrueNAS share that Jellyfin plays from | [kubernetes/apps/media](kubernetes/apps/media/README.md) |
+| **Jellyfin address** | An `https` name for Jellyfin, which runs in its container on megatron, through a Service with no selector and a hand-made EndpointSlice | [kubernetes/apps/jellyfin](kubernetes/apps/jellyfin/README.md) |
 | **Monitoring Stack** | Prometheus + Grafana deployment, dashboards, and alert rules | [kubernetes/monitoring](kubernetes/monitoring/README.md) |
 | _more coming_ | | |
 

@@ -17,7 +17,7 @@ This is a guest on the [Proxmox host](../README.md), part of my [Homelab](../../
 | **Chat page** | Open WebUI `0.14.3`, port `8080` |
 | **GPU** | NVIDIA GeForce RTX 3090, 24 GB, shared with [Jellyfin](../jellyfin/README.md) |
 | **First model** | `gemma4:26b` |
-| **Address** | `http://ai.home.lan`, set up in [kubernetes/apps/ai](../../kubernetes/apps/ai/README.md) |
+| **Address** | `https://ai.lab.crimsonbadger.org`, set up in [kubernetes/apps/ai](../../kubernetes/apps/ai/README.md) |
 
 ---
 
@@ -98,7 +98,7 @@ The GPU mounts in the container's config are optional, so a missing card does no
 
 ```mermaid
 flowchart LR
-    B["Browser<br/>ai.home.lan"] --> T["Traefik<br/>in the cluster"]
+    B["Browser<br/>ai.lab.crimsonbadger.org"] --> T["Traefik<br/>in the cluster"]
     T -->|"port 8080"| W["Open WebUI"]
     W -->|"127.0.0.1:11434"| O["Ollama"]
     G["RTX 3090"] -.->|"runs the model"| O

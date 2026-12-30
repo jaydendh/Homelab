@@ -1,4 +1,4 @@
-# The agent office at http://office.home.lan: one pod. Who is in the office is in memory;
+# The agent office at https://office.lab.crimsonbadger.org: one pod. Who is in the office is in memory;
 # the looks I chose are in /data/looks.json, on a volume (pvc.yaml).
 #
 # Needs a Secret that is NOT in Git. new-token.ps1 (in images/agent-office/hook/)
@@ -36,7 +36,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: agent-office
-          image: ghcr.io/jaydendh/agent-office:0.2.1
+          image: ghcr.io/jaydendh/agent-office:0.2.2
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
@@ -49,6 +49,9 @@ spec:
                   key: OFFICE_TOKEN
             - name: LOOKS_FILE
               value: /data/looks.json
+            # The pages that may show the office in a frame: the homepage, by its new and its old name
+            - name: FRAMED_BY
+              value: "https://home.lab.crimsonbadger.org http://home.home.lan"
           readinessProbe:
             httpGet:
               path: /healthz

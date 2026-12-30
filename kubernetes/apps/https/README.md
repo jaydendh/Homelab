@@ -2,7 +2,7 @@
 
 > One wildcard certificate from Let's Encrypt for `*.lab.crimsonbadger.org`, and Traefik serving it for every Ingress. Deployed by Argo CD from this folder.
 
-This project is part of my [Homelab](../../../README.md). It's the second step towards HTTPS: [cert-manager](../cert-manager/README.md) is already running, this folder asks it for the certificate. The apps get their new names in the next step.
+This project is part of my [Homelab](../../../README.md). It's the second step towards HTTPS: [cert-manager](../cert-manager/README.md) is already running, this folder asks it for the certificate. The apps answer to `<app>.lab.crimsonbadger.org`, and to their old `home.lan` names until those go.
 
 ---
 
@@ -97,6 +97,7 @@ Deleting this folder removes nothing from the cluster. The [ApplicationSet](../.
 
 ## ⚠️ Known Limitations
 
-- **Nothing uses the new names yet.** The apps get `*.lab.crimsonbadger.org` hosts in the next step, next to the old `home.lan` ones.
+- **`http` still works.** The old `home.lan` names answer without a certificate that fits them, and `http` does not send people on to `https` yet.
+- **Not covered:** the pages of OPNsense, Proxmox and TrueNAS, which have their own, and the k3s MCP server, whose name is in its own repository.
 - **It needs a manual first step.** Without the Secret, the certificate stays unready.
 - **The certificate is listed in public logs** as `*.lab.crimsonbadger.org`. Single app names are not.

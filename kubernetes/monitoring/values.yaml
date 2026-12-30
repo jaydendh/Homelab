@@ -18,10 +18,12 @@ grafana:
     enabled: true
     ingressClassName: traefik
     hosts:
+      - grafana.lab.crimsonbadger.org
+      # The old name, until everything has moved to https
       - grafana.home.lan
   grafana.ini:
     server:
-      root_url: http://grafana.home.lan
+      root_url: https://grafana.lab.crimsonbadger.org
     security:
       # Lets the homepage show dashboards inside its own page.
       allow_embedding: true
@@ -49,7 +51,16 @@ prometheus:
   service:
     type: NodePort
     nodePort: 31939
+  # The same page by name and over https. It has no login, like the node port.
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+    hosts:
+      - prometheus.lab.crimsonbadger.org
+    paths:
+      - /
   prometheusSpec:
+    externalUrl: https://prometheus.lab.crimsonbadger.org
     retention: 15d
     storageSpec:
       volumeClaimTemplate:

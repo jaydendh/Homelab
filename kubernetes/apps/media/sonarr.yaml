@@ -126,6 +126,17 @@ metadata:
 spec:
   ingressClassName: traefik
   rules:
+    - host: sonarr.lab.crimsonbadger.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: sonarr
+                port:
+                  number: 8989
+    # The old name, until everything has moved to https
     - host: sonarr.home.lan
       http:
         paths:

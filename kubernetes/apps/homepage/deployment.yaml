@@ -1,4 +1,4 @@
-# The homepage at http://home.home.lan. Its configuration is the ConfigMap "homepage".
+# The homepage at https://home.lab.crimsonbadger.org. Its configuration is the ConfigMap "homepage".
 #
 # Optional Secret that is NOT in Git, with the addresses that must stay private
 # (create it once with kubectl, then restart the pod so it is read):
@@ -46,9 +46,9 @@ spec:
                 fieldRef:
                   fieldPath: status.podIP
             # Homepage refuses any host it doesn't know. The pod's own address is
-            # for the probes, home.home.lan for the browser.
+            # for the probes, the two others for the browser (home.home.lan is the old name).
             - name: HOMEPAGE_ALLOWED_HOSTS
-              value: "$(MY_POD_IP):3000,home.home.lan"
+              value: "$(MY_POD_IP):3000,home.lab.crimsonbadger.org,home.home.lan"
             - name: LOG_TARGETS
               value: stdout
           envFrom:

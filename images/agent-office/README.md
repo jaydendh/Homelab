@@ -42,7 +42,7 @@ This is the code. How it runs in the lab (manifests, the Secret, adding agents, 
 | `GET /healthz` | Kubernetes | `{"status":"ok"}` |
 | `GET /` | Browser | The page. Files it needs are under `/static`. Both say `Cache-Control: no-cache`, so after an update the browser never mixes old and new files |
 
-The server needs the environment variable `OFFICE_TOKEN` and stops at start-up without it. The environment variable `LOOKS_FILE` is the path of the file that keeps the looks; without it (or empty) looks are only in memory.
+The server needs the environment variable `OFFICE_TOKEN` and stops at start-up without it. The environment variable `LOOKS_FILE` is the path of the file that keeps the looks; without it (or empty) looks are only in memory. The environment variable `FRAMED_BY` lists the pages that may show the office in a frame, with spaces between them; each one is `http://` or `https://` and a host name, and the server stops at start-up if one is not. Without it no other page may.
 
 ## 🎨 Looks
 
@@ -57,7 +57,7 @@ Every person has a look by default (from the agent's file, or from the name). Th
 - Answers: 204 saved, 404 nobody of that name is in the office on that machine (a team agent, somebody there now, `claude` on a machine that has a team or somebody, or a name that already has a saved look), 413 body over 1 KB, 422 not a valid look, 503 it could not be written to the disk (nothing changed).
 - **No token.** Anybody who can reach the office can change a look, but only from these lists and only for somebody the office knows. Another website can't do it from my browser: a `PUT` with a JSON body from another origin needs a permission that this server never gives.
 - **The file.** `LOOKS_FILE` holds `{"version": 1, "looks": [...]}`. A save writes a temporary file next to it and then replaces it, so a crash can't leave half a file. At most 200 looks are kept: the one that was changed longest ago goes. A missing file is fine. Entries that aren't valid are skipped. A file that isn't a looks file is renamed to `looks.json.bad` (with a line in the log), the office starts without looks, and the next save doesn't destroy it. If the file can't be written, the office still works and a save answers 503.
-- **Back to default without the form:** send `"look": null`, for example in Git Bash `curl -X PUT -H 'Content-Type: application/json' -d '{"machine":"homelab","name":"scout","look":null}' http://office.home.lan/api/look`.
+- **Back to default without the form:** send `"look": null`, for example in Git Bash `curl -X PUT -H 'Content-Type: application/json' -d '{"machine":"homelab","name":"scout","look":null}' https://office.lab.crimsonbadger.org/api/look`.
 - The server runs one worker, and the route is `async`, so it runs in the event loop and nothing else changes the looks meanwhile. The short file write inside it is on purpose.
 
 ---
@@ -100,7 +100,7 @@ The tests of the page also check the rooms in `look/`, the breaks and the places
 The image check is a bash script. On Windows, run it in **Git Bash**: `bash` in an ordinary PowerShell window is the one from WSL, which can't see Docker Desktop the same way.
 
 ```bash
-bash test.sh ghcr.io/jaydendh/agent-office:0.2.1
+bash test.sh ghcr.io/jaydendh/agent-office:0.2.2
 ```
 
 `test.sh` needs Docker and `curl`. It runs the image with user 1000, a read-only root (only `/tmp` and a mounted folder for `/data` can be written), no capabilities and 128 MB, and checks that:
@@ -119,7 +119,7 @@ It ends with `all checks passed`.
 ## 📦 Build it
 
 ```bash
-docker build --platform linux/amd64 -t ghcr.io/jaydendh/agent-office:0.2.1 .
+docker build --platform linux/amd64 -t ghcr.io/jaydendh/agent-office:0.2.2 .
 ```
 
 The image runs one uvicorn worker, because who is in the office is in memory (and a second worker would write the looks file too), and `--timeout-graceful-shutdown 2`, because an open stream never ends by itself. Pushing the image is a separate step, done by me.

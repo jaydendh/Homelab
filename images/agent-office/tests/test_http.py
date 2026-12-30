@@ -46,10 +46,34 @@ def test_healthz(client):
     assert r.json() == {"status": "ok"}
 
 
-def test_index_has_csp(client):
-    r = client.get("/")
+@pytest.mark.parametrize("value, parents", [
+    (None, ""),
+    ("", ""),
+    ("https://home.example.org", " https://home.example.org"),
+    (" https://home.example.org  http://home.example.lan ", " https://home.example.org http://home.example.lan"),
+])
+def test_index_csp_names_the_pages_that_may_frame_it(monkeypatch, value, parents):
+    monkeypatch.setenv("OFFICE_TOKEN", TOKEN)
+    if value is None:
+        monkeypatch.delenv("FRAMED_BY", raising=False)
+    else:
+        monkeypatch.setenv("FRAMED_BY", value)
+    with TestClient(create_app()) as c:
+        r = c.get("/")
     assert r.status_code == 200
-    assert r.headers["content-security-policy"] == "default-src 'self'; frame-ancestors 'self' http://home.home.lan"
+    assert r.headers["content-security-policy"] == "default-src 'self'; frame-ancestors 'self'" + parents
+
+
+@pytest.mark.parametrize("value", [
+    "home.example.org", "*", "https://*", "https://", "https://a.example/path", "ftp://a.example",
+    "https://a.example; script-src *", "https://a.example,https://b.example", "https://ok.example home",
+])
+def test_a_broken_framed_by_stops_startup(monkeypatch, value):
+    monkeypatch.setenv("OFFICE_TOKEN", TOKEN)
+    monkeypatch.setenv("FRAMED_BY", value)
+    with pytest.raises(RuntimeError, match="FRAMED_BY"):
+        with TestClient(create_app()):
+            pass
 
 
 def test_people_needs_no_token(client):

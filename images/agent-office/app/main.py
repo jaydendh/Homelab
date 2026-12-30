@@ -4,6 +4,7 @@ import asyncio
 import json
 import mimetypes
 import os
+import re
 import secrets
 import time
 from contextlib import asynccontextmanager
@@ -18,7 +19,8 @@ from app.looks import LookChange, Looks
 from app.office import Event, Office, Team
 
 STATIC = Path(__file__).parent / "static"
-CSP = "default-src 'self'; frame-ancestors 'self' http://home.home.lan"
+CSP = "default-src 'self'; frame-ancestors 'self'"
+PARENT = re.compile(r"https?://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?")
 EVENT_LIMIT = 4096
 TEAM_LIMIT = 16384
 LOOK_LIMIT = 1024
@@ -104,6 +106,16 @@ def parse(model: type[BaseModel], body: bytes):
         raise HTTPException(status_code=422, detail=detail)
 
 
+def policy(framed_by: str) -> str:
+    """The page's policy. framed_by lists the pages that may show it in a frame, with spaces."""
+    parents = framed_by.split()
+    for parent in parents:
+        # Only a plain address: anything else could widen the policy or add rules to it.
+        if not PARENT.fullmatch(parent):
+            raise RuntimeError(f"FRAMED_BY: not http:// or https:// and a host name: {parent!r}")
+    return " ".join([CSP, *parents])
+
+
 def create_app(office: Office | None = None) -> FastAPI:
     office = office or Office(looks=Looks(os.environ.get("LOOKS_FILE", "")))
 
@@ -113,6 +125,7 @@ def create_app(office: Office | None = None) -> FastAPI:
         if not token:
             raise RuntimeError("OFFICE_TOKEN is missing or empty")
         app.state.token = token.encode()
+        app.state.policy = policy(os.environ.get("FRAMED_BY", ""))
         yield
 
     app = FastAPI(title="Agent office", lifespan=lifespan,
@@ -174,7 +187,7 @@ def create_app(office: Office | None = None) -> FastAPI:
 
     @app.get("/")
     def index() -> FileResponse:
-        return FileResponse(STATIC / "index.html", headers={"Content-Security-Policy": CSP})
+        return FileResponse(STATIC / "index.html", headers={"Content-Security-Policy": app.state.policy})
 
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     app.add_middleware(no_cache)

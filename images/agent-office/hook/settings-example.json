@@ -9,7 +9,7 @@
             "args": [
               "C:/Users/YOU/.claude/agent-office/office-hook.mjs",
               "--url",
-              "http://office.home.lan",
+              "https://office.lab.crimsonbadger.org",
               "--machine",
               "pc",
               "--token-file",
@@ -29,7 +29,7 @@
             "args": [
               "C:/Users/YOU/.claude/agent-office/office-hook.mjs",
               "--url",
-              "http://office.home.lan",
+              "https://office.lab.crimsonbadger.org",
               "--machine",
               "pc",
               "--token-file",
@@ -49,7 +49,7 @@
             "args": [
               "C:/Users/YOU/.claude/agent-office/office-hook.mjs",
               "--url",
-              "http://office.home.lan",
+              "https://office.lab.crimsonbadger.org",
               "--machine",
               "pc",
               "--token-file",
@@ -69,7 +69,7 @@
             "args": [
               "C:/Users/YOU/.claude/agent-office/office-hook.mjs",
               "--url",
-              "http://office.home.lan",
+              "https://office.lab.crimsonbadger.org",
               "--machine",
               "pc",
               "--token-file",
@@ -89,7 +89,7 @@
             "args": [
               "C:/Users/YOU/.claude/agent-office/office-hook.mjs",
               "--url",
-              "http://office.home.lan",
+              "https://office.lab.crimsonbadger.org",
               "--machine",
               "pc",
               "--token-file",
@@ -109,7 +109,7 @@
             "args": [
               "C:/Users/YOU/.claude/agent-office/office-hook.mjs",
               "--url",
-              "http://office.home.lan",
+              "https://office.lab.crimsonbadger.org",
               "--machine",
               "pc",
               "--token-file",
@@ -129,7 +129,7 @@
             "args": [
               "C:/Users/YOU/.claude/agent-office/office-hook.mjs",
               "--url",
-              "http://office.home.lan",
+              "https://office.lab.crimsonbadger.org",
               "--machine",
               "pc",
               "--token-file",
@@ -150,7 +150,7 @@
             "args": [
               "C:/Users/YOU/.claude/agent-office/office-hook.mjs",
               "--url",
-              "http://office.home.lan",
+              "https://office.lab.crimsonbadger.org",
               "--machine",
               "pc",
               "--token-file",
@@ -170,7 +170,7 @@
             "args": [
               "C:/Users/YOU/.claude/agent-office/office-hook.mjs",
               "--url",
-              "http://office.home.lan",
+              "https://office.lab.crimsonbadger.org",
               "--machine",
               "pc",
               "--token-file",
@@ -190,7 +190,7 @@
             "args": [
               "C:/Users/YOU/.claude/agent-office/office-hook.mjs",
               "--url",
-              "http://office.home.lan",
+              "https://office.lab.crimsonbadger.org",
               "--machine",
               "pc",
               "--token-file",
@@ -210,7 +210,7 @@
             "args": [
               "C:/Users/YOU/.claude/agent-office/office-hook.mjs",
               "--url",
-              "http://office.home.lan",
+              "https://office.lab.crimsonbadger.org",
               "--machine",
               "pc",
               "--token-file",
@@ -230,7 +230,7 @@
             "args": [
               "C:/Users/YOU/.claude/agent-office/office-hook.mjs",
               "--url",
-              "http://office.home.lan",
+              "https://office.lab.crimsonbadger.org",
               "--machine",
               "pc",
               "--token-file",
@@ -250,7 +250,7 @@
             "args": [
               "C:/Users/YOU/.claude/agent-office/office-hook.mjs",
               "--url",
-              "http://office.home.lan",
+              "https://office.lab.crimsonbadger.org",
               "--machine",
               "pc",
               "--token-file",

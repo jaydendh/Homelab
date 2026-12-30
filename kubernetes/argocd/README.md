@@ -16,7 +16,7 @@ This project is part of my [Homelab](../../README.md). It follows the [Uptime Ku
 | **Argo CD** | `v3.5.4` |
 | **Installed with** | Helm `v4.3.0`, chart `argo/argo-cd` `10.10.2` |
 | **Namespace** | `argocd` |
-| **URL** | `http://argocd.home.lan` (lab network and tailnet only) |
+| **URL** | `https://argocd.lab.crimsonbadger.org` (lab network and tailnet only) |
 | **Managing** | [kubernetes/apps/uptime-kuma](../apps/uptime-kuma) |
 
 ---
@@ -73,7 +73,7 @@ This gave a working Argo CD as release revision 1, but with only `ClusterIP` Ser
 
 ```yaml
 global:
-  domain: argocd.home.lan
+  domain: argocd.lab.crimsonbadger.org
 
 configs:
   params:
@@ -83,12 +83,16 @@ server:
   ingress:
     enabled: true
     ingressClassName: traefik
+    # The old name, until everything has moved to https
+    extraHosts:
+      - name: argocd.home.lan
 ```
 
 | Setting | Why |
 |---|---|
 | `global.domain` | The hostname for the web interface; the chart uses it as the Ingress host |
 | `server.ingress.enabled` | Creates the Ingress, which is off by default |
+| `server.ingress.extraHosts` | Keeps the old name working next to the new one |
 | `server.ingress.ingressClassName` | Hands the Ingress to Traefik, the controller bundled with k3s |
 | `configs.params."server.insecure"` | Makes the server speak plain HTTP. By default it serves HTTPS and redirects HTTP to it, which loops when Traefik talks HTTP to it |
 
@@ -106,7 +110,7 @@ REVISION  STATUS      CHART            DESCRIPTION
 2         deployed    argo-cd-10.10.2  Upgrade complete
 ```
 
-The hostname needed no DNS change, because OPNsense already resolves `*.home.lan` to the cluster (see the [DNS section](../apps/uptime-kuma/README.md#-dns) of the Uptime Kuma project).
+The hostname needed no DNS change, because OPNsense resolves every name under `lab.crimsonbadger.org` (and `home.lan`) to the cluster (see the [DNS section](../apps/uptime-kuma/README.md#-dns) of the Uptime Kuma project).
 
 ### 5. First login
 

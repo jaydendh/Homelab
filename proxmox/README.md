@@ -64,4 +64,4 @@ Proxmox can run a guest either way, and the guests here show when each fits.
 
 - [ ] Record each guest's allocated cores, memory and disk
 - [ ] Back up guest configurations and schedule VM backups
-- [ ] Hostnames for the Proxmox, TrueNAS and Jellyfin interfaces under `.home.lan`
+- [ ] Hostnames and certificates for the Proxmox and TrueNAS interfaces (Jellyfin has one: `jellyfin.lab.crimsonbadger.org`)
