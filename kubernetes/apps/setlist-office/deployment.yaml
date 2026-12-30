@@ -1,0 +1,78 @@
+# setlist-bot: asks Setlist how its sync is going and shows it in the agent office.
+# Two Secrets are NOT in Git, and the pod starts without them: "setlist-office" (keys: url, client-id
+# and client-secret) and "agent-office-token" (key: OFFICE_TOKEN). The README tells how to create them.
+# The program reads the files again every minute, so a new Secret needs no restart.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: setlist-office
+  namespace: setlist-office
+  labels:
+    app: setlist-office
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate   # two bots would walk through each other
+  selector:
+    matchLabels:
+      app: setlist-office
+  template:
+    metadata:
+      labels:
+        app: setlist-office
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 15
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000   # so that user 1000 can read the Secrets' files
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: bot
+          image: node:24.24.0-alpine3.25@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
+          imagePullPolicy: IfNotPresent
+          command: [node, /app/bot.mjs]
+          env:
+            - name: OFFICE_URL
+              value: http://agent-office.agent-office.svc.cluster.local
+          # No probes on purpose: it serves nothing, and Kubernetes restarts it if it stops.
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 48Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: code
+              mountPath: /app
+              readOnly: true
+            # Whole folders, not subPath: a mounted Secret only updates when it is a folder.
+            - name: secret
+              mountPath: /secret
+              readOnly: true
+            - name: office-token
+              mountPath: /office
+              readOnly: true
+      volumes:
+        - name: code
+          configMap:
+            name: setlist-office-code
+        - name: secret
+          secret:
+            secretName: setlist-office
+            optional: true
+            defaultMode: 0440   # owner and group (1000) can read, nobody else
+        - name: office-token
+          secret:
+            secretName: agent-office-token
+            optional: true
+            defaultMode: 0440
