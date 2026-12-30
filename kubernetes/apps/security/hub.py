@@ -404,7 +404,7 @@ class Hub:
                 self.store.set(f"asked {a}", True)
             return True
         if what == "discord-test":
-            return self.discord.tell("alerts", "Herald", "Hello from the security hub", "This is a test. Alerts will show up here.")
+            return self.discord.test()
         raise ValueError("what")
 
 

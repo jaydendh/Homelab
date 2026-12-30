@@ -103,6 +103,14 @@ class Discord:
     def __init__(self, folder, store, page="", send=None):
         self.folder, self.store, self.page, self.post = folder, store, page, send or self._post
 
+    WHAT = {"alerts": "High and critical alerts show up here.", "findings": "New critical weak spots show up here.",
+            "daily": "The daily report shows up here at 8:00.", "agents": "My agents write here when they wait for me."}
+
+    def test(self):
+        """One message to each channel that has a webhook of its own, so that a mixed-up one is easy to see."""
+        own = [c for c in self.CHANNELS if self.hook(c) and (c == "alerts" or self.hook(c) != self.hook("alerts"))]
+        return any([self.tell(c, "Herald", f"Test for #{c}", self.WHAT[c]) for c in own])
+
     def hook(self, channel):
         """A missing channel falls back to `alerts`, so one webhook is enough to start with."""
         for name in (channel, "alerts"):

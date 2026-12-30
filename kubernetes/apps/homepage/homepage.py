@@ -59,11 +59,12 @@ TOP = 7                       # namespaces with a colour of their own; the rest 
 FILES = {
     "/": ("page", "index.html", "text/html; charset=utf-8"),
     **{f"/page/{n}": ("page", n, "text/css; charset=utf-8" if n.endswith(".css") else "text/javascript; charset=utf-8")
-       for n in ("home.css", "home.js", "dom.js", "dashboard.js", "media.js", "updates.js", "ai.js", "security.js", "setlist.js", "charts.js", "cells.js", "office.js", "laptop.js", "crowd.js", "plan.js", "looks.js", "scene.js", "people.js", "blood.js")},
+       for n in ("home.css", "home.js", "dom.js", "dashboard.js", "media.js", "updates.js", "ai.js", "security.js", "setlist.js", "charts.js", "cells.js", "office.js", "laptop.js", "crowd.js", "plan.js", "looks.js", "scene.js", "people.js", "blood.js", "sky.js")},
     **{f"/vendor/{n}": ("vendor", n, "text/javascript; charset=utf-8")
        for n in ("three.js", "BufferGeometryUtils.js", "RoundedBoxGeometry.js", "RoomEnvironment.js")},
     "/vendor/archivo.woff2": ("vendor", "archivo.woff2", "font/woff2"),
-    **{f"/scenes/{n}.webp": ("scenes", f"{n}.webp", "image/webp") for n in ("saturn", "hull", "eclipse", "orbit", "hole", "comet", "dawn")},
+    **{f"/scenes/{n}.webp": ("scenes", f"{n}.webp", "image/webp") for n in ("saturn", "hull", "eclipse", "orbit", "hole", "comet", "dawn",
+                                                                                    "hull-map", "eclipse-map", "hole-map", "comet-map", "dawn-map")},
     "/vendor/LICENSES.txt": ("vendor", "LICENSES.txt", "text/plain; charset=utf-8"),
 }
 HEADERS = {

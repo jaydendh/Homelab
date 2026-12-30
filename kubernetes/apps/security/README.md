@@ -78,7 +78,7 @@ For the open ports, list the machines, one on each line: `name address`, then `p
 
 ### 2. Discord
 
-1. Make the server, and four text channels: `alerts`, `findings`, `daily`, `agents`. One is enough to start: whatever has no channel of its own goes to `alerts`.
+1. Make a private category **Homelab** with four text channels: `alerts`, `findings`, `daily`, `agents`. One is enough to start: whatever has no channel of its own goes to `alerts`.
 2. For each channel: **Edit Channel > Integrations > Webhooks > New Webhook > Copy Webhook URL**.
 3. Run this. An address I leave empty is skipped:
 
@@ -94,7 +94,7 @@ For the open ports, list the machines, one on each line: `name address`, then `p
 }
 ```
 
-Then press **Send a test** in the Security tab.
+Then press **Send a test** in the Security tab. Each channel with a webhook of its own gets one message that says what belongs there.
 
 | Channel | Gets |
 |---|---|
@@ -103,7 +103,7 @@ Then press **Send a test** in the Security tab.
 | `daily` | Herald's report |
 | `agents` | "I am waiting for you", from my other agents |
 
-To hear only the urgent ones on my phone, mute the other channels.
+To hear only the urgent ones on my phone: set the server to **Only @mentions**, and `alerts` and `agents` to **All Messages**.
 
 ### 3. The collectors
 

@@ -23,6 +23,8 @@ spec:
     metadata:
       labels:
         app: security
+      annotations:
+        security/program: "2"   # one higher after a change to the program: Argo CD then starts a new pod
     spec:
       serviceAccountName: security
       enableServiceLinks: false

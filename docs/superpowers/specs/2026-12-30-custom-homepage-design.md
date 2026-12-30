@@ -67,7 +67,7 @@ Every part stands alone: one that fails is `null` with a reason, and the others 
 
 ### The look
 
-Dark and cinematic, after four studio websites I like: a full picture behind each tab, one very large title, small text, and thin lines instead of boxes. The picture goes almost black once the numbers scroll over it, so they stay easy to read. The pictures are drawn by our own programs, not taken from those websites, and the pages still work without them.
+Dark and cinematic, after four studio websites I like: a full picture behind each tab, one very large title, small text, and thin lines instead of boxes. The picture goes almost black once the numbers scroll over it, so they stay easy to read. The pictures are drawn by our own programs, not taken from those websites, and the pages still work without them. On a computer with a real graphics card each picture moves slowly: rings, clouds, water, the disc of the black hole. It stays still when somebody prefers less motion.
 
 ### Media, Updates and AI
 

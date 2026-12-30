@@ -26,6 +26,7 @@ This project is part of my [Homelab](../../../README.md). The design is in [2026
 | Security | The [security hub](../security/README.md), behind its own password: weak spots to review, alerts, and a chat with the agents that look for them |
 | Setlist | This week's tasks from my task app, and how the week is going. To change one, it leads to Setlist |
 | Agent office | A building with an office for each agent. A click shows what an agent does and has done, and lets me change its look and name. A click on its laptop shows the commands it runs |
+| Trading bot, YouTube Shorts | "Coming soon", until they exist |
 
 ---
 
@@ -56,9 +57,9 @@ This project is part of my [Homelab](../../../README.md). The design is in [2026
 - **A service, a machine or an agent's title:** [site.json](site.json). A service has a `host` (the first part of its name in the lab) or a `url`, and a `check` when it can be asked.
 - **An app on the Updates tab:** the list `updates` in [site.json](site.json): the image as Kubernetes knows it, where the newest version is (`hub` for Docker Hub, `notes` for GitHub), and the `file` that holds the version, or a `tip` when I update it by hand.
 - **Where the links go:** the variable `LINKS` in [deployment.yaml](deployment.yaml). It is `http://{}.home.lan` now, and becomes `https://{}.lab.crimsonbadger.org`. Services marked `lab_only` have no old name, so they have no link until then.
-- **The pictures behind the tabs:** [scenes/](scenes). I drew them with small programs of my own, in [scenes/source/](scenes/source), so nothing in them belongs to somebody else. Which tab has which one is the list `SCENES` in [home.js](page/home.js).
+- **The pictures behind the tabs:** [scenes/](scenes). I drew them with small programs of my own, in [scenes/source/](scenes/source), so nothing in them belongs to somebody else. Which tab has which one is the list `SCENES` in [home.js](page/home.js). What moves in each one is in [sky.js](page/sky.js), which starts from the still picture and a hidden map of it (`*-map.webp`: how near things are, where the water is, where the light goes).
 - **The page:** the files in [page/](page). The pod sees a change within a couple of minutes, without a restart.
-- **After a change to `homepage.py`, `tabs.py` or `site.json`**, delete the pod once: `kubectl -n homepage delete pod -l app=homepage`
+- **After a change to `homepage.py`, `tabs.py` or `site.json`**, make the number `homepage/program` in [deployment.yaml](deployment.yaml) one higher in the same change. Argo CD then starts a new pod. By hand: `kubectl -n homepage delete pod -l app=homepage`
 
 ---
 
@@ -181,5 +182,6 @@ kubectl delete clusterrole/homepage clusterrolebinding/homepage
 - **Only the security agents are counted** on the AI tab. My own chats are not, but the graphs of the card include them.
 - **Memory only.** After a restart the steps of agents who left are gone, and looks are back once a browser that knows them opens the page.
 - **A big office is heavy.** With 40 agents it draws about 1.5 million triangles. The page lowers its sharpness when the computer is too slow. Without WebGL the list and the profiles still work.
+- **The pictures only move with a real graphics card.** Otherwise, or when the computer asks for less motion, or is too slow for it, the still picture stays. Nothing is drawn while the tab is hidden or scrolled far down.
 - **Setlist has no check.** It asks for a sign-in, so a check from here would only reach Cloudflare.
 - **One copy.** If the pod restarts, the page is away for a few seconds.

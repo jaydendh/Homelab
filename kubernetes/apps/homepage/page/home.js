@@ -7,6 +7,7 @@ import { media as mediaTab, startMedia } from "./media.js";
 import { startUpdates, updates } from "./updates.js";
 import { security, startSecurity } from "./security.js";
 import { setlist, week } from "./setlist.js";
+import { moves, rest, sky } from "./sky.js";
 
 const EVERY = 15000;
 let status = null, asked = false;
@@ -46,7 +47,7 @@ const mean = (list) => (list.length ? list.reduce((a, b) => a + b, 0) / list.len
 
 function overview() {
   const found = issues(), c = status?.cluster;
-  const head = !asked ? "Asking the lab" : !found.length ? (c ? "All good" : "Asking the lab") : found.length === 1 ? `All good, except ${found[0].name}` : `${found.length} things need a look`;
+  const head = !asked ? "Asking the lab" : !found.length ? (c ? "Overview" : "Asking the lab") : found.length === 1 ? `${found[0].name[0].toUpperCase()}${found[0].name.slice(1)} ${found[0].name.startsWith("the numbers") ? "need" : "needs"} a look` : `${found.length} things need a look`;
   $("#headline").textContent = head;
   $("#headline").classList.toggle("long", head.length > 14);
   document.title = found.length ? `(${found.length}) Homelab` : "Homelab";
@@ -113,16 +114,19 @@ function services() {
 // ---- the picture behind a tab ----
 
 // tab -> picture, and which part of it stays in sight on a narrow screen
-const SCENES = { overview: ["saturn", 34], dashboard: ["hull", 24], media: ["eclipse", 66], updates: ["orbit", 36], ai: ["hole", 66], security: ["comet", 26], setlist: ["dawn", 60], office: ["orbit", 36] };
+const SCENES = { overview: ["saturn", 34], dashboard: ["hull", 24], media: ["eclipse", 66], updates: ["orbit", 36], ai: ["hole", 66], security: ["comet", 26], setlist: ["dawn", 60], office: ["orbit", 36], trading: ["hull", 24], shorts: ["dawn", 60] };
 function scene(page) {
-  const box = $("#scene"), [name, at] = SCENES[page], old = box.lastElementChild;
+  const box = $("#scene > div"), [name, at] = SCENES[page], old = box.lastElementChild;
   if (old?.dataset.name === name) return;
+  rest();
+  box.classList.toggle("moves", moves());
   const img = new Image();
   img.dataset.name = name;
   img.alt = "";
   img.style.setProperty("--at", `${at}%`);
   img.onload = () => requestAnimationFrame(() => {
     img.classList.add("on");
+    if (img === box.lastElementChild) sky(box, img, name, at, `/scenes/${name}-map.webp`);
     setTimeout(() => { while (box.firstElementChild !== img && img.isConnected) box.firstElementChild.remove(); }, 1200);
   });
   img.src = `/scenes/${name}.webp`;
@@ -168,7 +172,7 @@ tick();
 setInterval(tick, 5000);
 
 function route() {
-  const hash = location.hash.slice(1), page = ["dashboard", "media", "updates", "ai", "security", "setlist", "office"].includes(hash) ? hash : "overview";
+  const hash = location.hash.slice(1), page = ["dashboard", "media", "updates", "ai", "security", "setlist", "office", "trading", "shorts"].includes(hash) ? hash : "overview";
   for (const v of $$(".view")) v.hidden = v.id !== page;
   for (const a of $$(".tabs nav a")) a.hash === `#${page}` ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
   dashboard(status, health(status?.cluster));
