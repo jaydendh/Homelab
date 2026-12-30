@@ -2,6 +2,9 @@
 import { dashboard, startDashboard } from "./dashboard.js";
 import { $, $$, ago, bar, fill, get, html, moment, plural, row } from "./dom.js";
 import { startOffice } from "./office.js";
+import { ai, startAi } from "./ai.js";
+import { media as mediaTab, startMedia } from "./media.js";
+import { startUpdates, updates } from "./updates.js";
 import { security, startSecurity } from "./security.js";
 import { setlist, week } from "./setlist.js";
 
@@ -65,7 +68,7 @@ function overview() {
   place("#pve", service("proxmox").up ?? (inPlace("proxmox").some((m) => m.load) || guests.some((g) => g.up) ? true : null));
 
   fill($("#changes"), status.changes ? html`${status.changes.slice(0, 3).map((x) => html`<li><a class="row" href="${x.url}"><b>${x.title}</b><small>${moment(Date.parse(x.at))}</small></a></li>`)}` : html`<li class="sub">GitHub has not answered yet</li>`);
-  fill($("#media"), media());
+  fill($("#playing"), media());
   fill($("#roadmap"), html`${roadmap()}${week(status)}`);
 }
 
@@ -165,18 +168,26 @@ tick();
 setInterval(tick, 5000);
 
 function route() {
-  const hash = location.hash.slice(1), page = ["dashboard", "security", "setlist", "office"].includes(hash) ? hash : "overview";
+  const hash = location.hash.slice(1), page = ["dashboard", "media", "updates", "ai", "security", "setlist", "office"].includes(hash) ? hash : "overview";
   for (const v of $$(".view")) v.hidden = v.id !== page;
   for (const a of $$(".tabs nav a")) a.hash === `#${page}` ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
   dashboard(status, health(status?.cluster));
+  mediaTab(page === "media");
+  updates(page === "updates");
+  ai(page === "ai");
   security(page === "security");
   if (page === "overview") wires();
+  const here = $(".tabs nav [aria-current]"), bar = here.parentElement;  // eight tabs do not fit on a phone
+  bar.scrollLeft = here.offsetLeft - (bar.clientWidth - here.offsetWidth) / 2;
   scrollTo(0, 0);
 }
 addEventListener("hashchange", route);
 new ResizeObserver(wires).observe($(".canvas"));
 document.fonts?.ready.then(wires);
 startDashboard();
+startMedia();
+startUpdates();
+startAi();
 startSecurity();
 route();
 ask();

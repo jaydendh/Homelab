@@ -61,6 +61,8 @@ The hub runs without any of this and shows what is missing. All of it is in Secr
 
 The AI key is from the AI chat page. Turn on **Settings > Authentication > API Keys** as the administrator, then make one under **Settings > Profile > API keys**. A separate account for the agents is best: it needs the **API Keys** permission and access to `gemma4:26b`. An account has one key, and a new key replaces it.
 
+The AI tab of the homepage uses the same key to show the models. Which model is on the card right now is only told to an administrator. Without that right, the tab leaves it out. I prefer that to giving the agents an administrator's key.
+
 For the open ports, list the machines, one on each line: `name address`, then `public` if the internet can reach it, or `nas` if it shares files on purpose. Press Enter on an empty line to end. Only my own machines.
 
 ```powershell
@@ -161,6 +163,7 @@ This program knows every weak spot of the lab, so it gets as little as possible 
 - **Only the standard model.** [team.py](team.py) refuses every model except `gemma4:26b`, and also a copy under that name that had its refusals taken out. Those follow hidden orders more easily.
 - **A password.** The rest of the homepage has none, but this tab does: ten wrong tries lock it for 15 minutes, and a new password signs everybody out.
 - **Discord gets little.** Titles and advice go out, but IP addresses are removed. A webhook can only post, so nobody on Discord can reach the lab. At most 20 messages an hour.
+- **The AI tab gets numbers and names only.** It has no password, so the homepage gets the models, how many questions each agent asked and how fast the answers were, and no words of them.
 - **Collectors only send.** The hub can't connect to a machine or run anything there.
 - **`http` in the lab network.** Until the lab certificate works, the password and the tokens travel unencrypted from the browser to the cluster, except over Tailscale.
 

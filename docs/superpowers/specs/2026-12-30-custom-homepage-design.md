@@ -65,11 +65,20 @@ Every part stands alone: one that fails is `null` with a reason, and the others 
 - Steps are remembered by the program after an agent leaves, until the pod restarts.
 - Looks and names are kept in the program's memory and in each browser. A browser gives them back after a restart, and the newest change wins. So there is no volume that would tie the page to one node (*my call*).
 
+### Media, Updates and AI
+
+I asked for these three tabs later on the same day.
+
+- **Media** asks Jellyfin, Sonarr, Radarr and Prowlarr only while the tab is open. One silent app doesn't hide the others. A poster is only fetched when it is on the tab.
+- **Updates** compares and explains, and changes nothing. The page has no login, so it must not be able to start a pull request. The button copies a request for the homelab chat instead, and I merge (*my call*).
+- **AI** takes the card's numbers from a script on megatron, and the models and agents from the security hub, which already has the key. The hub gives this page names and numbers, never words of a chat (*my call*).
+
 ### Not measured yet
 
 - **VPS:** no metrics reach Prometheus. The page reads the job `scrapeConfig/monitoring/vps-node` once it exists.
 - **Proxmox:** the job `scrapeConfig/monitoring/proxmox-node` needs megatron's present address.
-- **Media:** the three keys.
+- **Media:** the four keys.
+- **Graphics card:** the script in `proxmox/gpu`, after megatron's address is right.
 
 ## Security
 

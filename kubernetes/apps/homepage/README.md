@@ -10,7 +10,7 @@ This project is part of my [Homelab](../../../README.md). The design is in [2026
 
 | | |
 |---|---|
-| **App** | [homepage.py](homepage.py), one Python file with only the standard library |
+| **App** | [homepage.py](homepage.py) and [tabs.py](tabs.py), with only Python's standard library |
 | **Page** | [page/](page), plain HTML, CSS and JavaScript. The office is drawn with [three.js](vendor/LICENSES.txt) |
 | **Image** | `python:3.15.3-alpine3.25`. Everything else is mounted from ConfigMaps, so no image to build |
 | **Address** | `http://home.home.lan`, and `https://home.lab.crimsonbadger.org` once the lab certificate and DNS work (lab network and tailnet only) |
@@ -20,6 +20,9 @@ This project is part of my [Homelab](../../../README.md). The design is in [2026
 |---|---|
 | Overview | What needs a look, the firewall, the cluster, the VPS and Proxmox, the office, media, my roadmap, the latest changes, and below that all services by what they do |
 | Dashboard | Every pod as a cell on a map, with its containers' memory, processor and network. Memory and processor by namespace. For each machine: every core, kinds of work, memory, network, disk speed and space, temperature, load, and the time programs had to wait. From 15 minutes to a week. Pointing at a moment in one graph marks it in all of them |
+| Media | What plays now, what is new in the library, downloads and which one is stuck, what comes out in the next three weeks, what is still missing, and how much space is left |
+| Updates | Every app with the version that runs, the newest one, and the release notes in between. A button copies a request, which I paste in the homelab chat: Claude makes the pull request, and I merge it |
+| AI | How busy, full, hot and hungry the RTX 3090 is, which models are there and on the card, how fast they answer, and how much each security agent used them |
 | Security | The [security hub](../security/README.md), behind its own password: weak spots to review, alerts, and a chat with the agents that look for them |
 | Setlist | This week's tasks from my task app, and how the week is going. To change one, it leads to Setlist |
 | Agent office | A building with an office for each agent. A click shows what an agent does and has done, and lets me change its look and name. A click on its laptop shows the commands it runs |
@@ -40,16 +43,21 @@ This project is part of my [Homelab](../../../README.md). The design is in [2026
 | Latest changes | GitHub's public list of commits, without a key | 15 minutes |
 | This week's tasks | Setlist's `/api/week`, when it has a key | 1 minute |
 | Security | The [security hub](../security/README.md), only while somebody has the tab open. This program passes the questions on and keeps nothing | 10 seconds |
-| Media | Sonarr, Radarr and Jellyfin, when they have a key | 1 minute |
+| What plays, on the Overview | Jellyfin, when it has a key | 1 minute |
+| Media tab | Jellyfin, Sonarr, Radarr and Prowlarr, each when it has a key. Only while somebody has the tab open | A few seconds |
+| Versions that run | Prometheus, or the app itself | 5 minutes |
+| Newest versions | Docker Hub and GitHub's releases, without a key | 12 hours |
+| AI tab | Prometheus for the card, the [security hub](../security/README.md) for models and agents. Only while somebody has the tab open | A few seconds |
 
 ---
 
 ## ✏️ How to change it
 
 - **A service, a machine or an agent's title:** [site.json](site.json). A service has a `host` (the first part of its name in the lab) or a `url`, and a `check` when it can be asked.
+- **An app on the Updates tab:** the list `updates` in [site.json](site.json): the image as Kubernetes knows it, where the newest version is (`hub` for Docker Hub, `notes` for GitHub), and the `file` that holds the version, or a `tip` when I update it by hand.
 - **Where the links go:** the variable `LINKS` in [deployment.yaml](deployment.yaml). It is `http://{}.home.lan` now, and becomes `https://{}.lab.crimsonbadger.org`. Services marked `lab_only` have no old name, so they have no link until then.
 - **The page:** the files in [page/](page). The pod sees a change within a couple of minutes, without a restart.
-- **After a change to `homepage.py` or `site.json`**, delete the pod once: `kubectl -n homepage delete pod -l app=homepage`
+- **After a change to `homepage.py`, `tabs.py` or `site.json`**, delete the pod once: `kubectl -n homepage delete pod -l app=homepage`
 
 ---
 
@@ -85,12 +93,12 @@ kubectl -n homepage patch secret homepage-addresses --type merge -p \
   '{"stringData":{"HOMEPAGE_VAR_PROXMOX_URL":"<address of Proxmox, with https://>","HOMEPAGE_VAR_TRUENAS_URL":"<address of TrueNAS, with https://>"}}'
 ```
 
-**Media keys.** Sonarr and Radarr show theirs under Settings, General. Jellyfin makes one under Dashboard, API Keys. In Windows PowerShell, so that the keys don't end up in the history. A key I leave empty is skipped:
+**Media keys.** Sonarr, Radarr and Prowlarr show theirs under Settings, General. Jellyfin makes one under Dashboard, API Keys. In Windows PowerShell, so that the keys don't end up in the history. A key I leave empty is skipped:
 
 ```powershell
 & {
   $data = @{}
-  foreach ($app in "sonarr", "radarr", "jellyfin") {
+  foreach ($app in "sonarr", "radarr", "prowlarr", "jellyfin") {
     $key = [Net.NetworkCredential]::new("", (Read-Host "Key of $app" -AsSecureString)).Password.Trim()
     if ($key) { $data[$app] = $key }
   }
@@ -116,13 +124,15 @@ The pod reads the keys again each minute, so no restart is needed.
 
 **Proxmox.** Prometheus has a job for megatron, made by hand, with an old address: `kubectl -n monitoring edit scrapeconfig proxmox-node`. When it works, delete the `unless` part of `ALERTS` in `homepage.py`, which skips that job's alert.
 
+**The graphics card.** Once Prometheus reaches megatron, install the [small script](../../../proxmox/gpu/README.md) there. The models and the agents on the AI tab come from the security hub, with the AI key of [its README](../security/README.md#-set-it-up).
+
 **VPS.** It needs [node_exporter](https://github.com/prometheus/node_exporter), listening only on an address that the cluster can reach and the internet can't, and a `ScrapeConfig` called `vps-node` in the `monitoring` namespace, made like `proxmox-node`. Its address stays out of Git too.
 
 ---
 
 ## 🔒 Security
 
-- **No login, except for the Security tab.** Anyone on the lab network or tailnet can see the rest. It shows names of pods, alerts, agents, their steps and **the commands they run**, what Jellyfin is playing, my roadmap's totals, and **this week's tasks** once Setlist has its key.
+- **No login, except for the Security tab.** Anyone on the lab network or tailnet can see the rest. It shows names of pods, alerts, agents, their steps and **the commands they run**, **what Jellyfin is playing and what is being downloaded**, which versions run, my roadmap's totals, and **this week's tasks** once Setlist has its key.
 - **It only reads the lab.** What goes to the security hub is passed on, and the hub decides who may. Apart from that it takes two things. A look: from fixed lists, at most 1 KB, and only as JSON, so another website can't send one from my browser. And a line for a laptop, only with the agents' token. The page has no copy of that token: it asks the agent office whether the token is right.
 - **Hiding is not perfect.** The hook hides what looks like a password or a key: names such as `PASSWORD=` or `--token`, sign-in headers, passwords in addresses, private keys, and long runs of letters and digits. A short secret without any such sign next to it would be shown.
 - Keys stay in the pod. Each one is only sent to its own service, and a redirect is never followed.
@@ -165,6 +175,9 @@ kubectl delete clusterrole/homepage clusterrolebinding/homepage
 
 ## ⚠️ Known limitations
 
+- **The Updates tab changes nothing.** It only tells me. A tag that moves, such as Uptime Kuma's `2`, can't be compared.
+- **GitHub allows 60 questions an hour** without a key, for the whole house. When they are used up, the page waits an hour and keeps the versions it knows.
+- **Only the security agents are counted** on the AI tab. My own chats are not, but the graphs of the card include them.
 - **Memory only.** After a restart the steps of agents who left are gone, and looks are back once a browser that knows them opens the page.
 - **A big office is heavy.** With 40 agents it draws about 1.5 million triangles. The page lowers its sharpness when the computer is too slow. Without WebGL the list and the profiles still work.
 - **Setlist has no check.** It asks for a sign-in, so a check from here would only reach Cloudflare.

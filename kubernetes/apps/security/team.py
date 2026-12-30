@@ -108,13 +108,37 @@ class Model:
             raise Away(f"{self.name} looks like a copy without its safety training, so the agents do not use it.")
         self.checked = time.time()
 
-    def ask(self, messages, schema):
+    def about(self):
+        """What the AI server says about itself, for the AI tab. Each part is None when it is not told."""
+        def get(path, timeout=5):
+            key = self.key_file.read_text().strip()
+            if not key:
+                raise OSError("no key")
+            with urllib.request.urlopen(urllib.request.Request(f"{self.base}{path}", headers={"Authorization": f"Bearer {key}"}), timeout=timeout) as answer:
+                return json.loads(answer.read(4 << 20))
+        out = {"version": None, "installed": None, "loaded": None}
+        try:
+            out["version"] = str(get("/ollama/api/version")["version"])[:40]
+            out["installed"] = [{"name": str(m["name"])[:120], "size": m.get("size"), "parts": (m.get("details") or {}).get("parameter_size", ""), "packed": (m.get("details") or {}).get("quantization_level", ""), "agents": m["name"] == self.name} for m in get("/ollama/api/tags")["models"]][:40]
+            # Only an administrator's key may ask this one.
+            out["loaded"] = [{"name": str(m["name"])[:120], "size": m.get("size"), "card": m.get("size_vram"), "until": m.get("expires_at")} for m in get("/ollama/api/ps")["models"]][:10]
+        except urllib.error.HTTPError as err:
+            err.close()
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        return out
+
+    noted = staticmethod(lambda *numbers: None)   # the hub keeps the numbers of each answer
+
+    def ask(self, messages, schema, who=""):
         """One answer, as a dict. One question at a time: there is one graphics card."""
         with self.lock:
             try:
                 self.check()
                 answer = self.call("/ollama/api/chat", {"model": self.name, "messages": messages, "stream": False, "format": schema, "keep_alive": "2m",
                                                         "options": {"temperature": 0.2, "num_ctx": 16384, "num_predict": 1200}}, self.timeout)
+                nano = lambda k: (answer.get(k) or 0) / 1e9
+                self.noted(who, self.name, answer.get("prompt_eval_count") or 0, answer.get("eval_count") or 0, nano("eval_duration"), nano("total_duration"))
                 out = json.loads(answer["message"]["content"])
                 if not isinstance(out, dict):
                     raise ValueError("not an object")
@@ -217,7 +241,7 @@ class Team:
                     time.sleep(0.5)
                 last = n == self.STEPS - 1
                 try:
-                    act = self.model.ask(messages, shape(["answer"] if last else allowed))
+                    act = self.model.ask(messages, shape(["answer"] if last else allowed), agent)
                 except ValueError:  # a cut or broken answer: once more
                     messages.append({"role": "user", "content": "That was not one complete JSON object. Try again, shorter."})
                     continue

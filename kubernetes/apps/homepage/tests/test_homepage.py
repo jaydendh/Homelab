@@ -14,6 +14,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE))
 import homepage as h  # noqa: E402
+import tabs  # noqa: E402
 
 SITE = json.loads((HERE / "site.json").read_text(encoding="utf-8"))
 LOOK = {"name": "Robin", "size": "Slim", "top": "Hoodie", "cut": "Bun", "face": "Plain", "hat": "None", "tool": "Mug",
@@ -599,6 +600,116 @@ class SecurityTab(Case):
     def test_the_hub_is_away(self):
         self.lab.security.base = "http://127.0.0.1:1"
         self.assertEqual(self.call("GET", "/api/security/state")[0].status, 503)
+
+
+class MediaTabTest(Case):
+    ID = "a" * 32
+
+    def shelf(self, routes, *names):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        for n in names:
+            (Path(folder.name) / n).write_text("key")
+        f = self.fake(routes)
+        return tabs.MediaTab(h.Media(folder.name, f.url, f.url, f.url), h.ask, h.picture, f.url), f
+
+    def test_without_keys_nothing_is_asked(self):
+        shelf, fake = self.shelf({})
+        self.assertEqual((shelf.read()["keys"], fake.seen), ([], []))
+
+    def test_one_silent_app_does_not_hide_the_others(self):
+        h.log.setLevel("CRITICAL")
+        self.addCleanup(h.log.setLevel, "NOTSET")
+        shelf, _ = self.shelf({"/api/v1/health": (200, [{"type": "error", "message": "x"}, {"type": "ok"}])}, "jellyfin", "prowlarr")
+        out = shelf.read()
+        self.assertEqual((out["failed"], out["health"]), (["jellyfin"], [{"app": "Prowlarr", "bad": True, "text": "x"}]))
+
+    def test_new_episodes_of_a_show_are_one_poster(self):
+        e = lambda n: {"Id": "b" * 32, "SeriesId": self.ID, "SeriesPrimaryImageTag": "t", "SeriesName": "Show", "ParentIndexNumber": 1, "IndexNumber": n}
+        shelf, fake = self.shelf({"/Sessions": (200, []), "/Items/Counts": (200, {"MovieCount": 2}), "/Items?": (200, {"Items": [e(2), e(1), {"Id": "../x", "Name": "Film", "ProductionYear": 2020, "ImageTags": {"Primary": "t"}}]})}, "jellyfin")
+        new = shelf.read()["new"]
+        self.assertEqual([(n["title"], n["about"], n["poster"]) for n in new], [("Show", "2 episodes", self.ID), ("Film", "2020", None)])
+        asked = len(fake.seen)
+        self.assertIsNone(shelf.poster("c" * 32))
+        self.assertEqual(len(fake.seen), asked, "only a poster that is on the tab is asked for")
+
+    def test_a_poster_has_to_be_a_picture(self):
+        shelf, _ = self.shelf({"/Items": (200, b"<html>")})
+        shelf.known = {self.ID}
+        self.assertIsNone(shelf.poster(self.ID))
+
+    def test_a_download(self):
+        q = {"size": 100, "sizeleft": 25, "status": "downloading", "trackedDownloadStatus": "ok", "timeleft": "1.02:00:30", "quality": {"quality": {"name": "HD"}}}
+        d = tabs.download(q, "T", "S1 E1")
+        self.assertEqual((d["percent"], d["seconds"], d["state"], d["quality"]), (75, 93630, "loading", "HD"))
+        d = tabs.download({"status": "completed", "trackedDownloadStatus": "warning", "statusMessages": [{"messages": ["No files"]}]}, "T", "")
+        self.assertEqual((d["state"], d["why"], d["percent"]), ("stuck", "No files", 0))
+
+
+class UpdatesTest(Case):
+    def updates(self, app, running, releases=(), hub=()):
+        fake = self.fake({"/repos/": (200, [{"tag_name": t, "published_at": "2026-12-01T00:00:00Z", "body": b} for t, b in releases]), "/v2/": (200, {"results": [{"name": t, "last_updated": "2026-12-01"} for t in hub]})})
+        query = lambda q: [{"metric": {"image_spec": i}} for i in running] if "container_info" in q else [{"metric": {"kubelet_version": "v1.34.3+k3s1"}}]
+        return tabs.Updates([{"id": "x", "name": "X", **app}], h.ask, query, {}, fake.url, fake.url), fake
+
+    def test_ways_to_write_an_image(self):
+        for text, want in (("docker.io/library/python:3.15.3-alpine3.25", ("python", "3.15.3-alpine3.25")), ("linuxserver/sonarr:4.0.20@sha256:ab", ("linuxserver/sonarr", "4.0.20")),
+                           ("host:5000/x", ("host:5000/x", "latest")), ("ghcr.io/a/b:v1", ("ghcr.io/a/b", "v1"))):
+            self.assertEqual(tabs.split(text), want)
+
+    def test_a_new_version_with_the_notes_in_between(self):
+        u, _ = self.updates({"image": "a/b", "notes": "a/b"}, ["a/b:v3.4.1"], [("v3.10.0", "## New\n- **Breaking** change"), ("v3.4.2", "Fix"), ("v3.4.1", "Old"), ("v4.0.0-rc1", "Soon")])
+        one = u.read()["apps"][0]
+        self.assertEqual((one["state"], one["newest"], one["step"], one["behind"], one["careful"]), ("new", "v3.10.0", "medium", 2, True))
+        self.assertEqual([(n["version"], n["text"]) for n in one["notes"]], [("v3.10.0", "New\n• Breaking change"), ("v3.4.2", "Fix")])
+
+    def test_only_tags_of_the_same_kind_count(self):
+        u, _ = self.updates({"image": "python", "hub": True, "tag": r"\d+\.\d+\.\d+-alpine3\.\d+"}, ["python:3.15.3-alpine3.25"], hub=["3.16.0", "3.16.0a1-alpine3.25", "3.15.3-alpine3.25"])
+        self.assertEqual(u.read()["apps"][0]["state"], "current")
+
+    def test_a_version_shows_without_its_notes(self):
+        h.log.setLevel("CRITICAL")
+        self.addCleanup(h.log.setLevel, "NOTSET")
+        u, fake = self.updates({"image": "a/b", "hub": True, "notes": "a/b"}, ["a/b:1.0.0"], hub=["1.0.2"])
+        fake.routes["/repos/"] = (404, {})
+        one = u.read()["apps"][0]
+        self.assertEqual((one["state"], one["newest"], one["notes"]), ("new", "1.0.2", []))
+
+    def test_a_tag_that_moves_is_not_compared(self):
+        u, _ = self.updates({"image": "a/b", "hub": True}, ["a/b:2"], hub=["2.5.14"])
+        self.assertEqual(u.read()["apps"][0]["state"], "follows")
+
+    def test_newest_is_looked_up_twice_a_day_and_kept_when_it_fails(self):
+        h.log.setLevel("CRITICAL")
+        self.addCleanup(h.log.setLevel, "NOTSET")
+        u, fake = self.updates({"image": "a/b", "notes": "a/b"}, ["a/b:v1.0.0"], [("v1.0.1", "")])
+        now = [1000.0]
+        u.clock = lambda: now[0]
+        u.read(), u.read()
+        self.assertEqual(len(fake.seen), 1)
+        fake.routes["/repos/"] = (403, {})
+        now[0] += tabs.HALF_DAY
+        self.assertEqual(u.read()["apps"][0]["newest"], "v1.0.1")
+        self.assertGreater(u.quiet, now[0])
+
+    def test_every_app_in_the_list_is_complete(self):
+        for app in SITE["updates"]:
+            self.assertTrue({"id", "name", "about"} <= set(app) and ("image" in app or app.get("from") in ("nodes", "jellyfin", "ollama", "open-webui")) and (app.get("hub") or "notes" in app) and ("file" in app or "tip" in app), app["id"])
+            if "file" in app:
+                self.assertTrue((HERE.parents[2] / app["file"]).is_file(), app["file"])
+            if "image" in app and "file" in app and not app["file"].endswith("Chart.yaml"):
+                self.assertIn(app["image"] + ":", (HERE.parents[2] / app["file"]).read_text())
+
+
+class GpuTest(Case):
+    def test_no_card_and_a_card(self):
+        numbers = {}
+        fake = self.fake({"/api/v1/query": lambda p: (200, {"data": {"result": next(([{"metric": {}, "value": [0, v]}] for k, v in numbers.items() if k in p), [])}})})
+        deep = h.Deep(fake.url, [])
+        self.assertIsNone(tabs.gpu(deep))
+        numbers |= {"memory_total": "24", "busy": "5"}
+        card = tabs.gpu(deep)
+        self.assertEqual((card["total"], card["busy"], card["power"], card["who"]), (24, 5, None, []))
 
 
 class PageFiles(unittest.TestCase):

@@ -62,5 +62,25 @@
     {"machine": "security", "name": "Hunter", "title": "Hunter", "job": "SOC, threat hunting", "about": "Looks for signs that somebody got in, which no fixed rule would catch."},
     {"machine": "security", "name": "Herald", "title": "Herald", "job": "SOC, reports", "about": "Writes the daily security report and posts it on Discord."}
   ],
-  "hidden_agents": ["security/claude", "setlist/claude", "roadmap/claude"]
+  "hidden_agents": ["security/claude", "setlist/claude", "roadmap/claude"],
+  "updates": [
+    {"id": "jellyfin", "name": "Jellyfin", "about": "On megatron, in its own container", "from": "jellyfin", "notes": "jellyfin/jellyfin", "tip": "Update it inside its container."},
+    {"id": "sonarr", "name": "Sonarr", "about": "Finds TV shows", "image": "linuxserver/sonarr", "hub": true, "tag": "\\d+\\.\\d+\\.\\d+", "notes": "Sonarr/Sonarr", "file": "kubernetes/apps/media/sonarr.yaml"},
+    {"id": "radarr", "name": "Radarr", "about": "Finds movies", "image": "linuxserver/radarr", "hub": true, "tag": "\\d+\\.\\d+\\.\\d+", "notes": "Radarr/Radarr", "file": "kubernetes/apps/media/radarr.yaml"},
+    {"id": "prowlarr", "name": "Prowlarr", "about": "Searches the indexers", "image": "linuxserver/prowlarr", "hub": true, "tag": "\\d+\\.\\d+\\.\\d+", "notes": "Prowlarr/Prowlarr", "file": "kubernetes/apps/media/prowlarr.yaml"},
+    {"id": "qbittorrent", "name": "qBittorrent", "about": "Downloads over the VPN", "image": "linuxserver/qbittorrent", "hub": true, "tag": "\\d+\\.\\d+\\.\\d+", "link": "https://www.qbittorrent.org/news", "file": "kubernetes/apps/media/qbittorrent.yaml"},
+    {"id": "gluetun", "name": "Gluetun", "about": "The VPN around qBittorrent", "image": "qmcgaw/gluetun", "notes": "qdm12/gluetun", "file": "kubernetes/apps/media/qbittorrent.yaml"},
+    {"id": "open-webui", "name": "Open WebUI", "about": "The AI chat page", "from": "open-webui", "notes": "open-webui/open-webui", "tip": "Update it inside its container. The steps are in proxmox/ai/README.md."},
+    {"id": "ollama", "name": "Ollama", "about": "Runs the local models", "from": "ollama", "notes": "ollama/ollama", "tip": "Update it inside its container. The steps are in proxmox/ai/README.md."},
+    {"id": "kuma", "name": "Uptime Kuma", "about": "Checks that things answer", "image": "louislam/uptime-kuma", "hub": true, "tag": "\\d+\\.\\d+\\.\\d+", "notes": "louislam/uptime-kuma", "file": "kubernetes/apps/uptime-kuma/deployment.yaml"},
+    {"id": "grafana", "name": "Grafana", "about": "Dashboards and graphs", "image": "grafana/grafana", "notes": "grafana/grafana", "tip": "It comes with the monitoring chart, which I upgrade by hand."},
+    {"id": "prometheus", "name": "Prometheus", "about": "Collects the numbers", "image": "quay.io/prometheus/prometheus", "notes": "prometheus/prometheus", "tip": "It comes with the monitoring chart, which I upgrade by hand."},
+    {"id": "argocd", "name": "Argo CD", "about": "Deploys what I merge", "image": "quay.io/argoproj/argocd", "notes": "argoproj/argo-cd", "tip": "It is a Helm chart that I upgrade by hand."},
+    {"id": "headlamp", "name": "Headlamp", "about": "Browse pods and logs", "image": "ghcr.io/headlamp-k8s/headlamp", "notes": "kubernetes-sigs/headlamp", "file": "kubernetes/apps/headlamp/Chart.yaml"},
+    {"id": "cert-manager", "name": "cert-manager", "about": "Renews the lab's certificates", "image": "quay.io/jetstack/cert-manager-controller", "notes": "cert-manager/cert-manager", "file": "kubernetes/apps/cert-manager/Chart.yaml"},
+    {"id": "k3s", "name": "k3s", "about": "The cluster itself", "from": "nodes", "tag": "v\\d+\\.\\d+\\.\\d+\\+k3s\\d+", "notes": "k3s-io/k3s", "tip": "Go up one middle number at a time, the control plane first."},
+    {"id": "trivy", "name": "Trivy", "about": "Finds known holes, in the security hub", "image": "ghcr.io/aquasecurity/trivy", "notes": "aquasecurity/trivy", "file": "kubernetes/apps/security/deployment.yaml", "tip": "It is pinned by digest, so the digest has to change too."},
+    {"id": "python", "name": "Python", "about": "Runs this page, the roadmap and the security hub", "image": "python", "hub": true, "find": "-alpine3.", "tag": "\\d+\\.\\d+\\.\\d+-alpine3\\.\\d+", "link": "https://docs.python.org/3/whatsnew/changelog.html", "file": "kubernetes/apps/homepage/deployment.yaml"},
+    {"id": "node", "name": "Node.js", "about": "Runs Setlist's bot", "image": "node", "hub": true, "find": "24.", "tag": "24\\.\\d+\\.\\d+-alpine3\\.\\d+", "notes": "nodejs/node", "file": "kubernetes/apps/setlist-office/deployment.yaml", "tip": "It stays on version 24, which gets long support."}
+  ]
 }

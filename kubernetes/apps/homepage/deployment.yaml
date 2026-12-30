@@ -3,7 +3,7 @@
 #
 # Three optional Secrets that are NOT in Git (the README tells how to make them):
 #   homepage-addresses   HOMEPAGE_VAR_OPNSENSE_URL, HOMEPAGE_VAR_PROXMOX_URL, HOMEPAGE_VAR_TRUENAS_URL
-#   homepage-media       sonarr, radarr, jellyfin: a key for each
+#   homepage-media       sonarr, radarr, prowlarr, jellyfin: a key for each
 #   homepage-setlist     url, client-id, client-secret: this week's tasks from Setlist
 # Without them the page still works; what they are for shows as not checked.
 apiVersion: apps/v1

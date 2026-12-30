@@ -83,7 +83,10 @@ class FakeModel:
     def __init__(self, *answers):
         self.answers, self.seen = list(answers), []
 
-    def ask(self, messages, schema):
+    def about(self):
+        return {"version": "0.40.25", "installed": [], "loaded": None}
+
+    def ask(self, messages, schema, who=""):
         self.seen.append((json.loads(json.dumps(messages)), schema))
         answer = self.answers.pop(0) if self.answers else {"tool": "answer", "text": "Done."}
         if isinstance(answer, Exception):
@@ -318,6 +321,14 @@ class Agents(Case):
         self.assertEqual(calls("gemma4:26b", {"modelfile": "FROM hf.co/x/gemma-4-abliterated"}), ("refused", ["/ollama/api/show"]))
         for name in ("gemma4-abliterated:26b", "hf.co/x/gemma-4-26b-Uncensored", "llama4:8b"):
             self.assertEqual(calls(name, fine), ("refused", []))
+
+    def test_the_ai_tab_gets_numbers_and_no_words(self):
+        hub = self.hub(model=FakeModel())
+        hub.store.asked("patch", "gemma4:26b", 100, 50, 2.0, 3.0)
+        hub.team.busy["watch"] = "Reading a secret"
+        out = hub.ai()
+        self.assertEqual((out["agents"][0]["who"], out["agents"][0]["wrote"], out["busy"], out["version"]), ("Patch", 50, ["Watch"], "0.40.25"))
+        self.assertNotIn("secret", json.dumps(out))
 
     def test_agents_can_only_read_and_write_text(self):
         t = self.team()

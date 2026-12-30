@@ -11,7 +11,7 @@
 <script type="module" src="/page/home.js"></script>
 </head>
 <body>
-<div class="tabs"><div class="wrap"><nav aria-label="Pages"><a href="#overview">Overview</a><a href="#dashboard">Dashboard</a><a href="#security">Security</a><a href="#setlist">Setlist</a><a href="#office">Agent office</a></nav><p id="stale" role="status"></p></div></div>
+<div class="tabs"><div class="wrap"><nav aria-label="Pages"><a href="#overview">Overview</a><a href="#dashboard">Dashboard</a><a href="#media">Media</a><a href="#updates">Updates</a><a href="#ai">AI</a><a href="#security">Security</a><a href="#setlist">Setlist</a><a href="#office">Agent office</a></nav><p id="stale" role="status"></p></div></div>
 
 <main id="overview" class="view">
 <div class="wrap">
@@ -30,7 +30,7 @@
 <div class="stack3">
 <a class="node glow" href="#office" id="vil"><i class="dot2 g in"></i><h2>Agent office<span class="wait" id="ovw" hidden></span></h2><div class="shot"><canvas id="mini" width="720" height="432"></canvas></div><p><b id="ovt"></b><span id="ovs"></span></p></a>
 <div class="two">
-<section class="node media" id="med"><i class="dot2 b in"></i><h2>Media</h2><div id="media"></div></section>
+<section class="node media" id="med"><i class="dot2 b in"></i><h2>Media</h2><div id="playing"></div></section>
 <section class="node" id="road"><i class="dot2 y in"></i><h2>Roadmap</h2><div id="roadmap"></div></section>
 </div>
 </div>
@@ -56,6 +56,23 @@
 
 <div class="place"><h2>VPS</h2><p>Netcup server, runs Setlist</p></div>
 <div class="grid"><section class="p w12"><div class="inside" data-place="vps"></div></section><section class="p w12"><h2>What it serves</h2><ul id="serves"></ul></section></div>
+</div></main>
+
+<main id="media" class="view" hidden><div class="wrap">
+<header><h1>Media</h1></header>
+<div id="shelf"></div>
+</div></main>
+
+<main id="updates" class="view" hidden><div class="wrap">
+<header><h1>Updates</h1></header>
+<div id="versions"></div>
+</div></main>
+
+<main id="ai" class="view" hidden><div class="wrap">
+<header><h1>AI</h1><p class="when" id="aihead"></p></header>
+<div id="brain"></div>
+<section class="p" id="gpus" hidden><div class="head"><h2>Over time</h2><div class="seg" role="group" aria-label="Time range"><button data-span="1h" aria-pressed="true">Hour</button><button data-span="6h" aria-pressed="false">6 hours</button><button data-span="24h" aria-pressed="false">Day</button><button data-span="7d" aria-pressed="false">Week</button></div></div><div class="deep"><section><h4>How busy the card is</h4><div class="chart" id="gbusy"></div></section><section><h4>Memory of the card</h4><div class="chart" id="gmem"></div></section><section><h4>Temperature</h4><div class="chart" id="gtemp"></div></section><section><h4>Power</h4><div class="chart" id="gpow"></div></section></div></section>
+<div id="brain2"></div>
 </div></main>
 
 <main id="security" class="view" hidden><div class="wrap">

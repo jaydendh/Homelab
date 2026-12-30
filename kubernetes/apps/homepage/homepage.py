@@ -24,6 +24,8 @@ from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from tabs import MediaTab, Updates, gpu, gpu_graphs
+
 log = logging.getLogger("homepage")
 
 PROMETHEUS = "http://monitoring-kube-prometheus-prometheus.monitoring.svc.cluster.local:9090"
@@ -33,6 +35,8 @@ SECURITY = "http://security.security.svc.cluster.local"
 GITHUB = "https://api.github.com/repos/jaydendh/Homelab"
 SONARR = "http://sonarr.media.svc.cluster.local:8989"
 RADARR = "http://radarr.media.svc.cluster.local:7878"
+PROWLARR = "http://prowlarr.media.svc.cluster.local:9696"
+AI = "http://ai.ai.svc.cluster.local"
 JELLYFIN = "http://jellyfin.jellyfin.svc.cluster.local"
 
 ANSWER_LIMIT = 8 * 1024 * 1024
@@ -55,7 +59,7 @@ TOP = 7                       # namespaces with a colour of their own; the rest 
 FILES = {
     "/": ("page", "index.html", "text/html; charset=utf-8"),
     **{f"/page/{n}": ("page", n, "text/css; charset=utf-8" if n.endswith(".css") else "text/javascript; charset=utf-8")
-       for n in ("home.css", "home.js", "dom.js", "dashboard.js", "security.js", "setlist.js", "charts.js", "cells.js", "office.js", "laptop.js", "crowd.js", "plan.js", "looks.js", "scene.js", "people.js", "blood.js")},
+       for n in ("home.css", "home.js", "dom.js", "dashboard.js", "media.js", "updates.js", "ai.js", "security.js", "setlist.js", "charts.js", "cells.js", "office.js", "laptop.js", "crowd.js", "plan.js", "looks.js", "scene.js", "people.js", "blood.js")},
     **{f"/vendor/{n}": ("vendor", n, "text/javascript; charset=utf-8")
        for n in ("three.js", "BufferGeometryUtils.js", "RoundedBoxGeometry.js", "RoomEnvironment.js")},
     "/vendor/urbanist.woff2": ("vendor", "urbanist.woff2", "font/woff2"),
@@ -101,6 +105,15 @@ def ask(url, headers=None, timeout=8):
     if len(body) > ANSWER_LIMIT:
         raise ValueError("answer too large")
     return json.loads(body)
+
+
+def picture(url, limit):
+    """(kind, bytes) of a small file. Raises OSError or ValueError."""
+    with OPEN.open(urllib.request.Request(url, headers={"User-Agent": "homepage"}), timeout=8) as answer:
+        body = answer.read(limit + 1)
+        if len(body) > limit:
+            raise ValueError("too large")
+        return answer.headers.get("Content-Type", "").partition(";")[0].strip().lower(), body
 
 
 def answers(url, private=False, timeout=5):
@@ -860,6 +873,13 @@ class Lab:
         self.door = Pass(self.agents.base, clock)
         self.setlist = Setlist(env.get("SETLIST_KEYS") or "/secret/setlist")
         self.security = Security(env.get("SECURITY_URL") or SECURITY)
+        self.shelf = MediaTab(self.media, ask, picture, env.get("PROWLARR_URL") or PROWLARR, clock)
+        ai = env.get("AI_URL") or AI
+        self.updates = Updates(site.get("updates", []), ask, self.prometheus.query, {
+            "open-webui": lambda: ask(f"{ai}/api/version", timeout=4)["version"],
+            "jellyfin": lambda: ask(f"{self.media.jellyfin}/System/Info/Public", timeout=4)["Version"],
+            "ollama": lambda: (self.local_ai() or {}).get("version"),
+        }, env.get("GITHUB_API"), env.get("HUB_API"), clock)
         part = lambda name, read, every, keep: Part(name, read, every, keep, clock)
         self.parts = {p.name: p for p in (
             part("load", self.prometheus.load, 15, 120),
@@ -869,6 +889,7 @@ class Lab:
             part("week", self.setlist.read, 60, 1800),
             part("changes", lambda: read_changes(env.get("GITHUB_URL") or GITHUB), 900, 24 * 3600),
             part("media", self.media.read, 60, 300),
+            part("updates", self.updates.read, 300, 3600),
             part("agents", self.agents.read, 3, 30),
         )}
 
@@ -907,6 +928,30 @@ class Lab:
             "week": get("week"), "week_ready": self.setlist.ready(),
         }
 
+    def local_ai(self):
+        """What the security hub knows about the local AI: it has the key. None when it is away."""
+        def work():
+            try:
+                return ask(f"{self.security.base}/ai", timeout=12)
+            except (OSError, ValueError, http.client.HTTPException):
+                return {}
+        return self.deep.shared("ai", 10, work) or None
+
+    def tab(self, what):
+        """The Media, Updates and AI tabs. None when nobody knows what is asked."""
+        if what == "media":
+            return self.deep.shared("media", 20, self.shelf.read)
+        if what == "updates":
+            return self.parts["updates"].now() or {"apps": None}
+        if what == "ai":
+            def card():
+                try:
+                    return gpu(self.deep) or {}
+                except (OSError, ValueError, KeyError, http.client.HTTPException):
+                    return {}
+            return {"now": self.clock(), "local": self.local_ai(), "gpu": self.deep.shared("gpu now", 10, card) or None}
+        return None
+
     def graphs(self, what, query):
         """An answer for the Dashboard, or None when nobody knows what is asked."""
         name = query.get("range", "1h")
@@ -916,6 +961,8 @@ class Lab:
             return self.deep.cluster(name)
         if what == "pods":
             return self.deep.pods()
+        if what == "gpu":
+            return gpu_graphs(self.deep, name, times)
         if what == "machine" and query.get("id") in self.deep.machines:
             return self.deep.machine(query["id"], name)
         if what == "pod":
@@ -986,6 +1033,15 @@ def handler(lab, files):
                 return self.json({"now": lab.clock() * 1000, "lines": lab.screens.of(key)})
             if path.startswith("/api/security/"):
                 return self.security("GET", query)
+            if path.startswith("/api/tabs/"):
+                found = lab.tab(path.removeprefix("/api/tabs/"))
+                return self.send(404, b"not found") if found is None else self.json(found)
+            if path.startswith("/api/poster/"):
+                try:
+                    found = lab.shelf.poster(path.removeprefix("/api/poster/"))
+                except (OSError, ValueError, http.client.HTTPException):
+                    found = None
+                return self.send(404, b"not found") if found is None else self.send(200, found[1], found[0], Cache_Control="private, max-age=86400")
             if path.startswith("/api/graphs/"):
                 try:
                     found = lab.graphs(path.removeprefix("/api/graphs/"), dict(urllib.parse.parse_qsl(query)))

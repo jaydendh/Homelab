@@ -55,6 +55,8 @@ class Hub:
         self.office_url = env.get("OFFICE_URL") or OFFICE
         self.model = model or Model(env.get("AI_URL") or AI, self.secrets / "keys/ai-key", env.get("AI_MODEL") or "gemma4:26b")
         self.team = Team(self.store, self.model, office or Office(self.office_url, env.get("HOMEPAGE_URL") or HOMEPAGE, self.secrets / "office/OFFICE_TOKEN"))
+        self.model.noted = self.store.asked
+        self.about = {"at": 0, "value": {}}
         self.discord = soc.Discord(self.secrets / "discord", self.store, env.get("PAGE") or "", send)
         self.sites = [s for s in (env.get("SITES") or "").split(",") if s]
         self.hosts = [h.split(":")[0] for h in (env.get("HOSTS") or "").split(",") if h]
@@ -62,6 +64,7 @@ class Hub:
         self.report_at = env.get("REPORT_AT") or "08:00"
         self.jobs, self.queued, self.running = queue.PriorityQueue(), set(), {}
         self.lock, self.n, self.tries = threading.Lock(), 0, deque()
+        self.few = threading.Lock()
         self.waiting = {}   # agents of other teams that wait for me -> since when, or None when told
         self.key = self.store.get("key") or secrets.token_hex(32)
         self.store.set("key", self.key)
@@ -345,6 +348,17 @@ class Hub:
             "discord": self.discord.ready(), "daily": self.store.get("daily"),
         }
 
+    def ai(self):
+        """For the homepage's AI tab, which has no password: names and numbers, nothing the agents read or wrote."""
+        with self.few:
+            if self.clock() - self.about["at"] >= 10:
+                self.about = {"at": self.clock(), "value": self.model.about()}
+        agents, hours = self.store.usage()
+        names = {k: a["name"] for k, a in AGENTS.items()}
+        has_key = bool(secret(self.secrets / "keys", "ai-key"))
+        return {**self.about["value"], "model": self.model.name, "key": has_key, "problem": self.model.problem if has_key else "", "busy": [names[k] for k in list(self.team.busy) if self.team.busy.get(k) and k in names],
+                "agents": [a | {"who": names.get(a["who"], a["who"] or "Other")} for a in agents], "hours": hours}
+
     def talk(self):
         return {"messages": self.store.said(), "busy": sorted(self.thinking)}
 
@@ -413,6 +427,8 @@ def handler(hub):
             path, _, query = self.path.partition("?")
             if path == "/healthz":
                 return self.send(200, {"ok": True})
+            if path == "/ai":
+                return self.send(200, hub.ai())
             if not hub.signed_in(self.headers.get("Cookie")):
                 return self.send(401, {"error": "Sign in first.", "ready": len(secret(hub.secrets / "keys", "password")) >= 10})
             if path == "/state":

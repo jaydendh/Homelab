@@ -49,3 +49,22 @@ export async function get(path) {
 // Pieces that Overview and Dashboard share.
 export const bar = (name, value) => html`<div class="bar"><span>${name}</span><i><i style="width:${value ?? 0}%"></i></i><b>${value == null ? "–" : Math.round(value) + "%"}</b></div>`;
 export const row = (title, side, below) => html`<li class="row"><div><b>${title}</b>${below && html`<small>${below}</small>`}</div><small>${side}</small></li>`;
+
+// A tab with an answer of its own: asked when it opens, and again every so often while it is looked at.
+export function tab(id, every, draw) {
+  let on = false, at = 0, busy = false;
+  const ask = async () => {
+    if (busy) return;
+    busy = true;
+    const answer = await get(`/api/tabs/${id}`);
+    busy = false;
+    at = Date.now();
+    if (answer) draw(answer);
+    else if (on) $("#stale").textContent = "This page's program does not answer";
+  };
+  setInterval(() => { if (on && !document.hidden && Date.now() - at >= every) ask(); }, 1000);
+  return (visible) => {
+    on = visible;
+    if (on) { draw(null); if (Date.now() - at >= 3000) ask(); }
+  };
+}

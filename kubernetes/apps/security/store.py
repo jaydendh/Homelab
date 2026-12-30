@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS alerts (id INTEGER PRIMARY KEY, key TEXT, at REAL, la
 CREATE TABLE IF NOT EXISTS chat (id INTEGER PRIMARY KEY, at REAL, room TEXT, who TEXT, text TEXT, steps TEXT);
 CREATE TABLE IF NOT EXISTS facts (topic TEXT PRIMARY KEY, at REAL, body TEXT);
 CREATE TABLE IF NOT EXISTS memory (name TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS asks (at REAL, who TEXT, model TEXT, read INTEGER, wrote INTEGER, writing REAL, seconds REAL);
 CREATE TABLE IF NOT EXISTS mail (id INTEGER PRIMARY KEY, at REAL, channel TEXT, who TEXT, body TEXT, tries INTEGER, after REAL);
 """
 
@@ -48,6 +49,17 @@ class Store:
     def run(self, sql, *args):
         with self.lock, self.db:
             return self.db.execute(sql, args)
+
+    # ---- how the local AI is used: numbers only, never what was asked ----
+
+    def asked(self, who, model, read, wrote, writing, seconds):
+        self.run("INSERT INTO asks VALUES (?,?,?,?,?,?,?)", self.clock(), who, model, read, wrote, writing, seconds)
+        self.run("DELETE FROM asks WHERE at < ?", self.clock() - KEEP_GONE)
+
+    def usage(self, seconds=86400):
+        since = self.clock() - seconds
+        return (self.rows("SELECT who, count(*) AS asks, sum(read) AS read, sum(wrote) AS wrote, sum(writing) AS writing, sum(seconds) AS seconds, max(at) AS last FROM asks WHERE at > ? GROUP BY who ORDER BY seconds DESC", since),
+                self.rows("SELECT CAST((at - ?) / 3600 AS INTEGER) AS hour, count(*) AS asks, sum(wrote) AS wrote, sum(writing) AS writing, sum(seconds) AS seconds FROM asks WHERE at > ? GROUP BY hour", since, since))
 
     # ---- small things ----
 

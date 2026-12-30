@@ -18,6 +18,7 @@ configMapGenerator:
     namespace: homepage
     files:
       - homepage.py
+      - tabs.py
       - site.json
   - name: homepage-page
     namespace: homepage
@@ -27,6 +28,9 @@ configMapGenerator:
       - page/home.js
       - page/dom.js
       - page/dashboard.js
+      - page/media.js
+      - page/updates.js
+      - page/ai.js
       - page/security.js
       - page/setlist.js
       - page/charts.js
