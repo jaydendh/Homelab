@@ -1039,7 +1039,9 @@ a.row:hover b,
   margin-top: 14px;
 }
 dialog {
-  width: min(980px, calc(100vw - 24px));
+  /* as wide as fits, and never so wide that a 16:10 screen is higher than the window */
+  width: min(900px, calc(100vw - 40px), calc((100dvh - 90px) * 1.6));
+  min-width: min(330px, calc(100vw - 40px));
   max-width: none;
   max-height: none;
   padding: 0;
@@ -1055,7 +1057,8 @@ dialog::backdrop {
 .lid {
   display: flex;
   flex-direction: column;
-  height: min(620px, calc(100dvh - 90px));
+  aspect-ratio: 16 / 10;
+  min-height: min(300px, calc(100dvh - 60px));
   background: #0c0e12;
   border: 9px solid #26282d;
   border-radius: 18px 18px 4px 4px;
@@ -1073,7 +1076,7 @@ dialog::backdrop {
   display: flex;
   align-items: center;
   gap: 8px 16px;
-  padding: 14px 16px;
+  padding: 10px 14px;
   border-bottom: 1px solid var(--line);
 }
 .lid .top > div {
@@ -1083,7 +1086,13 @@ dialog::backdrop {
   font-size: 20px;
   font-weight: 600;
 }
+.lid .top .btn {
+  min-height: 36px;
+}
 .lid .job {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--soft);
   font-size: 15px;
 }
@@ -1649,13 +1658,17 @@ h4 {
   }
 }
 @media (max-width: 620px) {
-  .lid .top {
-    flex-wrap: wrap;
+  .lid {
+    aspect-ratio: auto;
+    height: min(300px, calc(100dvh - 60px));
   }
-  .lid .top > div {
-    flex: 1 0 100%;
+  .lid .top {
+    padding: 7px 10px;
   }
   .lid .at {
-    flex: 1;
+    display: none;
+  }
+  .lid h2 {
+    font-size: 17px;
   }
 }
