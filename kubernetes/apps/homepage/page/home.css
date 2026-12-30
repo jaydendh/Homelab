@@ -2403,6 +2403,13 @@ header .seg button {
   font-weight: 600;
   text-shadow: 0 1px 14px #000c;
 }
+#reel .empty {
+  margin-top: 8px;
+  font-size: clamp(28px, 3.4vw, 52px);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  text-shadow: 0 1px 18px #000a;
+}
 #reel ul {
   position: relative;
   height: 336px;
