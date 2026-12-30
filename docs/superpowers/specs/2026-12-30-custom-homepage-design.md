@@ -11,8 +11,8 @@ One modern page for the lab that shows how it is doing, leads to every service, 
 ## Goals
 
 - **Overview:** what needs a look, the three places things run (k3s, VPS, Proxmox), the office, media, the roadmap and the latest changes. Further down, links to all services, grouped by what they do.
-- **Dashboard:** load over an hour, a day or a week for each machine, cluster health and the apps that use the most memory.
-- **Agent office:** a 3D building seen from the front. Each agent has an office and walks around. Two agents that work together meet in the meeting room. A click shows what an agent does and has done. Looks and names can be changed.
+- **Dashboard:** fine graphs, down to each processor core, disk, pod and container, from 15 minutes to a week (*asked for after the first version*).
+- **Agent office:** a 3D building seen from the front. Each agent has an office and walks around. An agent that works alone is at the laptop on its desk. Agents that work together take their laptops to the meeting room. A click on a laptop shows the commands as they run. A click on an agent shows what an agent does and has done. Looks and names can be changed.
 - **Growth:** an agent that reports to the agent office gets an office here without a change to this repository. Four offices a floor, up to 40 agents.
 - **Only real numbers.** What is not measured says so.
 
@@ -44,7 +44,9 @@ It would be a failure if a sample number stayed on the page, if an address or a 
 
 | Part | Asked from | Every |
 |---|---|---|
-| Machines, cluster health, top apps, history | Prometheus | 15 s (history 60 s) |
+| Machines, cluster health | Prometheus | 15 s |
+| Graphs | Prometheus, only while somebody looks | 15 s or 60 s, one shared answer |
+| Laptops | The agents' hook sends each line to the page | At once |
 | Up or down | Each service's address inside the cluster | 30 s |
 | Agents | The agent office, `/api/people` | 3 s |
 | Roadmap | The roadmap program, `/dashboard.json` | 60 s |
@@ -58,7 +60,8 @@ Every part stands alone: one that fails is `null` with a reason, and the others 
 - One office per agent name on a machine. Several chats of one agent share an office; it shows the busiest one.
 - Offices come from what the agent office reports, plus the agents listed in `site.json`, so the building is not empty when the agent office has just restarted or is offline (*my call*). A listed agent that never reported says "No news yet".
 - What an agent "is doing" and "has done" is always the agent office's own text. Where it stands is for show: at the desk when it works, hand up when it waits for me, on a break when it has nothing to do.
-- A helper that is called by another agent meets it in the meeting room first. The words are the real task.
+- A helper and the agent that called it work side by side in the meeting room as long as both work. The first words are the real task.
+- The laptops' lines go straight to the homepage, not through the agent office, so the office's image does not change. Passwords and keys are hidden by the hook, before anything is sent (*my call*).
 - Steps are remembered by the program after an agent leaves, until the pod restarts.
 - Looks and names are kept in the program's memory and in each browser. A browser gives them back after a restart, and the newest change wins. So there is no volume that would tie the page to one node (*my call*).
 
@@ -72,7 +75,7 @@ Every part stands alone: one that fails is `null` with a reason, and the others 
 
 - The page has no login, so nothing secret is in its answers. Keys are read from a mounted Secret and only sent to the service they belong to.
 - All text from outside is escaped. The policy allows no inline script and no connection but to the program.
-- The only write is a look: checked against fixed choices, at most 1 KB, JSON only, so another website can't send one.
+- It takes a look (checked against fixed choices, at most 1 KB, JSON only, so another website can't send one) and a laptop's line (only with the agents' token, which the agent office checks).
 - User 1000, read-only root, no capabilities, no Kubernetes token.
 
 ## Testing

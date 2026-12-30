@@ -142,7 +142,13 @@ The hook reads Claude Code's event and sends only these fields:
 
 On `SessionStart` and `UserPromptSubmit` it also sends the team: `name`, `about` (the first sentence of the description), `color` and `hat` of each file in `~/.claude/agents/`.
 
-**Never sent:** my prompts, commands, file contents, web addresses, searches, or the instructions in an agent's file. Free texts are cleaned (web addresses, IP addresses, email addresses, full paths and key-like strings are replaced or shortened), cut at 120 characters and put on one line.
+**Never sent to the office:** my prompts, commands, file contents, web addresses, searches, or the instructions in an agent's file. Free texts are cleaned (web addresses, IP addresses, email addresses, full paths and key-like strings are replaced or shortened), cut at 120 characters and put on one line.
+
+### 💻 The laptops
+
+With `--screen-url`, the script also sends one line for each tool to my [homepage](../../kubernetes/apps/homepage/README.md) (`POST /api/screen`), which shows it on the agent's laptop: the command, the file's path, the search or the web address without what follows `?`, plus when it began, when it ended and whether it failed. Commands keep their line breaks and are cut at 1,500 characters. Without `--screen-url` no command leaves the machine.
+
+`mask` hides passwords and keys first: values after names such as `PASSWORD=`, `--token` or `X-Api-Key:`, `Bearer` and `Basic`, `user:password@` in an address, `curl -u`, `--from-literal`, private keys, well-known kinds of keys, and runs of 28 or more letters and digits. It can't recognise a short secret that stands alone. Still never sent, also not to the homepage: prompts, file contents, the output of a command, or an agent's instructions.
 
 The script prints nothing, always ends with exit code 0, and gives up after 2 seconds. It runs in the background (`async`), except for `SessionEnd` and `Interrupt`.
 

@@ -62,7 +62,7 @@ test("34 agents arrive at once, and some leave again on the stairs and in the el
   const { came, grew } = c.sync(many(40));
   assert.equal(came.length, 34);
   assert.ok(grew);
-  run(c, 15);
+  run(c, 24);
   const gone = c.people.filter((p) => p.ride || p.path[0]?.s).map((p) => p.key);
   assert.ok(gone.length > 2);
   c.sync(many(40).filter((a) => !gone.includes(a.key)));
@@ -90,38 +90,69 @@ test("somebody who waits for Jayden goes to the desk and stays there", () => {
   assert.notEqual(p.kind, "wait");
 });
 
-test("a helper meets the one who called it, and they say the real task", () => {
+test("working alone means: at the own desk, the whole time", () => {
+  const c = new Crowd({ random: seeded(4) });
+  c.sync(many(6, "working"));
+  run(c, 900, () => c.people.forEach((p, i) => assert.deepEqual([p.kind, p.x, p.moving], ["desk", c.plan.desk(i).x, false])));
+  assert.equal(placeWord(c.people[0]), "At the laptop in the office");
+});
+
+test("a helper and its caller take their laptops to the meeting room, and stay as long as they work together", () => {
   const c = new Crowd({ random: seeded(9) });
   const team = (more) => [agent("homelab/claude", "working"), agent("homelab/scout", "break"), agent("homelab/tutor", "break")].map((a) => ({ ...a, ...more[a.key] }));
   c.sync(team({}));
   run(c, 5);
   const calls = team({ "homelab/scout": { state: "working", with: "homelab/claude", task: "Find the share's path" } });
+  const [claude, scout] = c.people, said = [];
   c.sync(calls);
-  const said = new Set();
   run(c, 90, () => {
-    c.sync(calls); // the same news again must not start another meeting
-    for (const p of c.people) if (p.say) said.add(`${p.key}: ${p.say}`);
+    c.sync(calls); // the same news again changes nothing
+    for (const p of c.people) if (p.say && said.at(-1) !== `${p.key}: ${p.say}`) said.push(`${p.key}: ${p.say}`);
+    for (const p of [claude, scout]) if (p.moving && p.kind === "meet") assert.ok(p.bag, "somebody forgot the laptop");
   });
-  assert.deepEqual([...said], ["homelab/claude: Can you take this? Find the share's path", "homelab/scout: On it.", "homelab/claude: Tell me when it's done.", "homelab/scout: Will do."]);
-  assert.ok(!c.people.some((p) => p.kind === "meet"), "the meeting never ended");
+  assert.deepEqual(said, ["homelab/claude: Can you take this? Find the share's path", "homelab/scout: On it.", "homelab/claude: Good. I'll keep going here."]);
+  run(c, 600, () => assert.deepEqual([claude, scout].map((p) => [p.kind, p.moving, p.bag]), [["meet", false, false], ["meet", false, false]]));
+  assert.ok(Math.abs(claude.x - scout.x) < 1, "they sit side by side");
+  assert.equal(stateWord(scout), "Working together");
+  c.sync(team({}));
+  run(c, 4);
+  assert.equal(claude.kind, "meet", "a short pause does not send them away");
+  let bags = 0;
+  run(c, 90, () => { bags += claude.bag; });
+  assert.ok(bags > 0);
+  assert.deepEqual([claude.kind, claude.moving, claude.bag], ["desk", false, false]);
+  assert.notEqual(scout.kind, "meet");
 });
 
-test("one caller and two helpers: one meeting after the other, and leaving ends a meeting", () => {
+test("a team bigger than the table, two teams, and a helper who leaves", () => {
   const c = new Crowd({ random: seeded(11) });
-  c.sync([agent("m/claude", "working"), agent("m/a"), agent("m/b")]);
-  run(c, 3);
-  const news = [agent("m/claude", "working"), ...["m/a", "m/b"].map((k) => agent(k, "working", { with: "m/claude", task: k }))];
-  c.sync(news);
-  const met = new Set();
-  run(c, 150, () => c.people.forEach((p) => p.kind === "meet" && p.key !== "m/claude" && met.add(p.key)));
-  assert.deepEqual([...met], ["m/a", "m/b"]);
-  c.sync([news[0], agent("m/a"), news[2]]);
-  c.sync(news);
-  run(c, 8);
-  assert.equal(c.people[0].kind, "meet");
-  c.sync([news[0], news[2]]);
+  const helpers = (boss, n) => Array.from({ length: n }, (_, i) => agent(`${boss}-h${i}`, "working", { with: boss, task: "x" }));
+  const big = [agent("m/a", "working"), ...helpers("m/a", 8), agent("n/b", "working"), ...helpers("n/b", 1)];
+  c.sync(big);
+  run(c, 200);
+  const at = () => c.people.filter((p) => p.kind === "meet").map((p) => p.key);
+  assert.deepEqual(at(), ["m/a", "m/a-h0", "m/a-h1", "m/a-h2", "m/a-h3", "m/a-h4"], "six seats, the others work at their desks");
+  assert.equal(new Set(c.people.filter((p) => p.kind === "meet").map((p) => p.goal)).size, 6);
+  c.sync([big[0], big[9], big[10]]);
+  run(c, 200);
+  assert.deepEqual(at(), ["n/b", "n/b-h0"], "the next team gets the room");
+  c.sync([big[0], big[9]]);
   run(c, 60);
-  assert.notEqual(c.people[0].kind, "meet");
+  assert.deepEqual(at(), []);
+});
+
+test("somebody at the table who needs Jayden goes to the desk with a hand up, and the other one goes back too", () => {
+  const c = new Crowd({ random: seeded(12) });
+  const news = (state) => [agent("m/a", state), agent("m/b", "working", { with: "m/a" })];
+  c.sync(news("working"));
+  run(c, 60);
+  assert.deepEqual(c.people.map((p) => p.kind), ["meet", "meet"]);
+  c.sync(news("waiting"));
+  run(c, 90);
+  assert.deepEqual(c.people.map((p) => [p.kind, p.moving]), [["wait", false], ["desk", false]]);
+  c.sync(news("working"));
+  run(c, 90);
+  assert.deepEqual(c.people.map((p) => p.kind), ["meet", "meet"]);
 });
 
 test("with reduced motion people are just where they belong", () => {
@@ -130,12 +161,14 @@ test("with reduced motion people are just where they belong", () => {
   c.sync([...many(6, "working"), agent("m/x", "waiting")]);
   assert.ok(c.people.every((p) => !p.moving && p.x === c.plan.desk(p.office).x));
   assert.equal(c.people[6].kind, "wait");
+  c.sync([...many(6, "working"), agent("m/x", "working", { with: "mac/a0" })]);
+  assert.deepEqual([c.people[0].kind, c.people[6].kind, c.people[1].kind], ["meet", "meet", "desk"]);
 });
 
 test("words", () => {
   const c = new Crowd();
   c.sync([agent("m/a", "quiet"), agent("m/b", "working", { doing: "Editing x" })]);
-  assert.deepEqual(c.people.map((p) => [stateWord(p), doingWord(p), placeWord(p)]), [["No news", "No news from this agent", "In the office"], ["Working", "Editing x", "In the office"]]);
+  assert.deepEqual(c.people.map((p) => [stateWord(p), doingWord(p), placeWord(p)]), [["No news", "No news from this agent", "In the office"], ["Working", "Editing x", "At the laptop in the office"]]);
 });
 
 test("a default look is valid and the same everywhere", () => {

@@ -3,6 +3,7 @@
 import { Crowd, doingWord, placeWord, stateWord } from "./crowd.js";
 import { $, $$, calm, fill, get, html, moment, plural } from "./dom.js";
 import { CHOICES, Wardrobe, randomLook } from "./looks.js";
+import { Laptop } from "./laptop.js";
 import { FLOOR } from "./plan.js";
 
 const EVERY = 3000;
@@ -20,6 +21,13 @@ export function startOffice() {
   const wardrobe = new Wardrobe(store, (change) => {
     fetch("/api/look", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(change) }).catch(() => {}); // the next news tries again
   });
+
+  const laptop = new Laptop($("#laptop"));
+  function openLaptop(key) {
+    choose(key);
+    laptop.open(key);
+    live();
+  }
 
   // ---- labels in the building ----
 
@@ -140,7 +148,7 @@ export function startOffice() {
       pill.classList.toggle("wait", p.agent.state === "waiting");
     });
     const waiting = count("Waiting for you"), online = news?.online;
-    const sum = [[count("Working"), "working"], [count("In a meeting"), "in a meeting"], [count("On a break"), "on a break"], [waiting, "waiting for you"]].filter(([n]) => n).map(([n, t]) => `${n} ${t}`).join(", ");
+    const sum = [[count("Working"), "working"], [count("Working together"), "working together"], [count("On a break"), "on a break"], [waiting, "waiting for you"]].filter(([n]) => n).map(([n, t]) => `${n} ${t}`).join(", ");
     $("#count").textContent = online ? sum || "No news from anybody yet" : "";
     $("#ovw").hidden = !waiting;
     $("#ovw").textContent = `${waiting} waiting for you`;
@@ -150,6 +158,8 @@ export function startOffice() {
     $("#offline").hidden = !news || online;
     $("#offline").textContent = news && !online ? `The agent office is offline${news.at ? ` since ${moment(news.at * 1000)}` : ""}. The agents are here, but what they do is not known. They walk around just for show.` : "";
     profile();
+    const i = people.findIndex((p) => p.key === laptop.key);
+    if (i >= 0) laptop.about({ name: looks[i].name, state: stateWord(people[i]), online: Boolean(online), agent: people[i].agent });
   }
 
   // ---- the profile and the look editor ----
@@ -178,8 +188,9 @@ export function startOffice() {
       : k === "name" ? html`<input id="f-name" maxlength="18" autocomplete="off" value="${look.name}">` : html`<input id="f-${k}" type="color" value="${look[k]}">`}</label>`;
     $("#det").innerHTML = html`<div class="top2"><canvas id="face" width="240" height="240"></canvas><div><h2 id="cname"></h2><p class="sub">${p.agent.title}, ${p.agent.job.toLowerCase()}</p><p class="pill" id="dst"></p></div><button class="btn${edit ? " q" : ""}" id="edit">${edit ? "Back to profile" : "Edit look and name"}</button></div>${edit
       ? html`<div class="form">${FIELDS.map(field)}</div><div class="acts"><button class="btn" id="done">Done</button><button class="btn q" id="mix">Surprise me</button><button class="btn q" id="reset">Reset look</button></div>`
-      : html`<h3>Doing now</h3><p class="now" id="dnow"></p><div id="dmore"></div><h3>What it does</h3><p id="dabout"></p><h3>What it has done</h3><ol id="dd"></ol>`}`;
+      : html`<h3>Doing now</h3><p class="now" id="dnow"></p><div id="dmore"></div><button class="btn" id="peek">Look at the laptop</button><h3>What it does</h3><p id="dabout"></p><h3>What it has done</h3><ol id="dd"></ol>`}`;
     $("#edit").onclick = () => { open(!edit); $("#edit").focus(); };
+    if (!edit) $("#peek").onclick = () => openLaptop(p.key);
     if (edit) {
       const save = (value) => {
         wardrobe.set(p.key, value, Math.round(Date.now() + skew));
@@ -271,7 +282,7 @@ export function startOffice() {
     await ask();
     try {
       const { start } = await import("./scene.js");
-      scene = await start({ stage, canvas: $("#cv"), people, lift: crowd.lift, plan: crowd.plan, looks, calm, onPick: (i) => choose(people[i].key), say: (text) => { line.textContent = text; } });
+      scene = await start({ stage, canvas: $("#cv"), people, lift: crowd.lift, plan: crowd.plan, looks, calm, onPick: (i) => choose(people[i].key), onLaptop: (i) => openLaptop(people[i].key), say: (text) => { line.textContent = text; } });
       line.hidden = true;
       scene.grow(); // somebody may have come while it was built
       scene.select(index(), false);

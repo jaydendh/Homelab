@@ -1,11 +1,13 @@
-// Who is where in the office. The agents' real state decides what they do: at work they are at their
-// desk, waiting for Jayden they sit there with a hand up, with nothing to do they take a break, and a
-// helper meets the one who called it. The way there (stairs, elevator, printer) is for show.
+// Who is where in the office. The agents' real state decides what they do: working alone they are at
+// the laptop on their desk, waiting for Jayden they sit there with a hand up, and with nothing to do
+// they take a break. A helper and the one who called it take their laptops to the meeting room and
+// work there side by side for as long as they work together. Only the way there is for show.
 import { Building, FLOOR } from "./plan.js";
 
 const PI = Math.PI;
-const STAY = { printer: 7, server: 12, coffee: 10, sofa: 22, terrace: 16, meet: 20 };
-const MEET_WAIT = 60; // seconds a pair waits for the meeting room
+const LINES = [(task) => (task ? `Can you take this? ${task}` : "Can you help me with this?"), () => "On it.", () => "Good. I'll keep going here."];
+const STAY = { printer: 7, server: 12, coffee: 10, sofa: 22, terrace: 16 };
+const TOGETHER = 2.5, APART = 6; // seconds that must be true before they pack up, and before they go back
 
 export class Crowd {
   constructor({ calm = false, random = Math.random } = {}) {
@@ -15,7 +17,6 @@ export class Crowd {
     this.people = [];
     this.time = 0;
     this.next = 0;
-    this.pairs = [];        // [caller, helper, until when they wait for the room]
     this.lift = { y: 0, f: 0, door: 0, open: false, to: null, dir: 1, hold: 0, v: 0, calls: new Set(), riders: Array(6).fill(null) };
   }
 
@@ -40,7 +41,7 @@ export class Crowd {
     const grew = this.plan.draft(Math.max(0, ...taken) + 1);
     for (const { agent, office } of fresh) {
       const home = this.plan.desk(office), id = this.next++;
-      const p = { id, key: agent.key, agent, office, path: [], kind: "desk", end: 0, say: "", mate: null, moving: false, ride: "", by: "", carry: false, wait: 0, with: null };
+      const p = { id, key: agent.key, agent, office, path: [], kind: "desk", end: 0, say: "", moving: false, ride: "", by: "", carry: false, bag: false, wait: 0, joint: 0 };
       if (first || this.calm) Object.assign(p, { x: home.x, y: home.f * FLOOR, z: home.z, face: home.face, goal: home });
       else Object.assign(p, { x: 9.2 + (came.length % 3) * 0.5, y: 0, z: 5, face: PI });
       this.people.push(p);
@@ -56,25 +57,19 @@ export class Crowd {
       for (const p of this.people) if (p.kind === "terrace") this.go(p, "desk"); // the terrace moved up
     }
     for (const a of agents) this.hear(this.people.find((p) => p.key === a.key), a);
+    if (this.calm) this.gather(TOGETHER + APART);
     return { came, left, grew };
   }
 
   leave(p) {
     this.lift.riders.forEach((r, i) => { if (r === p) this.lift.riders[i] = null; });
-    this.pairs = this.pairs.filter((x) => !x.includes(p));
     this.people.splice(this.people.indexOf(p), 1);
-    if (p.mate) this.after(p.mate);
   }
 
   // News about one agent
   hear(p, agent) {
     const before = p.agent.state, state = agent.state;
     p.agent = agent;
-    if (agent.with !== p.with) {
-      p.with = agent.with;
-      const caller = this.people.find((q) => q.key === agent.with);
-      if (caller && !this.calm) this.pairs.push([caller, p, this.time + MEET_WAIT]);
-    }
     if (state === "waiting") {
       if (p.kind !== "wait") this.go(p, "wait");
     } else if (p.kind === "wait") this.go(p, "desk");
@@ -87,11 +82,9 @@ export class Crowd {
     const home = kind === "desk" || kind === "wait";
     const spot = home ? this.plan.desk(p.office) : this.plan.spots[kind].find((s) => !this.people.some((q) => q.goal === s));
     if (!spot) return false;
-    const mate = p.mate;
     p.carry = p.kind === "printer" && !p.moving; // back with a printout
     p.say = "";
-    p.mate = null;
-    if (mate?.mate === p) this.after(mate);
+    p.bag = kind === "meet" || p.kind === "meet" || (p.bag && p.moving); // the laptop comes along
     const there = home && (p.kind === "desk" || p.kind === "wait");
     p.kind = kind;
     p.end = 0; // the clock starts on arrival
@@ -100,38 +93,62 @@ export class Crowd {
     return true;
   }
 
-  // The other half of a meeting that ended
-  after(p) {
-    p.mate = null;
-    if (p.kind === "meet") this.go(p, p.agent.state === "waiting" ? "wait" : "desk");
+  // Everybody who works together: the one who called for help first, then the helpers.
+  teams() {
+    const busy = (p) => p?.agent.state === "working", out = [];
+    for (const boss of this.people) {
+      const helpers = busy(boss) ? this.people.filter((p) => p.agent.with === boss.key && p !== boss && busy(p)) : [];
+      if (helpers.length) out.push([boss, ...helpers]);
+    }
+    return out;
   }
 
-  meet(caller, helper) {
-    const seats = this.plan.spots.meet;
-    if (this.people.some((p) => seats.includes(p.goal))) return false;
-    const task = helper.agent.task, short = task.length > 90 ? task.slice(0, 88) + "…" : task;
-    const lines = [short ? `Can you take this? ${short}` : "Can you help me with this?", "On it.", "Tell me when it's done.", "Will do."];
-    const flip = caller.x < helper.x ? 0 : 1;
-    [[caller, helper], [helper, caller]].forEach(([p, other], turn) => {
-      if (p.mate) this.after(p.mate);
-      Object.assign(p, { kind: "meet", mate: other, lines, turn, say: "", carry: false, end: 0, stay: STAY.meet });
-      this.send(p, seats[(turn + flip) % 2]);
-    });
-    return true;
+  // Takes teams to the meeting room, and back when the work together is over.
+  gather(dt) {
+    const teams = this.teams(), all = new Set(teams.flat());
+    for (const p of this.people) {
+      p.joint = all.has(p) ? Math.min(TOGETHER, Math.max(0, p.joint) + dt) : Math.max(-APART, Math.min(0, p.joint) - dt);
+      if (p.kind === "meet" && p.joint <= -APART) this.go(p, "desk");
+    }
+    for (const team of teams) {
+      const ready = team.filter((p) => p.joint >= TOGETHER || p.kind === "meet"), sit = ready.filter((p) => p.kind === "meet");
+      const free = this.plan.spots.meet.filter((s) => !this.people.some((p) => p.goal === s)).length;
+      if (ready.length < 2 || (sit.length < 2 && sit.length + free < 2)) continue; // nobody works "together" alone
+      for (const p of ready) if (p.kind !== "meet" && this.go(p, "meet")) Object.assign(p, { met: 0, said: null, talksTo: null });
+      for (const p of team) p.boss = team[0];
+    }
+    for (const p of this.people) if (p.talksTo && !(p.talksTo.kind === "meet" && p.talksTo.boss === p && this.people.includes(p.talksTo))) Object.assign(p, { talksTo: null, say: "" });
+    for (const p of this.people) if (p.kind === "meet" && !this.people.some((q) => q !== p && q.kind === "meet" && (q.boss === p.boss))) this.go(p, "desk");
+  }
+
+  // The first words when a helper has sat down next to the one who called it: the real task.
+  talk(p) {
+    const boss = p.boss;
+    if (!boss || boss === p || !this.people.includes(boss) || boss.kind !== "meet" || boss.path.length) return;
+    if (boss.talksTo && boss.talksTo !== p) return;
+    if (p.met >= LINES.length) return;
+    boss.talksTo = p;
+    p.said ??= this.time + 0.8;
+    const n = Math.floor((this.time - p.said) / 4.2), { task } = p.agent, line = LINES[n];
+    p.met = Math.max(0, n);
+    boss.say = n >= 0 && line && n % 2 === 0 ? line(task.length > 90 ? task.slice(0, 88) + "…" : task) : "";
+    p.say = n >= 0 && line && n % 2 === 1 ? line() : "";
+    if (p.met >= LINES.length) boss.talksTo = p.said = null;
   }
 
   // What comes after a stay is over
   think(p) {
     const { state } = p.agent;
     if (state === "waiting") return void this.go(p, "wait");
+    if (state === "working") return void this.go(p, "desk"); // at the laptop until the work is done
     if (p.kind !== "desk") return void this.go(p, "desk");
-    const places = state === "working" ? ["printer", "server", "desk", "desk"] : ["coffee", "sofa", "terrace", "coffee", "sofa", "terrace", "printer", "server", "desk"];
+    const places = ["coffee", "sofa", "terrace", "coffee", "sofa", "terrace", "printer", "server", "desk"];
     if (!this.go(p, this.pick(places))) this.go(p, "desk");
   }
 
   send(p, spot) {
     p.goal = spot;
-    if (this.calm) return void Object.assign(p, { x: spot.x, y: spot.f * FLOOR, z: spot.z, face: spot.face, path: [], moving: false, ride: "" });
+    if (this.calm) return void Object.assign(p, { x: spot.x, y: spot.f * FLOOR, z: spot.z, face: spot.face, path: [], moving: false, ride: "", bag: false });
     // On the stairs or in the elevator the new plan starts at the next floor.
     const between = Math.abs(p.y / FLOOR - Math.round(p.y / FLOOR)) > 0.0005;
     if ((p.ride && p.ride !== "call") || (p.moving && p.path[0]?.s && between)) return void (p.turnTo = spot);
@@ -147,23 +164,14 @@ export class Crowd {
   step(dt) {
     this.time += dt;
     this.ride(dt);
-    this.pairs = this.pairs.filter(([a, b, until]) => {
-      if (this.time > until || a.agent.state === "waiting" || b.agent.state === "waiting") return false;
-      return a.kind === "meet" || b.kind === "meet" || !this.meet(a, b);
-    });
+    this.gather(dt);
     this.people.forEach((p, i) => (p.path.length ? this.walk(p, i, dt) : this.act(p)));
   }
 
   act(p) {
     if (p.kind === "wait") return;
-    if (p.kind === "meet") {
-      const m = p.mate;
-      if (!m || m.kind !== "meet") return void this.go(p, "desk");
-      if (m.path.length) return void (p.say = "");
-      if (!p.end) p.end = m.end || this.time + p.stay;
-      const n = Math.floor((this.time - (p.end - p.stay) - 0.8) / 4.7);
-      p.say = n >= 0 && n < 4 && n % 2 === p.turn ? p.lines[n] : "";
-    } else if (!p.end) p.end = this.time + p.stay;
+    if (p.kind === "meet") return this.talk(p);
+    if (!p.end) p.end = this.time + p.stay;
     if (this.time >= p.end) this.think(p);
   }
 
@@ -179,7 +187,7 @@ export class Crowd {
       p.path.shift();
       if (p.turnTo && Math.abs(p.y / FLOOR - Math.round(p.y / FLOOR)) < 0.0005) return this.send(p, p.turnTo);
     }
-    if (!p.path.length) Object.assign(p, { moving: false, face: p.goal.face, carry: false });
+    if (!p.path.length) Object.assign(p, { moving: false, face: p.goal.face, carry: false, bag: false });
   }
 
   // ---- the elevator: it keeps going one way while it can, and waits for people at the door ----
@@ -267,11 +275,11 @@ function toward(p, to, left) {
 // ---- in words ----
 
 export const stateWord = (p) =>
-  ({ waiting: "Waiting for you", quiet: "No news" })[p.agent.state] ?? (p.kind === "meet" ? "In a meeting" : p.agent.state === "working" ? "Working" : "On a break");
+  ({ waiting: "Waiting for you", quiet: "No news" })[p.agent.state] ?? (p.kind === "meet" ? "Working together" : p.agent.state === "working" ? "Working" : "On a break");
 
-const PLACE = { desk: "In the office", wait: "In the office", meet: "In the meeting room", printer: "At the printer", server: "In the server room", coffee: "At the coffee machine", sofa: "On the sofa", terrace: "On the roof terrace" };
+const PLACE = { desk: "In the office", work: "At the laptop in the office", wait: "In the office", meet: "At the table in the meeting room, with the laptop", printer: "At the printer", server: "In the server room", coffee: "At the coffee machine", sofa: "On the sofa", terrace: "On the roof terrace" };
 const WAY = { desk: "Going to the office", wait: "Going to the office", meet: "On the way to the meeting room", printer: "On the way to the printer", server: "On the way to the server room", coffee: "On the way to the coffee machine", sofa: "On the way to the lounge", terrace: "On the way to the terrace" };
-export const placeWord = (p) => (p.path.length ? WAY[p.kind] + ({ lift: ", by elevator", stairs: ", by the stairs" }[p.by] ?? "") : PLACE[p.kind]);
+export const placeWord = (p) => (p.path.length ? WAY[p.kind] + ({ lift: ", by elevator", stairs: ", by the stairs" }[p.by] ?? "") : PLACE[p.kind === "desk" && p.agent.state === "working" ? "work" : p.kind]);
 
 export const doingWord = (p) =>
   p.agent.doing || { waiting: "Needs an answer from you", working: "Working", break: "Nothing to do right now" }[p.agent.state] || "No news from this agent";

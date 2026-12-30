@@ -26,7 +26,11 @@ configMapGenerator:
       - page/home.css
       - page/home.js
       - page/dom.js
+      - page/dashboard.js
+      - page/charts.js
+      - page/cells.js
       - page/office.js
+      - page/laptop.js
       - page/crowd.js
       - page/plan.js
       - page/looks.js

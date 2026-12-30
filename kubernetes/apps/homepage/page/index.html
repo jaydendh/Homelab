@@ -40,15 +40,22 @@
 </main>
 
 <main id="dashboard" class="view" hidden><div class="wrap">
-<header><h1>Dashboard</h1><div class="seg" role="group" aria-label="Time range"><button data-hours="1" aria-pressed="false">Hour</button><button data-hours="24" aria-pressed="true">Day</button><button data-hours="168" aria-pressed="false">Week</button></div></header>
+<header><h1>Dashboard</h1><div class="seg" id="range" role="group" aria-label="Time range"><button data-range="15m" aria-pressed="false">15 min</button><button data-range="1h" aria-pressed="true">Hour</button><button data-range="6h" aria-pressed="false">6 hours</button><button data-range="24h" aria-pressed="false">Day</button><button data-range="7d" aria-pressed="false">Week</button></div></header>
+<p class="note" id="nograph" role="status" hidden>Prometheus does not answer, so the graphs are old or missing.</p>
+
 <div class="place"><h2>k3s cluster</h2><p id="grafana"></p></div>
-<div class="grid"><section class="p w12"><div class="mach m3" data-place="k3s"></div></section>
-<section class="p w5 n4"><h2>Health</h2><div class="nums" id="health2"></div><div id="trouble"></div></section>
-<section class="p w7"><h2>Using the most memory</h2><table id="apps"></table></section></div>
-<div class="place"><h2>VPS</h2><p>Netcup server, runs Setlist</p></div>
-<div class="grid"><section class="p w7"><div class="mach m1" data-place="vps"></div></section><section class="p w5"><h2>What it serves</h2><ul id="serves"></ul></section></div>
+<div class="grid"><section class="p w12"><h2>Health</h2><div class="nums" id="health2"></div><div id="trouble"></div></section>
+<section class="p w12"><div class="head"><h2>Every pod<small id="podcount"></small></h2><div class="seg" id="paint" role="group" aria-label="Colour the pods by"><button data-by="memory" aria-pressed="true">Memory</button><button data-by="cpu" aria-pressed="false">Processor</button><button data-by="restarts" aria-pressed="false">Restarts</button></div></div>
+<div class="atoms"><div id="map"></div><div id="pod"></div></div></section>
+<section class="p w6"><h2>Memory by namespace</h2><div class="chart" id="nsmemory"></div></section>
+<section class="p w6"><h2>Processor cores by namespace</h2><div class="chart" id="nscpu"></div></section>
+<section class="p w12"><div class="chips" role="group" aria-label="Machine to look at"></div><div class="inside" data-place="k3s"></div></section></div>
+
 <div class="place"><h2>Proxmox node</h2><p>megatron, Ryzen 5 5500F with an RTX 3090</p></div>
-<div class="grid"><section class="p w7"><div class="mach m1" data-place="proxmox"></div></section><section class="p w5"><h2>Machines on it</h2><ul id="guests"></ul></section></div>
+<div class="grid"><section class="p w12"><div class="inside" data-place="proxmox"></div></section><section class="p w12"><h2>Machines on it</h2><ul id="guests"></ul></section></div>
+
+<div class="place"><h2>VPS</h2><p>Netcup server, runs Setlist</p></div>
+<div class="grid"><section class="p w12"><div class="inside" data-place="vps"></div></section><section class="p w12"><h2>What it serves</h2><ul id="serves"></ul></section></div>
 </div></main>
 
 <main id="office" class="view" hidden><div class="wrap">
@@ -59,6 +66,7 @@
 <section class="p det" id="det"></section></div>
 <section class="p roster"><h2>Who is here<span id="room"></span></h2><div id="ros"></div></section>
 </div></main>
+<dialog id="laptop" aria-labelledby="lapname"><div class="lap"><div class="lid"><div class="top"><div><h2 id="lapname"></h2><p class="job"></p></div><p class="at"></p><button class="btn q shut">Close</button></div><ol class="tty" tabindex="0" aria-label="What this agent ran, newest last"></ol></div><div class="deck" aria-hidden="true"></div></div></dialog>
 <noscript><p class="wrap">This page needs JavaScript.</p></noscript>
 </body>
 </html>

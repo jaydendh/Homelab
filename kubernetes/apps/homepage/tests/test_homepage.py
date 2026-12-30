@@ -106,12 +106,6 @@ class PrometheusTest(Case):
         self.assertEqual(load["vps"], {"cpu": None, "memory": None, "disk": None})
         self.assertEqual(load["megatron"], {})
 
-    def test_history_puts_values_in_their_places(self):
-        rows = [{"metric": {"node": "jayden2"}, "values": [[6400, "1"], [10000, "50"]]}]
-        fake = self.fake({"/api/v1/query_range": lambda p: (200, {"data": {"result": rows if "by+%28node" in p else []}})})
-        line = h.Prometheus(fake.url, SITE["machines"]).history(1, now=10000)["jayden2"]
-        self.assertEqual((len(line), line[0], line[1], line[60]), (61, 1, None, 50))
-
     def test_cluster(self):
         def answer(path):
             q = h.urllib.parse.parse_qs(path.partition("?")[2])["query"][0]
@@ -128,6 +122,145 @@ class PrometheusTest(Case):
         self.assertEqual(c["alerts"], [{"name": "KubePodCrashLooping", "count": 2}])
         self.assertEqual([a["name"] for a in c["apps"]], ["argocd", "media"])
         self.assertEqual((c["nodes_ready"], c["pods"]), (3, 3))
+
+
+class DeepTest(Case):
+    """The Dashboard's graphs. `rows` maps a piece of the question to the lines of the answer."""
+
+    def deep(self, rows, now=10000.0):
+        self.questions, self.clock = [], [now]
+
+        def answer(path):
+            asked = dict(h.urllib.parse.parse_qsl(path.partition("?")[2]))
+            self.questions.append(asked)
+            found = next((r for piece, r in rows.items() if piece in asked["query"]), [])
+            many = "step" in asked
+            return 200, {"data": {"result": [{"metric": m, "values": [[a, str(v)] for a, v in line]} if many else {"metric": m, "value": [0, str(line)]}
+                                             for m, line in found if isinstance(line, list) == many]}}
+        return h.Deep(self.fake({"/api/v1/": answer}).url, SITE["machines"], lambda: self.clock[0])
+
+    def test_values_are_at_their_moment_and_gaps_stay(self):
+        d = self.deep({"by (cpu)": [({"cpu": "10"}, [(9090, 5)]), ({"cpu": "2"}, [(9090, 12.34567), (9150, "NaN"), (9990, 50)])]})
+        got = d.machine("jayden2", "15m")
+        self.assertEqual((got["start"], got["end"], got["step"]), (9090, 9990, 30))
+        self.assertEqual([c["name"] for c in got["cores"]], ["2", "10"])
+        line = got["cores"][0]["values"]
+        self.assertEqual((len(line), line[0], line[1], line[2], line[30]), (31, 12.35, None, None, 50))
+        self.assertIsNone(got["temperature"])
+        self.assertEqual(got["cpu"], [])
+        self.assertTrue(all('node="jayden2"' in q["query"] for q in self.questions))
+
+    def test_kinds_of_work_and_memory_add_up(self):
+        at = lambda v: [(9090, v)]
+        d = self.deep({"by (mode)": [({"mode": "user"}, at(5)), ({"mode": "nice"}, at(1)), ({"mode": "system"}, at(2)), ({"mode": "steal"}, at(0))],
+                       "MemTotal": [({}, at(100))], "MemFree": [({}, at(10))], "MemAvailable": [({}, at(60))],
+                       "filesystem_size": [({"mountpoint": "/"}, 100), ({"mountpoint": "/x"}, 50)], "filesystem_avail": [({"mountpoint": "/"}, 25)]})
+        got = d.machine("megatron", "15m")
+        self.assertEqual([(k["name"], k["values"][0]) for k in got["cpu"]], [("apps", 6), ("system", 2)])
+        self.assertEqual([got["memory"][k][0] for k in ("used", "cache", "free")], [40, 50, 10])
+        self.assertEqual(got["files"], [{"name": "/", "size": 100, "used": 75}])
+        self.assertTrue(all('job="scrapeConfig/monitoring/proxmox-node"' in q["query"] for q in self.questions))
+
+    def test_the_same_namespaces_in_both_graphs(self):
+        lines = lambda f: [({"namespace": f"n{i}"}, [(6400, f(i))]) for i in range(10)]
+        got = self.deep({"container_cpu": lines(lambda i: i), "container_memory": lines(lambda i: 100 * i)}).cluster("1h")
+        names = [s["name"] for s in got["cpu"]]
+        self.assertEqual(names, ["n9", "n8", "n7", "n6", "n5", "n4", "n3", "Other"])
+        self.assertEqual([s["name"] for s in got["memory"]], names)
+        self.assertEqual(got["cpu"][-1]["values"][0], 3)
+
+    def test_pods_and_one_pod(self):
+        spot = lambda p: {"namespace": "media", "pod": p}
+        d = self.deep({"kube_pod_info": [({**spot("a"), "node": "jayden1"}, 1), ({**spot("job"), "node": "jayden1"}, 1)],
+                       "status_phase": [({**spot("a"), "phase": "Running"}, 1), ({**spot("job"), "phase": "Succeeded"}, 1)],
+                       "restarts_total": [(spot("a"), 3)], "by (container)": [({"container": "app"}, [(9090, 1)])]})
+        self.assertEqual(d.pods(), [{"namespace": "media", "pod": "a", "node": "jayden1", "phase": "Running", "ready": False, "restarts": 3, "cpu": None, "memory": None, "limit": None}])
+        self.assertEqual(d.pod("media", "a", "15m")["cpu"][0]["name"], "app")
+        asked = len(self.questions)
+        for bad in ("job", 'a"}) or vector(1) #', ""):
+            self.assertIsNone(d.pod("media", bad, "15m"))
+        self.assertEqual(len(self.questions), asked, "an unknown name never gets into a question")
+
+    def test_an_answer_is_shared_for_a_while_and_a_failure_is_not_kept(self):
+        d, asked = self.deep({}), []
+        work = lambda: asked.append(1) or len(asked)
+        self.assertEqual([d.shared("k", 15, work), d.shared("k", 15, work)], [1, 1])
+        self.clock[0] += 15
+        self.assertEqual(d.shared("k", 15, work), 2)
+
+        def broken():
+            raise OSError
+        self.clock[0] += 15
+        with self.assertRaises(OSError):
+            d.shared("k", 15, broken)
+        self.assertEqual(d.shared("k", 15, work), 3)
+        for i in range(200):
+            self.clock[0] += 1
+            d.shared(i, 15, work)
+        self.assertLessEqual(len(d.cache), 61)
+
+
+class ScreensTest(Case):
+    def event(self, phase="start", id="1", at=1000, **more):
+        return {"machine": "homelab", "role": "scout", "chat": "c", "id": id, "phase": phase, "tool": "Bash", "note": "", "line": "ls", "at": at, **more}
+
+    def setUp(self):
+        self.clock = [10.0]
+        self.screens = h.Screens(lambda: self.clock[0])
+
+    def states(self):
+        return [(x["line"], x["state"], x["start"], x["end"]) for x in self.screens.of("homelab/scout")]
+
+    def test_a_command_starts_and_ends_also_the_wrong_way_round(self):
+        self.screens.put(self.event())
+        self.assertEqual(self.states(), [("ls", "running", 1000, None)])
+        self.screens.put(self.event("done", "2", 3000, line="pwd"))
+        self.screens.put(self.event("failed", "1", 2000))
+        self.screens.put(self.event("start", "2", 1500, line="pwd"))
+        self.assertEqual(self.states(), [("ls", "failed", 1000, 2000), ("pwd", "done", 1500, 3000)])
+        self.screens.put(self.event("start", "1", 4000))  # the same again, without an id of its own
+        self.assertEqual(self.states()[-1], ("ls", "running", 4000, None))
+        self.clock[0] += 3700
+        self.assertEqual(self.states()[-1][1], "lost")
+        self.assertEqual(self.screens.of("homelab/other"), [])
+
+    def test_limits(self):
+        for i in range(100):
+            self.screens.put(self.event(id=str(i), at=i + 1))
+        self.assertEqual((len(self.states()), self.states()[-1][2]), (h.MAX_LINES, 100))
+        for i in range(60):
+            self.screens.put(self.event(role=f"r{i}"))
+        self.assertEqual(len(self.screens.lines), h.MAX_AGENTS)
+        for bad in ([], {}, self.event(extra=1), self.event(line=5), self.event(line="x" * 1501), self.event(phase="x"), self.event(at=True),
+                    self.event(at=-1), self.event(machine="a/b"), self.event(role=""), self.event(tool="")):
+            with self.assertRaises(ValueError):
+                self.screens.put(bad)
+
+    def test_only_the_agents_token_is_taken(self):
+        asked = []
+
+        class Office(h.BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                asked.append(self.rfile.read(int(self.headers["Content-Length"])))
+                self.send_response(422 if self.headers["Authorization"] == "Bearer right" else 401)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Office)
+        threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+        door = h.Pass(f"http://127.0.0.1:{server.server_address[1]}", lambda: self.clock[0])
+        self.assertEqual([door.good(x) for x in ("Bearer right", "Bearer right", "Bearer wrong", "Bearer wrong", None, "", "Basic x", "Bearer a\nb")], [True, True] + [False] * 6)
+        self.assertEqual(asked, [b"{}", b"{}"], "an answer is remembered, and nothing but {} is sent")
+        self.clock[0] += 601
+        self.assertTrue(door.good("Bearer right"))
+        self.assertEqual(len(asked), 3)
+        server.shutdown()
+        server.server_close()
+        self.clock[0] += 601
+        with self.assertRaises(OSError):
+            door.good("Bearer right")
 
 
 class ServicesTest(Case):
@@ -352,7 +485,7 @@ class Web(Case):
     def test_nothing_else_is_served(self):
         for path in ("/homepage.py", "/site.json", "/page/../homepage.py", "/page/%2e%2e/site.json", "/page/", "//etc/passwd"):
             self.assertEqual(self.call("GET", path)[0].status, 404, path)
-        self.assertEqual(self.call("GET", "/api/load?hours=2")[0].status, 400)
+        self.assertEqual(self.call("GET", "/api/graphs/cluster?range=2")[0].status, 404)
         self.assertEqual(self.call("GET", "/healthz")[1], b"ok")
 
     def test_saving_a_look(self):
@@ -367,7 +500,32 @@ class Web(Case):
         self.assertEqual(self.call("PUT", "/api/status", "{}", kind)[0].status, 404)
 
 
+    def test_a_laptop_line_from_an_agent(self):
+        kind = {"Content-Type": "application/json", "Authorization": "Bearer t"}
+        body = json.dumps({"machine": "homelab", "role": "scout", "chat": "c", "id": "1", "phase": "start", "tool": "Bash", "note": "", "line": "ls <b>", "at": int(time.time() * 1000)})
+        self.assertEqual(self.call("POST", "/api/screen", body, {"Content-Type": "application/json"})[0].status, 401)
+        self.lab.door.good = lambda header: header == "Bearer t"
+        self.assertEqual(self.call("POST", "/api/screen", body, kind)[0].status, 204)
+        self.assertEqual(self.call("POST", "/api/screen", "{}", kind)[0].status, 422)
+        self.assertEqual(self.call("POST", "/api/screen", "x" * 16385, kind)[0].status, 413)
+        self.assertEqual(self.call("POST", "/api/look", body, kind)[0].status, 404)
+        lines = json.loads(self.call("GET", "/api/screen?key=homelab%2Fscout")[1])["lines"]
+        self.assertEqual([x["line"] for x in lines], ["ls <b>"])
+
+        def silent(header):
+            raise OSError
+        self.lab.door.good = silent
+        self.assertEqual(self.call("POST", "/api/screen", body, kind)[0].status, 503)
+
+
 class PageFiles(unittest.TestCase):
+    def test_every_page_file_is_deployed(self):
+        listed = (HERE / "kustomization.yaml").read_text(encoding="utf-8")
+        for folder, name, _ in h.FILES.values():
+            self.assertIn(f"- {folder}/{name}\n", listed)
+        for path in (HERE / "page").iterdir():
+            self.assertIn(("page", path.name), [f[:2] for f in h.FILES.values()])
+
     def test_choices_are_the_same_on_the_page(self):
         text = (HERE / "page" / "looks.js").read_text(encoding="utf-8")
         for key, options in h.CHOICES.items():

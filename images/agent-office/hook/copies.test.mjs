@@ -68,6 +68,7 @@ test("70-office.json in configmap-settings.yaml is the example without Interrupt
   const expected = JSON.parse(readFileSync(EXAMPLE, "utf8"));
   const values = {
     "--url": "http://agent-office.agent-office.svc.cluster.local",
+    "--screen-url": "http://homepage.homepage.svc.cluster.local",
     "--machine": "homelab",
     "--token-file": "/etc/agent-office/token/OFFICE_TOKEN",
   };

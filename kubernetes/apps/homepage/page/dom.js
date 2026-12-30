@@ -45,3 +45,7 @@ export async function get(path) {
     return null;
   }
 }
+
+// Pieces that Overview and Dashboard share.
+export const bar = (name, value) => html`<div class="bar"><span>${name}</span><i><i style="width:${value ?? 0}%"></i></i><b>${value == null ? "–" : Math.round(value) + "%"}</b></div>`;
+export const row = (title, side, below) => html`<li class="row"><div><b>${title}</b>${below && html`<small>${below}</small>`}</div><small>${side}</small></li>`;

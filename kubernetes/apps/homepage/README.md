@@ -19,8 +19,8 @@ This project is part of my [Homelab](../../../README.md). The design is in [2026
 | Tab | Shows |
 |---|---|
 | Overview | What needs a look, the firewall, the cluster, the VPS and Proxmox, the office, media, my roadmap, the latest changes, and below that all services by what they do |
-| Dashboard | Load over an hour, a day or a week for each machine, the cluster's health, and what uses the most memory |
-| Agent office | A building with an office for each agent. A click shows what an agent does and has done, and lets me change its look and name |
+| Dashboard | Every pod as a cell on a map, with its containers' memory, processor and network. Memory and processor by namespace. For each machine: every core, kinds of work, memory, network, disk speed and space, temperature, load, and the time programs had to wait. From 15 minutes to a week. Pointing at a moment in one graph marks it in all of them |
+| Agent office | A building with an office for each agent. A click shows what an agent does and has done, and lets me change its look and name. A click on its laptop shows the commands it runs |
 
 ---
 
@@ -30,7 +30,8 @@ This project is part of my [Homelab](../../../README.md). The design is in [2026
 
 | Part | Asked from | Every |
 |---|---|---|
-| Machines, cluster, history | Prometheus | 15 seconds, history 1 to 5 minutes |
+| Machines, cluster | Prometheus | 15 seconds |
+| Graphs | Prometheus, only while somebody has the Dashboard open. Everybody who looks shares one answer | 15 seconds up to an hour back, 1 minute for more |
 | Up or down | Each service's address inside the cluster. Down means two missed answers in a row | 30 seconds |
 | Agents | The [agent office](../agent-office/README.md), `/api/people` | 3 seconds |
 | Roadmap | [roadmap-progress](../roadmap-progress/README.md) | 1 minute |
@@ -56,12 +57,14 @@ What an agent does and has done is always the agent office's own text. Where it 
 
 | The agent | In the building |
 |---|---|
-| Works | Is at the desk, and now and then goes to the printer or the server room |
+| Works alone | Is at the laptop on its own desk, the whole time |
 | Waits for me | Sits at the desk with a hand up |
-| Was called by another agent | Both go to the meeting room and talk about the real task |
+| Works with the agent that called it | Both take their laptops to the meeting room and work side by side until the work together ends. Six fit at the table, the others work at their desks |
 | Has nothing to do | Takes a break: coffee, the sofa, the roof terrace |
 
 The agents in `site.json` are always there, also when the agent office has just restarted or is offline. The page says so then.
+
+**Laptops.** A click on a laptop, or on "Look at the laptop" in an agent's profile, shows each command, file and search as it happens, with how long it took and whether it failed. The hook in [images/agent-office](../../../images/agent-office/README.md#-the-laptops) sends these lines straight to `POST /api/screen`, and hides passwords and keys first. The output of a command is never sent. A laptop keeps the last 60 lines for a day, in memory. Today only the Claude in the `claude-code` pod and its agents send them; for the others the laptop shows the steps that the office knows.
 
 **Looks and names** are kept in the program's memory, and each browser has a copy. After a restart the browser gives them back. When two are different, the newest one wins. They are not the looks of the older office at `office.home.lan`.
 
@@ -102,8 +105,9 @@ The pod reads the keys again each minute, so no restart is needed.
 
 ## 🔒 Security
 
-- **No login.** Anyone on the lab network or tailnet can see the page. It shows names of pods, alerts, agents and their steps, what Jellyfin is playing, and my roadmap's totals, but not its areas.
-- **It only reads.** The one thing it takes is a look: from fixed lists, at most 1 KB, and only as JSON, so another website can't send one from my browser.
+- **No login.** Anyone on the lab network or tailnet can see the page. It shows names of pods, alerts, agents, their steps and **the commands they run**, what Jellyfin is playing, and my roadmap's totals, but not its areas.
+- **It only reads the lab.** It takes two things. A look: from fixed lists, at most 1 KB, and only as JSON, so another website can't send one from my browser. And a line for a laptop, only with the agents' token. The page has no copy of that token: it asks the agent office whether the token is right.
+- **Hiding is not perfect.** The hook hides what looks like a password or a key: names such as `PASSWORD=` or `--token`, sign-in headers, passwords in addresses, private keys, and long runs of letters and digits. A short secret without any such sign next to it would be shown.
 - Keys stay in the pod. Each one is only sent to its own service, and a redirect is never followed.
 - Text from outside is always shown as text. The page's policy allows no script except its own files, and no connection except to the program.
 - User 1000, read-only root, no capabilities, no Kubernetes token.

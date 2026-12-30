@@ -79,7 +79,7 @@ const boards = (sheets, nx, ny, shade) =>
     return c;
   });
 
-export async function start({ stage, canvas, people, lift, plan, looks, onPick, calm, visible, say }) {
+export async function start({ stage, canvas, people, lift, plan, looks, onPick, onLaptop, calm, visible, say }) {
   const small = Math.min(innerWidth, screen.width) < 700,
     gl = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
   gl.shadowMap.enabled = true;
@@ -810,8 +810,7 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
         B("steel", k, 0.84, mz + 0.025, 0.045, 0.2, 0.02);
         B("steel", k, 0.766, mz + 0.02, 0.22, 0.012, 0.16, { r: 0.005 });
       }
-      B("paint", 0, 0.772, dz - 0.19, 0.42, 0.018, 0.13, { c: "#e7e3da", r: 0.007 });
-      B("paint", 0.31, 0.773, dz - 0.19, 0.06, 0.024, 0.1, { c: "#e7e3da", r: 0.01 });
+      B("paint", 0.33, 0.773, dz - 0.19, 0.06, 0.024, 0.1, { c: "#e7e3da", r: 0.01 });
       B("paint", 0.6, 0.768, dz - 0.1, 0.21, 0.012, 0.29, { c: "#fbf8f1", r: 0.002, rot: [0, 0.2, 0] });
       lampOn(-0.62, 0.76, dz + 0.2);
       Y("gloss", 0.66, 0.8, dz + 0.22, 0.038, 0.034, 0.09, { c: TINT[i] });
@@ -1001,7 +1000,7 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
       shade(14.9, 2, 3.4, 1.9);
       chair(13.2, 2.0, PI / 2, "#6a4a3a");
       chair(16.6, 2.0, -PI / 2, "#6a4a3a");
-      for (const x of [14.3, 15.5]) chair(x, 1.1, 0);
+      for (const x of [13.85, 14.55, 15.25, 15.95]) chair(x, 1.1, 0, "#6a4a3a");
       B("paint", 14.7, 1.5, 0.03, 3.2, 2.0, 0.05, { c: "#54483f", r: 0.01 });
       B("black", 14.7, 1.62, 0.08, 2.05, 1.2, 0.05, { r: 0.015 });
       add("board", new T.PlaneGeometry(1.98, 1.13), [14.7, 1.62, 0.107]);
@@ -1149,6 +1148,60 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
   say("Turning the lights on");
   await rest();
   raise();
+  // Laptops: on the desk, under an arm on the way, or on the table in the meeting room
+  const CODE = ["#9cd3ff", "#86e29b", "#f1e26a", "#d5d8de", "#ff9d7a"],
+    glow = () => {
+      const c = document.createElement("canvas");
+      c.width = 128;
+      c.height = 80;
+      const x = c.getContext("2d");
+      return { x, t: new T.CanvasTexture(c), from: Math.floor(Math.random() * 99) };
+    },
+    type = (o, on) => {
+      const { x, t } = o.glow;
+      x.fillStyle = on ? "#10151f" : "#191b20";
+      x.fillRect(0, 0, 128, 80);
+      for (let i = 0; i < 9 && on; i++) {
+        const n = o.glow.from + i;
+        x.fillStyle = CODE[(n * 7) % 5];
+        x.fillRect(8 + ((n * 5) % 3) * 8, 6 + i * 8, i == 8 ? 12 + ((n * 37) % 40) : 22 + ((n * 53) % 74), 3.4);
+      }
+      if (on) o.glow.from++;
+      t.needsUpdate = true;
+    },
+    shell = new T.MeshStandardMaterial({ color: "#b9bdc6", metalness: 0.75, roughness: 0.34 }),
+    keys = new T.MeshStandardMaterial({ color: "#23262d", roughness: 0.7 }),
+    dot = new T.MeshBasicMaterial({ color: "#ffffff", toneMapped: false }),
+    parts = {
+      base: new RoundedBoxGeometry(0.36, 0.016, 0.25, 2, 0.006),
+      keys: new T.BoxGeometry(0.31, 0.003, 0.11),
+      lid: new RoundedBoxGeometry(0.36, 0.24, 0.01, 2, 0.005),
+      face: new T.PlaneGeometry(0.335, 0.212),
+      dot: new T.CircleGeometry(0.016, 20),
+      hit: new T.BoxGeometry(0.52, 0.42, 0.44),
+    },
+    laptop = () => {
+      // stands at 0,0 and opens towards -z, where its owner sits
+      const g = new T.Group(),
+        hinge = new T.Group(),
+        screen = glow(),
+        put = (to, geometry, material, x, y, z) => {
+          const m = new T.Mesh(geometry, material);
+          m.position.set(x, y, z);
+          to.add(m);
+          return m;
+        };
+      put(g, parts.base, shell, 0, 0.008, 0);
+      put(g, parts.keys, keys, 0, 0.0175, 0.035);
+      hinge.position.set(0, 0.014, 0.122);
+      g.add(hinge);
+      put(hinge, parts.lid, shell, 0, 0.12, 0);
+      const face = put(hinge, parts.face, new T.MeshBasicMaterial({ map: screen.t, toneMapped: false }), 0, 0.12, -0.0056);
+      face.rotation.y = PI;
+      put(hinge, parts.dot, dot, 0, 0.12, 0.0056);
+      const hit = put(g, parts.hit, new T.MeshBasicMaterial({ visible: false }), 0, 0.16, 0);
+      return { g, hinge, hit, face, glow: screen, open: { x: 1, v: 0 } };
+    };
   // People
   const who = [],
     hire = () => {
@@ -1159,6 +1212,9 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
             const h = new Person(looks[i]);
             const o = { h, x: { x: p.x, v: 0 }, z: { x: p.z, v: 0 }, r: { x: p.face || 0, v: 0 } };
             S.add(h.root);
+            o.pc = laptop();
+            type(o.pc, false);
+            S.add(o.pc.g);
             const hit = new T.Mesh(new T.CapsuleGeometry(0.36, 1.2, 4, 8), new T.MeshBasicMaterial({ visible: false }));
             hit.position.y = 0.9;
             o.hit = hit;
@@ -1253,6 +1309,11 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
     pinch = 0;
   const ray = new T.Raycaster(),
     ndc = new T.Vector2(),
+    laptopAt = () => {
+      const seen = who.map((o) => o.pc.hit).filter((x) => x.parent.visible);
+      const [first] = ray.intersectObjects(seen);
+      return first ? who.findIndex((o) => o.pc.hit === first.object) : -1;
+    },
     hitAt = (e) => {
       const b = canvas.getBoundingClientRect();
       ndc.set(((e.clientX - b.left) / b.width) * 2 - 1, -(((e.clientY - b.top) / b.height) * 2 - 1));
@@ -1268,7 +1329,7 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
   canvas.addEventListener("pointermove", (e) => {
     const p = pts.get(e.pointerId);
     if (!p) {
-      if (e.pointerType == "mouse") canvas.style.cursor = hitAt(e) >= 0 ? "pointer" : "grab";
+      if (e.pointerType == "mouse") canvas.style.cursor = hitAt(e) >= 0 || laptopAt() >= 0 ? "pointer" : "grab";
       return;
     }
     const dx = e.clientX - p[0],
@@ -1291,8 +1352,10 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
   });
   const up = (e) => {
     if (pts.delete(e.pointerId) && e.type == "pointerup" && moved < 6) {
-      const i = hitAt(e);
-      if (i >= 0) onPick(i);
+      const i = hitAt(e),
+        pc = laptopAt(); // from the same ray; it lies in front of its owner
+      if (pc >= 0) onLaptop(pc);
+      else if (i >= 0) onPick(i);
     }
     if (pts.size < 2) pinch = 0;
     canvas.style.cursor = "grab";
@@ -1320,7 +1383,7 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
       ? p.carry
         ? "carry"
         : "walk"
-      : { desk: p.agent.state === "working" ? "type" : "talk", wait: "wait", meet: "talk", sofa: "sofa", coffee: "sip", printer: "reach", server: "reach", terrace: "sip" }[p.kind] || "stand";
+      : { desk: p.agent.state === "working" ? "type" : "talk", wait: "wait", meet: p.say ? "talk" : "type", sofa: "sofa", coffee: "sip", printer: "reach", server: "reach", terrace: "sip" }[p.kind] || "stand";
   let t = 0,
     tb = 0,
     slow = 0,
@@ -1359,6 +1422,27 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
               : L.tool,
       );
       o.h.update(pose(p), snap ? 0 : sp, dt, t, !!p.say && !snap, snap);
+      // the laptop: under the arm on the way, otherwise in front of the seat it belongs to
+      const c = o.pc,
+        seat = p.kind == "meet" ? p.goal : plan.desk(p.office),
+        busy = p.agent.state == "working" && seated && !p.moving;
+      if (p.bag) {
+        const k = o.r.x;
+        c.g.position.set(o.x.x + Math.cos(k) * 0.27, p.y + 0.98, o.z.x - Math.sin(k) * 0.27);
+        c.g.rotation.set(0, k + PI / 2, PI / 2 - 0.1, "YXZ");
+      } else {
+        const far = p.kind == "meet" ? 0.63 : 0.57;
+        c.g.position.set(seat.x + Math.sin(seat.face) * far, seat.f * FH + 0.768, seat.z + Math.cos(seat.face) * far);
+        c.g.rotation.set(0, seat.face, 0);
+      }
+      const wide = p.bag || (!seated && p.agent.state != "working") ? 0 : 1;
+      if (snap) c.open.x = wide;
+      else advance(c.open, wide, dt, [0.5, 0]);
+      c.hinge.rotation.x = -PI / 2 + Math.min(1.05, c.open.x) * (PI / 2 + 0.3);
+      if (c.busy !== busy) {
+        c.busy = busy;
+        type(c, busy);
+      }
     });
     const a = sel >= 0 ? who[sel] : null;
     halo.visible = !!a;
@@ -1392,6 +1476,10 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
     if (t - tb > 0.16) {
       tb = t;
       if (!snap) blink();
+      if (!snap)
+        who.forEach((o, i) => {
+          if (o.pc.busy && (i + Math.floor(t * 6)) % 4 == 0) type(o.pc, true);
+        });
     }
     const pr = people.some((p) => p.kind == "printer" && !p.moving);
     sheet.visible = pr;
@@ -1455,9 +1543,12 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
   // Somebody left: `people` and `looks` have lost the same index already
   const leave = (i) => {
     const [o] = who.splice(i, 1);
-    S.remove(o.h.root, o.g);
+    S.remove(o.h.root, o.g, o.pc.g);
     for (const root of [o.h.root, o.g]) root.traverse((x) => x.geometry?.dispose());
     o.hit.material.dispose();
+    o.pc.hit.material.dispose();
+    o.pc.face.material.dispose();
+    o.pc.glow.t.dispose();
     if (sel === i) sel = -1;
     else if (sel > i) sel--;
     if (sel < 0) follow = false;

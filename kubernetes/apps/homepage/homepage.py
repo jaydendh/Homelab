@@ -6,6 +6,7 @@ hangs or fails never holds up the others. The browser only ever talks to this pr
 
 import gzip
 import hashlib
+import http.client
 import json
 import logging
 import os
@@ -35,19 +36,24 @@ JELLYFIN = "http://jellyfin.jellyfin.svc.cluster.local"
 
 ANSWER_LIMIT = 8 * 1024 * 1024
 LOOK_LIMIT = 1024
+SCREEN_LIMIT = 16 * 1024      # one line of a laptop, as JSON
+MAX_LINES = 60                # lines that a laptop keeps
+LINE_LOST = 3600 * 1000       # milliseconds after which a command without an end is not called running
 MAX_LOOKS = 200
 MAX_AGENTS = 40
 MAX_STEPS = 12
 AGENT_MEMORY = 24 * 3600      # how long somebody who left keeps the office
 OFFICE_QUIET = 30             # seconds without an answer before the office counts as offline
-RANGES = (1, 24, 168)
-POINTS = 60
+# What the Dashboard can show: name -> (seconds back, seconds between two points).
+# Prometheus gets new numbers every 30 seconds, so nothing finer than that is asked.
+RANGES = {"15m": (900, 30), "1h": (3600, 30), "6h": (21600, 120), "24h": (86400, 480), "7d": (604800, 3360)}
+TOP = 7                       # namespaces with a colour of their own; the rest is "Other"
 
 # The page's files. Nothing else is ever opened, and no part of a request is used as a path.
 FILES = {
     "/": ("page", "index.html", "text/html; charset=utf-8"),
     **{f"/page/{n}": ("page", n, "text/css; charset=utf-8" if n.endswith(".css") else "text/javascript; charset=utf-8")
-       for n in ("home.css", "home.js", "dom.js", "office.js", "crowd.js", "plan.js", "looks.js", "scene.js", "people.js", "blood.js")},
+       for n in ("home.css", "home.js", "dom.js", "dashboard.js", "charts.js", "cells.js", "office.js", "laptop.js", "crowd.js", "plan.js", "looks.js", "scene.js", "people.js", "blood.js")},
     **{f"/vendor/{n}": ("vendor", n, "text/javascript; charset=utf-8")
        for n in ("three.js", "BufferGeometryUtils.js", "RoundedBoxGeometry.js", "RoomEnvironment.js")},
     "/vendor/urbanist.woff2": ("vendor", "urbanist.woff2", "font/woff2"),
@@ -223,22 +229,239 @@ class Prometheus:
             "claude": self.one('max(kube_pod_status_ready{namespace="claude-code",condition="true"})'),
         }
 
-    def history(self, hours, now=None):
-        """The processor's load over the last hours, as POINTS + 1 values for each machine."""
-        end, step = int(now or time.time()), hours * 3600 // POINTS
-        out = {}
-        for label, q in self.both(CPU, window=f"{max(300, step)}s"):
-            ends = {"query": q, "start": end - hours * 3600, "end": end, "step": step}
-            for row in ask(f"{self.base}/api/v1/query_range?{urllib.parse.urlencode(ends)}", timeout=20)["data"]["result"]:
-                machine = self.machine_of(label, row["metric"])
-                if machine:
-                    line = [None] * (POINTS + 1)
-                    for at, value in row["values"]:
-                        k = round((at - (end - hours * 3600)) / step)
-                        if 0 <= k <= POINTS:
-                            line[k] = percent(value)
-                    out[machine] = line
-        return out
+
+class Deep:
+    """The Dashboard's fine numbers: every core, disk, pod and container over time. They are only
+    asked while somebody looks, and an answer is shared for a while, so ten open pages cost no
+    more than one."""
+
+    NET = 'device!~"lo|veth.*|cni.*|flannel.*|cali.*|docker.*|br.*|vmbr.*|tap.*|fw.*|tailscale.*|wg.*"'
+    DISK = 'device!~"dm-.*|loop.*|ram.*|zd.*|sr.*|md.*"'
+    FILES = 'fstype!~"tmpfs|ramfs|overlay|squashfs|fuse.*|nsfs|iso9660|efivarfs"'
+    IDLE, BUSY = 'mode="idle"', 'mode!="idle"'
+    BOX = 'container!="",image!=""'
+
+    def __init__(self, base, machines, clock=time.time):
+        self.base, self.clock = base, clock
+        self.machines = {m["id"]: m for m in machines}
+        self.cache, self.lock = {}, threading.Lock()
+
+    # -- asking --
+
+    def shared(self, key, seconds, work):
+        """One answer for everybody who asks within `seconds`; one question at a time for each key."""
+        with self.lock:
+            hit = self.cache.setdefault(key, {"at": 0.0, "value": None, "busy": threading.Lock()})
+        with hit["busy"]:
+            if hit["value"] is None or self.clock() - hit["at"] >= seconds:
+                hit["value"], hit["at"] = work(), self.clock()
+        with self.lock:
+            for old in sorted(self.cache, key=lambda k: self.cache[k]["at"])[:-60]:
+                if not self.cache[old]["busy"].locked():
+                    del self.cache[old]
+        return hit["value"]
+
+    def many(self, asks, span=None):
+        """Several questions at once: name -> [(labels, value or list of values)]."""
+        def one(q):
+            if span is None:
+                data = ask(f"{self.base}/api/v1/query?{urllib.parse.urlencode({'query': q})}")
+                return [(r["metric"], number(r["value"][1])) for r in data["data"]["result"]]
+            start, end, step = span
+            query = urllib.parse.urlencode({"query": q, "start": start, "end": end, "step": step})
+            out = []
+            for r in ask(f"{self.base}/api/v1/query_range?{query}", timeout=20)["data"]["result"]:
+                line = [None] * ((end - start) // step + 1)
+                for at, value in r["values"]:
+                    k = round((at - start) / step)
+                    if 0 <= k < len(line):
+                        line[k] = short(number(value))
+                out.append((r["metric"], line))
+            return out
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            return dict(zip(asks, pool.map(one, asks.values())))
+
+    def span(self, name):
+        back, step = RANGES[name]
+        end = int(self.clock()) // step * step  # the same points for everybody, so they don't jitter
+        return (end - back, end, step), f"{max(120, step)}s", 15 if step <= 30 else 60
+
+    # -- one machine --
+
+    @staticmethod
+    def on(machine):
+        """Two functions that pick a metric of one machine: now, and per second over a window."""
+        if machine.get("job"):
+            pick = lambda metric, more="": f'{metric}{{job="{machine["job"]}"{"," if more else ""}{more}}}'
+            return pick, lambda metric, window, more="": f"rate({pick(metric, more)}[{window}])"
+        join = f' * on(namespace, pod) group_left() max by (namespace, pod) (kube_pod_info{{node="{machine["node"]}"}})'
+        return (lambda metric, more="": f"({metric}{{{more}}}{join})",
+                lambda metric, window, more="": f"(rate({metric}{{{more}}}[{window}]){join})")
+
+    def machine(self, key, name):
+        span, w, seconds = self.span(name)
+        return self.shared(("machine", key, name), seconds, lambda: self._machine(self.machines[key], span, w))
+
+    def _machine(self, machine, span, w):
+        now, rate = self.on(machine)
+        cores = f'scalar(count({now("node_cpu_seconds_total", self.IDLE)}))'
+        got = self.many({
+            "modes": f"sum by (mode) ({rate('node_cpu_seconds_total', w, self.BUSY)}) / {cores} * 100",
+            "cores": f"clamp_min(1 - avg by (cpu) ({rate('node_cpu_seconds_total', w, self.IDLE)}), 0) * 100",
+            "total": f"sum({now('node_memory_MemTotal_bytes')})",
+            "free": f"sum({now('node_memory_MemFree_bytes')})",
+            "available": f"sum({now('node_memory_MemAvailable_bytes')})",
+            "in": f"sum({rate('node_network_receive_bytes_total', w, self.NET)})",
+            "out": f"sum({rate('node_network_transmit_bytes_total', w, self.NET)})",
+            "read": f"sum({rate('node_disk_read_bytes_total', w, self.DISK)})",
+            "write": f"sum({rate('node_disk_written_bytes_total', w, self.DISK)})",
+            "busy": f"max({rate('node_disk_io_time_seconds_total', w, self.DISK)}) * 100",
+            "temperature": f"max({now('node_hwmon_temp_celsius')})",
+            "load1": f"max({now('node_load1')})",
+            "load15": f"max({now('node_load15')})",
+            **{f"stall_{k}": f"max({rate(f'node_pressure_{k}_waiting_seconds_total', w)}) * 100" for k in ("cpu", "memory", "io")},
+        }, span)
+        facts = self.many({
+            "size": f"max by (mountpoint) ({now('node_filesystem_size_bytes', self.FILES)})",
+            "left": f"max by (mountpoint) ({now('node_filesystem_avail_bytes', self.FILES)})",
+            "up": f"max({now('node_time_seconds')}) - max({now('node_boot_time_seconds')})",
+        })
+        first = lambda name: got[name][0][1] if got[name] else None
+        kinds = {"user": "apps", "nice": "apps", "system": "system", "irq": "system", "softirq": "system", "iowait": "waiting for disk", "steal": "stolen"}
+        modes = {}
+        for labels, line in got["modes"]:
+            kind = kinds.get(labels.get("mode"))
+            if kind:
+                modes[kind] = add(modes.get(kind), line)
+        total, free, available = first("total"), first("free"), first("available")
+        left = {labels.get("mountpoint"): v for labels, v in facts["left"]}
+        files = [{"name": labels.get("mountpoint", "?"), "size": size, "used": size - left[labels.get("mountpoint")]}
+                 for labels, size in facts["size"] if size and left.get(labels.get("mountpoint")) is not None]
+        return {
+            "id": machine["id"], **times(span),
+            "cpu": [{"name": k, "values": modes[k]} for k in ("apps", "system", "waiting for disk", "stolen") if any(modes.get(k) or [])],
+            "cores": [{"name": labels.get("cpu", "?"), "values": line} for labels, line in sorted(got["cores"], key=lambda c: natural(c[0].get("cpu", "")))],
+            "memory": {"total": last(total), "used": less(total, available), "cache": less(available, free), "free": free},
+            **{k: first(k) for k in ("in", "out", "read", "write", "busy", "temperature", "load1", "load15", "stall_cpu", "stall_memory", "stall_io")},
+            "files": sorted(files, key=lambda f: -f["used"] / f["size"])[:8],
+            "uptime": facts["up"][0][1] if facts["up"] else None,
+        }
+
+    # -- the cluster --
+
+    def cluster(self, name):
+        span, w, seconds = self.span(name)
+        return self.shared(("cluster", name), seconds, lambda: self._cluster(span, w))
+
+    def _cluster(self, span, w):
+        jobs = [m["job"] for m in self.machines.values() if m.get("job")]
+        asks = {
+            "cpu": f"sum by (namespace) (rate(container_cpu_usage_seconds_total{{{self.BOX}}}[{w}]))",
+            "memory": f"sum by (namespace) (container_memory_working_set_bytes{{{self.BOX}}})",
+            "nodes": f'(1 - avg by (node) (rate(node_cpu_seconds_total{{mode="idle"}}[{w}]) * on(namespace, pod) group_left(node) max by (namespace, pod, node) (kube_pod_info))) * 100',
+        }
+        for i, job in enumerate(jobs):
+            asks[f"job{i}"] = f'(1 - avg by (job) (rate(node_cpu_seconds_total{{mode="idle",job="{job}"}}[{w}]))) * 100'
+        got = self.many(asks, span)
+        lines = {}
+        for m in self.machines.values():
+            rows = got["nodes"] if m.get("node") else got[f'job{jobs.index(m["job"])}']
+            line = next((v for labels, v in rows if m.get("job") or labels.get("node") == m["node"]), None)
+            if line:
+                lines[m["id"]] = line
+        return {**times(span), "machines": lines, **biggest({"cpu": got["cpu"], "memory": got["memory"]})}
+
+    def pods(self):
+        """Every pod that runs now, with what it uses. For the map."""
+        return self.shared("pods", 15, self._pods)
+
+    def _pods(self):
+        got = self.many({
+            "info": "max by (namespace, pod, node) (kube_pod_info)",
+            "phase": "max by (namespace, pod, phase) (kube_pod_status_phase) > 0",
+            "ready": 'max by (namespace, pod) (kube_pod_status_ready{condition="true"})',
+            "restarts": "sum by (namespace, pod) (kube_pod_container_status_restarts_total)",
+            "cpu": f"sum by (namespace, pod) (rate(container_cpu_usage_seconds_total{{{self.BOX}}}[2m]))",
+            "memory": f"sum by (namespace, pod) (container_memory_working_set_bytes{{{self.BOX}}})",
+            "limit": 'sum by (namespace, pod) (kube_pod_container_resource_limits{resource="memory"})',
+        })
+        spot = lambda labels: (labels.get("namespace"), labels.get("pod"))
+        by = {k: {spot(labels): v for labels, v in got[k]} for k in ("ready", "restarts", "cpu", "memory", "limit")}
+        phase = {spot(labels): labels.get("phase") for labels, _ in got["phase"]}
+        out = []
+        for labels, _ in got["info"]:
+            key = spot(labels)
+            if phase.get(key) == "Succeeded":  # a finished job is not a pod that runs
+                continue
+            out.append({"namespace": key[0], "pod": key[1], "node": labels.get("node", ""), "phase": phase.get(key, "Unknown"),
+                        "ready": bool(by["ready"].get(key)), "restarts": int(by["restarts"].get(key) or 0),
+                        "cpu": short(by["cpu"].get(key)), "memory": by["memory"].get(key), "limit": by["limit"].get(key)})
+        return sorted(out, key=lambda p: (p["node"], p["namespace"], p["pod"]))
+
+    def pod(self, namespace, pod, name):
+        """One pod's containers over time. None when there is no such pod: only names that
+        Prometheus itself gave ever get into a question."""
+        if not any(p["namespace"] == namespace and p["pod"] == pod for p in self.pods()):
+            return None
+        span, w, seconds = self.span(name)
+        return self.shared(("pod", namespace, pod, name), seconds, lambda: self._pod(namespace, pod, span, w))
+
+    def _pod(self, namespace, pod, span, w):
+        me = f"namespace={json.dumps(namespace)},pod={json.dumps(pod)}"
+        got = self.many({
+            "cpu": f"sum by (container) (rate(container_cpu_usage_seconds_total{{{me},{self.BOX}}}[{w}]))",
+            "memory": f"sum by (container) (container_memory_working_set_bytes{{{me},{self.BOX}}})",
+            "in": f"sum(rate(container_network_receive_bytes_total{{{me}}}[{w}]))",
+            "out": f"sum(rate(container_network_transmit_bytes_total{{{me}}}[{w}]))",
+        }, span)
+        group = lambda rows: [{"name": labels.get("container", "?"), "values": line} for labels, line in sorted(rows, key=lambda r: -sum(v or 0 for v in r[1]))]
+        first = lambda rows: rows[0][1] if rows else None
+        return {"namespace": namespace, "pod": pod, **times(span), "cpu": group(got["cpu"]), "memory": group(got["memory"]),
+                "in": first(got["in"]), "out": first(got["out"])}
+
+
+def times(span):
+    return {"start": span[0], "end": span[1], "step": span[2]}
+
+
+def short(value):
+    """Four digits are enough for a graph."""
+    return None if value is None else float(f"{value:.4g}")
+
+
+def last(line):
+    return next((v for v in reversed(line or []) if v is not None), None)
+
+
+def add(a, b):
+    return b if a is None else [y if x is None else x if y is None else x + y for x, y in zip(a, b)]
+
+
+def less(a, b):
+    return None if a is None or b is None else [None if x is None or y is None else max(0, x - y) for x, y in zip(a, b)]
+
+
+def natural(text):
+    return (0, int(text), "") if text.isdecimal() else (1, 0, text)
+
+
+def biggest(measures):
+    """For each measure the lines of the same TOP namespaces, and all the others together. The
+    same ones, so that a namespace has one colour in both graphs."""
+    weight = {}
+    for rows in measures.values():
+        sums = {labels.get("namespace", "?"): sum(v or 0 for v in line) for labels, line in rows}
+        for name, value in sums.items():
+            weight[name] = weight.get(name, 0) + value / (sum(sums.values()) or 1)
+    top = sorted(weight, key=lambda n: (-weight[n], n))[:TOP]
+    out = {}
+    for measure, rows in measures.items():
+        lines, rest = {labels.get("namespace", "?"): line for labels, line in rows}, None
+        for name, line in lines.items():
+            if name not in top:
+                rest = add(rest, line)
+        out[measure] = [{"name": n, "values": lines[n]} for n in top if n in lines] + ([{"name": "Other", "values": rest}] if rest else [])
+    return out
 
 
 # ---------- services ----------
@@ -442,6 +665,82 @@ class Agents:
         return out
 
 
+# ---------- laptops ----------
+
+class Screens:
+    """What is on the agents' laptops: one line for each tool they used, newest last. The hook in
+    images/agent-office sends them, and hides passwords and keys before it does. Only in memory."""
+
+    FIELDS = {"machine": 32, "role": 40, "chat": 16, "id": 16, "phase": 6, "tool": 80, "note": 120, "line": 1500}
+
+    def __init__(self, clock=time.time):
+        self.clock, self.lines, self.lock = clock, {}, threading.Lock()
+
+    def put(self, event):
+        """Keeps one event. ValueError when it is not a valid one."""
+        if not isinstance(event, dict) or set(event) != {*self.FIELDS, "at"}:
+            raise ValueError("fields")
+        if any(not isinstance(event[k], str) or len(event[k].encode("utf-16-le", "surrogatepass")) > 2 * n for k, n in self.FIELDS.items()):
+            raise ValueError("a text")
+        if event["phase"] not in ("start", "done", "failed") or not all(event[k] for k in ("machine", "role", "id", "tool")) or "/" in event["machine"]:
+            raise ValueError("a value")
+        if isinstance(event["at"], bool) or not isinstance(event["at"], int) or not 0 <= event["at"] < 10 ** 14:
+            raise ValueError("at")
+        key, over = f'{event["machine"]}/{event["role"]}', event["phase"] != "start"
+        with self.lock:
+            mine = self.lines.pop(key, [])
+            self.lines[key] = mine  # the newest agent is last
+            line = next((x for x in reversed(mine) if x["id"] == event["id"] and x["chat"] == event["chat"]), None)
+            if line is None or (not over and line["start"] is not None and line["state"] != "running"):  # new, or the same again
+                line = {"id": event["id"], "chat": event["chat"], "start": None, "end": None, "state": "running"}
+                mine.append(line)
+            line.update({k: event[k] for k in ("tool", "note", "line")})
+            line["end" if over else "start"] = event["at"]
+            if over:
+                line["state"] = event["phase"]
+            mine.sort(key=lambda x: x["start"] if x["start"] is not None else x["end"])
+            del mine[:-MAX_LINES]
+            while len(self.lines) > MAX_AGENTS:
+                del self.lines[next(iter(self.lines))]
+
+    def of(self, key):
+        """The lines of one agent. One that never ended is not shown as running for ever."""
+        now = self.clock() * 1000
+        with self.lock:
+            return [{k: v for k, v in x.items() if k not in ("id", "chat")} | ({"state": "lost"} if x["state"] == "running" and now - x["start"] > LINE_LOST else {})
+                    for x in self.lines.get(key, []) if now - (x["end"] or x["start"]) < AGENT_MEMORY * 1000]
+
+
+class Pass:
+    """Is this the agents' token? This program has no copy of it, so it asks the agent office, which
+    refuses a wrong token (401) before it looks at what was sent (nothing: 422)."""
+
+    def __init__(self, base, clock=time.time):
+        self.base, self.clock, self.known, self.lock = base, clock, {}, threading.Lock()
+
+    def good(self, header):
+        if not re.fullmatch(r"Bearer [\x21-\x7e]{1,300}", header or ""):
+            return False
+        mark, now = hashlib.sha256(header.encode()).digest(), self.clock()
+        with self.lock:
+            self.known = {k: v for k, v in self.known.items() if v[1] > now}
+            if mark in self.known:
+                return self.known[mark][0]
+        request = urllib.request.Request(f"{self.base}/api/events", b"{}", {"Authorization": header, "Content-Type": "application/json"}, method="POST")
+        try:
+            with OPEN.open(request, timeout=3) as answer:
+                status = answer.status
+        except urllib.error.HTTPError as error:
+            status = error.code
+            error.close()
+        if status not in (401, 422):
+            raise OSError("the office does not say")
+        with self.lock:
+            if len(self.known) < 100:
+                self.known[mark] = (status == 422, now + (600 if status == 422 else 30))
+        return status == 422
+
+
 # ---------- looks ----------
 
 CHOICES = {
@@ -503,11 +802,13 @@ class Lab:
         self.site, self.env, self.clock = site, env, clock
         self.links = env.get("LINKS") or "http://{}.home.lan"
         self.prometheus = Prometheus(env.get("PROMETHEUS_URL") or PROMETHEUS, site["machines"])
+        self.deep = Deep(self.prometheus.base, site["machines"], clock)
         self.services = Services(site["groups"], env, clock)
         self.media = Media(env.get("MEDIA_KEYS") or "/secret/media", env.get("SONARR_URL") or SONARR,
                            env.get("RADARR_URL") or RADARR, env.get("JELLYFIN_URL") or JELLYFIN)
         self.agents = Agents(env.get("OFFICE_URL") or OFFICE, site, clock)
-        self.looks = Looks(clock)
+        self.looks, self.screens = Looks(clock), Screens(clock)
+        self.door = Pass(self.agents.base, clock)
         part = lambda name, read, every, keep: Part(name, read, every, keep, clock)
         self.parts = {p.name: p for p in (
             part("load", self.prometheus.load, 15, 120),
@@ -517,7 +818,6 @@ class Lab:
             part("changes", lambda: read_changes(env.get("GITHUB_URL") or GITHUB), 900, 24 * 3600),
             part("media", self.media.read, 60, 300),
             part("agents", self.agents.read, 3, 30),
-            *(part(f"history {h}", lambda h=h: self.prometheus.history(h), 60 if h == 1 else 300, 1800) for h in RANGES),
         )}
 
     def start(self, stop):
@@ -554,9 +854,20 @@ class Lab:
             "roadmap": get("roadmap"), "changes": get("changes"), "media": get("media"),
         }
 
-    def load(self, hours):
-        part = self.parts[f"history {hours}"]
-        return {"hours": hours, "at": part.at or None, "machines": part.now()}
+    def graphs(self, what, query):
+        """An answer for the Dashboard, or None when nobody knows what is asked."""
+        name = query.get("range", "1h")
+        if name not in RANGES:
+            return None
+        if what == "cluster":
+            return self.deep.cluster(name)
+        if what == "pods":
+            return self.deep.pods()
+        if what == "machine" and query.get("id") in self.deep.machines:
+            return self.deep.machine(query["id"], name)
+        if what == "pod":
+            return self.deep.pod(query.get("namespace", ""), query.get("pod", ""), name)
+        return None
 
     def office(self):
         return {**self.agents.now(), "looks": self.looks.all(), "now": self.clock() * 1000}
@@ -617,11 +928,15 @@ def handler(lab, files):
                 return self.json(lab.status())
             if path == "/api/agents":
                 return self.json(lab.office())
-            if path == "/api/load":
-                hours = urllib.parse.parse_qs(query).get("hours", ["24"])[0]
-                if hours not in map(str, RANGES):
-                    return self.send(400, b"hours: 1, 24 or 168")
-                return self.json(lab.load(int(hours)))
+            if path == "/api/screen":
+                key = dict(urllib.parse.parse_qsl(query)).get("key", "")
+                return self.json({"now": lab.clock() * 1000, "lines": lab.screens.of(key)})
+            if path.startswith("/api/graphs/"):
+                try:
+                    found = lab.graphs(path.removeprefix("/api/graphs/"), dict(urllib.parse.parse_qsl(query)))
+                except (OSError, ValueError, KeyError, http.client.HTTPException):
+                    return self.send(503, b"Prometheus does not answer")
+                return self.send(404, b"not found") if found is None else self.json(found)
             if path not in FILES:
                 return self.send(404, b"not found")
             try:
@@ -637,23 +952,39 @@ def handler(lab, files):
 
         do_HEAD = do_GET
 
-        def do_PUT(self):
-            self.close_connection = True  # an unread body must not be taken for the next request
-            if self.path != "/api/look":
-                return self.send(404, b"not found", Connection="close")
+        def take(self, limit, keep, word):
+            """Reads a JSON body and gives it to `keep`, which refuses it with a ValueError."""
             # Another website can't send this type without a permission this server never gives.
             if self.headers.get("Content-Type", "").partition(";")[0].strip().lower() != "application/json":
                 return self.send(415, b"JSON only", Connection="close")
             size = self.headers.get("Content-Length", "")
             if not size.isdecimal():
                 return self.send(411, b"needs a length", Connection="close")
-            if int(size) > LOOK_LIMIT:
+            if int(size) > limit:
                 return self.send(413, b"too large", Connection="close")
             try:
-                lab.looks.put(json.loads(self.rfile.read(int(size))))
+                keep(json.loads(self.rfile.read(int(size))))
             except (ValueError, RecursionError):
-                return self.send(422, b"not a look", Connection="close")
+                return self.send(422, word, Connection="close")
             self.send(204, Connection="close")
+
+        def do_PUT(self):
+            self.close_connection = True  # an unread body must not be taken for the next request
+            if self.path != "/api/look":
+                return self.send(404, b"not found", Connection="close")
+            self.take(LOOK_LIMIT, lab.looks.put, b"not a look")
+
+        def do_POST(self):
+            self.close_connection = True
+            if self.path != "/api/screen":
+                return self.send(404, b"not found", Connection="close")
+            try:
+                good = lab.door.good(self.headers.get("Authorization"))
+            except (OSError, http.client.HTTPException):
+                return self.send(503, b"the agent office does not answer", Connection="close")
+            if not good:
+                return self.send(401, b"wrong token", Connection="close")
+            self.take(SCREEN_LIMIT, lab.screens.put, b"not a line")
 
     return Handler
 
