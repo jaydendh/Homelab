@@ -86,7 +86,7 @@ function cover() {
 function chat() {
   const team = (t) => state.agents.filter((a) => a.team === t);
   const chip = (id, name, busy) => html`<button data-room="${id}" aria-pressed="${pick.room === id}">${name}${busy && html`<i class="live" title="At work"></i>`}</button>`;
-  fill($("#room"), html`${chip("team", "Everyone")}<span class="grp">Security</span>${team("security").map((a) => chip(a.id, a.name, a.doing))}<span class="grp">SOC</span>${team("soc").map((a) => chip(a.id, a.name, a.doing))}`);
+  fill($("#who"), html`${chip("team", "Everyone")}<span class="grp">Security</span>${team("security").map((a) => chip(a.id, a.name, a.doing))}<span class="grp">SOC</span>${team("soc").map((a) => chip(a.id, a.name, a.doing))}`);
   const a = agent(pick.room);
   $("#roomjob").textContent = a ? `${a.job}.${a.said ? ` Last said: ${a.said.text}` : ""}` : "The agent who knows most about it answers.";
   $("#aistate").textContent = state.ai.problem || `Runs on ${state.ai.model} at home. Nothing you write here leaves the lab.`;
@@ -191,7 +191,7 @@ export function startSecurity() {
   $("#findings").onkeydown = (e) => { if (e.key === "Enter" && e.target.id === "fnote") { e.preventDefault(); const f = state.findings.find((x) => x.id === pick.id); const note = e.target.value; e.target.blur(); act("review", { id: f.id, state: f.state, note }); } };
   $("#alerts").onclick = (e) => { const b = e.target.closest("[data-alert]"); if (b) act("alert", { id: Number(b.dataset.alert), state: b.dataset.to }); };
   $("#discord").onclick = async (e) => { if ("test" in (e.target.dataset ?? {})) { e.target.disabled = true; e.target.textContent = (await act("discord-test", {})) ? "On its way" : "That did not work"; } };
-  $("#room").onclick = (e) => { const b = e.target.closest("button"); if (b) { pick.room = b.dataset.room; chat(); $("#msgs").scrollTop = 1e6; } };
+  $("#who").onclick = (e) => { const b = e.target.closest("button"); if (b) { pick.room = b.dataset.room; chat(); $("#msgs").scrollTop = 1e6; } };
   $("#say").onsubmit = async (e) => {
     e.preventDefault();
     const box = $("#words"), text = box.value.trim();

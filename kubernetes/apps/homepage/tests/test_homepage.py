@@ -2,6 +2,7 @@
 
 import http.client
 import json
+import re
 import sys
 import tempfile
 import threading
@@ -607,6 +608,10 @@ class PageFiles(unittest.TestCase):
             self.assertIn(f"- {folder}/{name}\n", listed)
         for path in (HERE / "page").iterdir():
             self.assertIn(("page", path.name), [f[:2] for f in h.FILES.values()])
+
+    def test_every_id_is_used_once(self):
+        ids = re.findall(r'\bid="([\w-]+)"', (HERE / "page/index.html").read_text())
+        self.assertEqual(sorted(ids), sorted(set(ids)))
 
     def test_choices_are_the_same_on_the_page(self):
         text = (HERE / "page" / "looks.js").read_text(encoding="utf-8")
