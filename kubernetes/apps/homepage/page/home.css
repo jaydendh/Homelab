@@ -1039,8 +1039,8 @@ a.row:hover b,
   margin-top: 14px;
 }
 dialog {
-  /* as wide as fits, and never so wide that a 16:10 screen is higher than the window */
-  width: min(900px, calc(100vw - 40px), calc((100dvh - 90px) * 1.6));
+  /* as wide as fits, and never so wide that a 3:2 screen is higher than the window */
+  width: min(900px, calc(100vw - 40px), calc((100dvh - 90px) * 1.5));
   min-width: min(330px, calc(100vw - 40px));
   max-width: none;
   max-height: none;
@@ -1057,8 +1057,8 @@ dialog::backdrop {
 .lid {
   display: flex;
   flex-direction: column;
-  aspect-ratio: 16 / 10;
-  min-height: min(300px, calc(100dvh - 60px));
+  aspect-ratio: 3 / 2;
+  min-height: min(320px, calc(100dvh - 60px));
   background: #0c0e12;
   border: 9px solid #26282d;
   border-radius: 18px 18px 4px 4px;
@@ -1660,7 +1660,7 @@ h4 {
 @media (max-width: 620px) {
   .lid {
     aspect-ratio: auto;
-    height: min(300px, calc(100dvh - 60px));
+    height: min(335px, calc(100dvh - 60px));
   }
   .lid .top {
     padding: 7px 10px;

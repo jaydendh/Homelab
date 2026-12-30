@@ -1175,8 +1175,8 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
     parts = {
       base: new RoundedBoxGeometry(0.36, 0.016, 0.25, 2, 0.006),
       keys: new T.BoxGeometry(0.31, 0.003, 0.11),
-      lid: new RoundedBoxGeometry(0.36, 0.215, 0.01, 2, 0.005),
-      face: new T.PlaneGeometry(0.335, 0.19),
+      lid: new RoundedBoxGeometry(0.36, 0.228, 0.01, 2, 0.005),
+      face: new T.PlaneGeometry(0.335, 0.203),
       dot: new T.CircleGeometry(0.016, 20),
       hit: new T.BoxGeometry(0.52, 0.42, 0.44),
     },
@@ -1195,10 +1195,10 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
       put(g, parts.keys, keys, 0, 0.0175, 0.035);
       hinge.position.set(0, 0.014, 0.122);
       g.add(hinge);
-      put(hinge, parts.lid, shell, 0, 0.1075, 0);
-      const face = put(hinge, parts.face, new T.MeshBasicMaterial({ map: screen.t, toneMapped: false }), 0, 0.1075, -0.0056);
+      put(hinge, parts.lid, shell, 0, 0.114, 0);
+      const face = put(hinge, parts.face, new T.MeshBasicMaterial({ map: screen.t, toneMapped: false }), 0, 0.114, -0.0056);
       face.rotation.y = PI;
-      put(hinge, parts.dot, dot, 0, 0.1075, 0.0056);
+      put(hinge, parts.dot, dot, 0, 0.114, 0.0056);
       const hit = put(g, parts.hit, new T.MeshBasicMaterial({ visible: false }), 0, 0.16, 0);
       return { g, hinge, hit, face, glow: screen, open: { x: 1, v: 0 } };
     };
