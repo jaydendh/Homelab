@@ -58,6 +58,8 @@ Both answer only `created`. The bot walks in within a few minutes, without a res
 
 ## 🧪 Test it
 
+With Node.js 24.2 or newer:
+
 ```bash
 node --test 'kubernetes/apps/setlist-office/tests/*.test.mjs'
 ```

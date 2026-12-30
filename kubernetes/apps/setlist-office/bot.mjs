@@ -7,7 +7,6 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 
 const hash = (text) => createHash("sha256").update(text).digest("hex").slice(0, 16);
 export const NAME = "setlist-bot";
@@ -143,4 +142,5 @@ async function main() {
   await office.leave();
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) await main();
+// Not a comparison of paths: Kubernetes mounts this file through a link, so they would differ.
+if (import.meta.main) await main();
