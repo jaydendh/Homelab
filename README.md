@@ -20,6 +20,7 @@ This lab is a hands-on environment for practicing **infrastructure, networking, 
 - 🚦 **Ingress and DNS** — Traefik routes by hostname, with a wildcard DNS record so new services need no DNS change
 - 📊 **Observability** — Prometheus + Grafana for metrics, dashboards, and cluster health, plus Uptime Kuma for uptime checks
 - 🔐 **Zero-trust remote access** — Tailscale (WireGuard mesh) for secure access from anywhere, no ports exposed to the internet
+- ☁️ **Off-site server** — a Netcup VPS runs what has to stay up when the lab is off
 - 💾 **Network storage** — TrueNAS serving ZFS-backed NFS shares to the cluster and media services
 
 ---
@@ -59,6 +60,8 @@ flowchart TD
         CC["Claude Code<br/>reads, restarts pods"]
         HP["Homepage<br/>one page for the lab"]
     end
+    NET --> VPS["Netcup VPS<br/>outside the house<br/>Setlist, my task app"]
+    TS -.->|"managed over Tailscale"| VPS
     GH["GitHub<br/>this repository"] -.->|"pulled by"| ARGO
     ARGO -->|"deploys"| KUMA
     ARGO -->|"deploys"| CC
@@ -76,6 +79,8 @@ flowchart TD
 | `jayden3` | k3s worker | Dell OptiPlex 7040 | Intel Core i5-6500T | 8 GB | 256 GB SSD |
 | `megatron` | Proxmox VE hypervisor | Self-built PC | AMD Ryzen 5 5500F | 32 GB | 1 TB SSD, 512 GB NVMe, 8 TB USB disk |
 | OPNsense | Firewall and router | Dell OptiPlex 3020 | Intel Core i3 | 8 GB | 256 GB |
+
+One more server sits outside the house: a rented **Netcup VPS** that runs Setlist, my task app, so it stays up when the lab is off.
 
 Full details are in [hardware/](hardware/README.md).
 
