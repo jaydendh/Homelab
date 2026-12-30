@@ -16,7 +16,7 @@ This project is part of my [Homelab](../../../README.md). It's plain manifests, 
 | **Deployed by** | [Argo CD](../../argocd/README.md), from this folder on `main` |
 | **Needs** | The Secret `agent-office-token`, made by hand and not in Git |
 
-The pod keeps who is in the office in memory. The only thing it keeps on disk is how I chose people to look (see [Change how someone looks](#-change-how-someone-looks)). The Claude in my homelab (the `claude-code` pod, machine `homelab`) reports to it, with its agents from the pod's `~/.claude/agents/` (`scout`, `builder`, `reviewer` and `tutor` today). The roadmap sync and its morning pick report too, as machine `roadmap` (see [below](#-the-roadmap-machine)). My PC does not report. Events come from Claude Code hooks in that pod (and, for the roadmap sync, posted directly by its program), and the page streams the result.
+The pod keeps who is in the office in memory. The only thing it keeps on disk is how I chose people to look (see [Change how someone looks](#-change-how-someone-looks)). The Claude in my homelab (the `claude-code` pod, machine `homelab`) reports to it, with its agents from the pod's `~/.claude/agents/` (`scout`, `builder`, `reviewer` and `tutor` today). The roadmap sync and its morning pick report too, as machine `roadmap` (see [below](#-the-roadmap-machine)). [Setlist's bot](../setlist-office/README.md) reports as machine `setlist`. My PC does not report. Events come from Claude Code hooks in that pod (and, for the roadmap sync, posted directly by its program), and the page streams the result.
 
 ---
 
@@ -79,7 +79,7 @@ hat: chef
 
 ## 🔌 Connect another machine
 
-Today the homelab and the roadmap sync report. To let another machine report too (it then gets its own floor):
+Today the homelab, the roadmap sync and Setlist's bot report. To let another machine report too (it then gets its own floor):
 
 1. Copy `office-hook.mjs` from `images/agent-office/hook/` to the machine (Node 24 or newer, no packages), and check that Claude Code is 2.1.335 or newer (`claude --version`). Older versions don't know the `Interrupt` event, so someone I interrupt stays busy until the next message.
 2. On my PC run `new-token.ps1 -KeepOnThisPc`. It makes a new token, sets both Secrets and keeps the file `~/.claude/agent-office/token`. Then delete the `agent-office` pod, so it reads the new token (the Claude pod picks it up by itself). Copy the file to the same place on every machine that reports, and delete it on my PC if my PC doesn't report. Do the same again after every new token. Don't run the script on a second machine: it makes yet another token and locks out the first one.
@@ -114,6 +114,7 @@ Keep this page open (copy it, or open the previous version), because step 2 dele
    - in [kubernetes/apps/homepage](../homepage/README.md): the Office tab and the `Agent office` card in `configmap.yaml`, the `#office iframe` rule in `custom.css` (it is in `configmap.yaml` too), and the lines in `test.sh` that check the Office tab (`tab: Office` in `settings.yaml`, and the card, the frame and the links in `/api/services`). If these lines stay, the test fails, because the tab and the card are gone;
    - the office's lines in the top [README.md](../../../README.md), in [network/README.md](../../../network/README.md) and in the READMEs of [claude-code](../claude-code/README.md) and [homepage](../homepage/README.md);
    - in [kubernetes/apps/roadmap-sync](../roadmap-sync/README.md): `app/office.mjs` and its calls in `sync.mjs`, the folder `pick/office/`, the ConfigMap `roadmap-pick-office` in `kustomization.yaml`, the office mounts, volumes and env in `statefulset.yaml` and `cronjob.yaml`, the rule for `app: agent-office` in `networkpolicy-pick.yaml`, and `tests/office*.test.mjs`;
+   - the folder [kubernetes/apps/setlist-office](../setlist-office/README.md), which does nothing else. Its namespace goes the same way as this one, in steps 3 and 4;
    - the folder `images/agent-office`. Its `hook/copies.test.mjs` fails once the copies in the `claude-code` folder are gone.
 
    Merging this restarts the Claude pod (its Deployment changes), which ends the chat in it. Do it when that is fine.
