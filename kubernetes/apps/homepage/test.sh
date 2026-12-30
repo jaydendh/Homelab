@@ -81,13 +81,13 @@ for n in "Argo CD" "megatron" "jayden1" "Nodes ready"; do
   grep -q "$n" "$work/services" || fail "/api/services lacks: $n"
 done
 # The Dashboards tab: the two Grafana frames must be in the page's services.
-for n in "dash-cluster" "dash-nodes" "https://grafana.lab.crimsonbadger.org/d/"; do
+for n in "dash-cluster" "dash-nodes" "http://grafana.home.lan/d/"; do
   grep -q "$n" "$work/services" || fail "/api/services lacks the dashboard: $n"
 done
 grep -q "tab: Dashboards" "$work/config/settings.yaml" || fail "settings.yaml has no Dashboards tab"
 # The Office tab: its group, the frame, and the Agent office card.
 grep -q "tab: Office" "$work/config/settings.yaml" || fail "settings.yaml has no Office tab"
-for n in "Agent office" "\"id\":\"office\"" "\"src\":\"https://office.lab.crimsonbadger.org\"" "\"href\":\"https://office.lab.crimsonbadger.org\""; do
+for n in "Agent office" "\"id\":\"office\"" "\"src\":\"http://office.home.lan\"" "\"href\":\"http://office.home.lan\""; do
   grep -q -F "$n" "$work/services" || fail "/api/services lacks the office: $n"
 done
 # The Setlist card, which replaced the Anytype tab.
@@ -95,7 +95,7 @@ grep -qF '"href":"https://setlist.crimsonbadger.org"' "$work/services" || fail "
 ! grep -qi anytype "$work/services" || fail "/api/services still has Anytype"
 # The Progress tab: its group and the frame, like the Office tab.
 grep -q "tab: Progress" "$work/config/settings.yaml" || fail "settings.yaml has no Progress tab"
-for n in "\"id\":\"progress\"" "\"src\":\"https://progress.lab.crimsonbadger.org\""; do
+for n in "\"id\":\"progress\"" "\"src\":\"http://progress.home.lan\""; do
   grep -q -F "$n" "$work/services" || fail "/api/services lacks the progress frame: $n"
 done
 [ "$(get home.home.lan "$work/old" /)" = 200 ] || fail "the old name home.home.lan is not 200"

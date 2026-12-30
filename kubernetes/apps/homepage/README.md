@@ -66,7 +66,7 @@ It expects `all checks passed`.
 
 ## 📊 The Progress tab
 
-The tab is the `Roadmap` group, with one `iframe` widget, the service `Progress` with `id: progress`. `custom.css` makes its frame 80% of the window's height. The browser loads `https://progress.lab.crimsonbadger.org` directly, so Homepage never proxies it.
+The tab is the `Roadmap` group, with one `iframe` widget, the service `Progress` with `id: progress`. `custom.css` makes its frame 80% of the window's height. The browser loads `http://progress.home.lan` directly, so Homepage never proxies it.
 
 The page comes from the [roadmap-progress](../roadmap-progress/README.md) program in the cluster. It shows how much of my private roadmap is done: overall, over the last 12 weeks, and for each area with its sections. The names and numbers come from the page, not from this repository.
 
@@ -78,7 +78,7 @@ If the program is down, the frame is empty or shows an error page of the ingress
 
 ## 📈 The Dashboards tab
 
-The tab is the `Grafana` group, with two `iframe` widgets. The browser loads them straight from `https://grafana.lab.crimsonbadger.org`, so Homepage never proxies them, and Grafana has to allow it: `allow_embedding` and anonymous viewing are switched on in [values.yaml](../../monitoring/values.yaml). Each address ends in `?kiosk&theme=dark&refresh=30s`, which hides Grafana's menus, uses the dark theme and reloads every 30 seconds.
+The tab is the `Grafana` group, with two `iframe` widgets. The browser loads them straight from `http://grafana.home.lan`, so Homepage never proxies them, and Grafana has to allow it: `allow_embedding` and anonymous viewing are switched on in [values.yaml](../../monitoring/values.yaml). Each address ends in `?kiosk&theme=dark&refresh=30s`, which hides Grafana's menus, uses the dark theme and reloads every 30 seconds.
 
 Each widget's service has an `id` (`dash-cluster`, `dash-nodes`), and `custom.css` uses it to make both frames 70% of the window's height. To show another dashboard, copy its address from Grafana, keep the end, and add a service with its own `id`.
 
@@ -86,7 +86,7 @@ Each widget's service has an `id` (`dash-cluster`, `dash-nodes`), and `custom.cs
 
 ## 🏢 The Office tab
 
-The tab is the `Agents` group, with one `iframe` widget, the service `Office` with `id: office`. `custom.css` makes its frame 80% of the window's height. The browser loads `https://office.lab.crimsonbadger.org` directly, so Homepage never proxies it. The office only allows the addresses in its `FRAMED_BY` as the parent of its frame (its `frame-ancestors`): `https://home.lab.crimsonbadger.org` and the old `http://home.home.lan`. There is also an `Agent office` card in the Apps group, with a dot from the office's `/healthz`.
+The tab is the `Agents` group, with one `iframe` widget, the service `Office` with `id: office`. `custom.css` makes its frame 80% of the window's height. The browser loads `http://office.home.lan` directly, so Homepage never proxies it. The office only allows the addresses in its `FRAMED_BY` as the parent of its frame (its `frame-ancestors`): `https://home.lab.crimsonbadger.org` and the old `http://home.home.lan`. There is also an `Agent office` card in the Apps group, with a dot from the office's `/healthz`.
 
 ---
 
@@ -132,6 +132,7 @@ The pod runs as user 1000 with a read-only root, no Linux capabilities and no pr
 
 ## ⚠️ Known Limitations
 
+- **The links and frames still use the old `http` names.** They move to `https://<app>.lab.crimsonbadger.org` once the certificate is ready and DNS knows those names.
 - **No login.** Anyone on the lab network or tailnet can open the page, and see the Grafana dashboards, the agent office and the names and numbers of my roadmap's areas and sections.
 - **The Dashboards tab needs Grafana.** If Grafana is down, the two frames are empty.
 - **The Office tab needs the agent office.** If it is down, the frame is empty.
