@@ -1,6 +1,6 @@
 // The Media tab: what is playing, new, on its way and coming up.
 import { bytes } from "./charts.js";
-import { $, ago, bar, fill, html, plural, tab } from "./dom.js";
+import { $, ago, bar, calm, fill, html, plural, tab } from "./dom.js";
 
 const APPS = { jellyfin: "Jellyfin", sonarr: "Sonarr", radarr: "Radarr", prowlarr: "Prowlarr" };
 const STATE = { queued: "Waiting for its turn", paused: "Paused", filing: "Done, moving to the library", stuck: "Needs a look" };
@@ -12,9 +12,40 @@ const day = (iso) => {
 };
 const poster = (x) => html`<span class="art"><b aria-hidden="true">${x.title.slice(0, 1)}</b>${x.poster && html`<img src="${x.poster.startsWith("data:") ? x.poster : `/api/poster/${x.poster}`}" alt="" loading="lazy">`}</span>`;
 
+// ---- the two lists over the picture: the middle line is bright, the others fade away from it ----
+
+const reels = [], LINE = 42;
+function reel(names) {
+  const box = $("#reel");
+  box.hidden = !names.length;
+  fill(box, html`${names.map(([name, list], r) => html`<section><h2>${name}</h2><ul data-reel="${r}">${list.map((x, i) => html`<li><button data-line="${i}" tabindex="-1"><b>${x.title}</b><small>${x.side}</small></button></li>`)}</ul></section>`)}`);
+  reels.length = names.length;
+  names.forEach(([, list], r) => { reels[r] = { size: list.length, at: Math.min(reels[r]?.at ?? Math.min(3, list.length - 1), list.length - 1) }; });
+  turn();
+}
+function turn() {
+  for (const ul of document.querySelectorAll("#reel ul")) {
+    const { at } = reels[ul.dataset.reel];
+    [...ul.children].forEach((li, i) => {
+      const off = i - at;
+      li.style.transform = `translateY(${off * LINE}px)`;
+      li.style.opacity = off ? Math.max(0, 0.72 - Math.abs(off) * 0.17) : 1;
+      li.style.visibility = Math.abs(off) > 3 ? "hidden" : "";
+      li.classList.toggle("on", !off);
+    });
+  }
+}
+setInterval(() => {
+  const box = $("#reel");
+  if (calm || document.hidden || !box.offsetParent || box.matches(":hover")) return;
+  for (const r of reels) r.at = (r.at + 1) % r.size;
+  turn();
+}, 3200);
+
 let last = null;
 function draw(answer) {
   const m = last = answer ?? last, box = $("#shelf");
+  reel(m ? [["New in the library", m.new.map((x) => ({ title: x.title, side: x.about }))], ["Coming up", m.soon.map((x) => ({ title: x.title, side: new Date(x.at).toLocaleDateString([], { month: "short", day: "numeric" }) }))], ["Downloading", m.loading.map((x) => ({ title: x.title, side: x.state === "stuck" ? "Needs a look" : `${x.percent}%` }))]].filter(([, list]) => list.length).slice(0, 2) : []);
   if (!m) return fill(box, html`<section class="p"><p class="sub">Asking the media apps</p></section>`);
   if (!m.keys.length) return fill(box, html`<section class="p"><h2>No keys yet</h2><p class="sub">Jellyfin, Sonarr, Radarr and Prowlarr each need a key before they tell this page anything. The homepage's README has the steps.</p></section>`);
   const has = (k) => m.keys.includes(k), ok = (k) => has(k) && !m.failed.includes(k);
@@ -35,4 +66,10 @@ ${m.health.length > 0 && html`<section class="p w12"><h2>What the apps complain 
 
 export const media = tab("media", 20000, draw);
 // A picture that doesn't load leaves the first letter of the title.
-export const startMedia = () => $("#shelf").addEventListener("error", (e) => { if (e.target.tagName === "IMG") e.target.remove(); }, true);
+export const startMedia = () => {
+  $("#reel").onclick = (e) => {
+    const line = e.target.closest("[data-line]");
+    if (line) { reels[line.closest("ul").dataset.reel].at = +line.dataset.line; turn(); }
+  };
+  $("#shelf").addEventListener("error", (e) => { if (e.target.tagName === "IMG") e.target.remove(); }, true);
+};

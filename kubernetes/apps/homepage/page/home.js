@@ -177,8 +177,6 @@ function route() {
   ai(page === "ai");
   security(page === "security");
   scene(page);
-  const here = $(".tabs nav [aria-current]"), bar = here.parentElement;  // eight tabs do not fit on a phone
-  bar.scrollLeft = here.offsetLeft - (bar.clientWidth - here.offsetWidth) / 2;
   scrollTo(0, 0);
   far();
 }

@@ -205,10 +205,6 @@ li.row:first-child {
 .none {
   padding-top: 20px;
 }
-.tabs p {
-  font-size: 14px;
-  color: var(--soft);
-}
 #scene {
   position: fixed;
   inset: 0;
@@ -372,48 +368,6 @@ body {
   margin: auto;
   padding-inline: max(16px, 2.6vw);
   max-width: 1680px;
-}
-.tabs {
-  position: sticky;
-  top: 0;
-  z-index: 8;
-  background: linear-gradient(rgb(5 6 7 / calc(0.6 + var(--far, 0) * 0.38)), rgb(5 6 7 / calc(var(--far, 0) * 0.96)));
-}
-.tabs .wrap {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  padding-block: 16px 22px;
-  gap: 6px 40px;
-}
-.tabs nav {
-  display: flex;
-  flex: 1;
-  justify-content: space-between;
-  gap: 4px;
-}
-.tabs nav a {
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: #d3d4d2;
-  padding: 12px 6px;
-  border-bottom: 1px solid transparent;
-}
-.tabs nav a:hover {
-  color: #fff;
-}
-.word {
-  font-size: 21px;
-  font-weight: 750;
-  font-stretch: 125%;
-  letter-spacing: -0.03em;
-  text-transform: uppercase;
-}
-.tabs nav a[aria-current] {
-  color: #fff;
-  border-color: #fff;
 }
 header {
   display: flex;
@@ -1545,8 +1499,6 @@ h4 {
     gap: 20px;
   }
 }
-@media (max-width: 760px) {
-}
 @media (max-width: 700px) {
   .camb {
     position: static;
@@ -1593,14 +1545,6 @@ h4 {
   }
 }
 @media (max-width: 560px) {
-  .tabs nav {
-    width: 100%;
-  }
-  .tabs nav a {
-    flex: 1;
-    text-align: center;
-    padding-inline: 6px;
-  }
   .form {
     grid-template-columns: 1fr 1fr;
   }
@@ -2136,14 +2080,6 @@ header .seg button {
   .fmore {
     padding-left: 0;
   }
-  .tabs nav {
-    overflow-x: auto;
-    max-width: 100%;
-  }
-  .tabs nav a {
-    white-space: nowrap;
-    padding-inline: 11px;
-  }
 }
 @media (max-width: 560px) {
   .lv b {
@@ -2153,20 +2089,6 @@ header .seg button {
   .alarm {
     grid-template-columns: 1fr;
     gap: 6px;
-  }
-}
-/* Five tabs on a phone: small enough to fit, and they scroll on an even smaller one. */
-@media (max-width: 560px) {
-  .tabs nav {
-    gap: 0;
-    padding: 4px 2px;
-    overflow-x: auto;
-    justify-content: space-between;
-  }
-  .tabs nav a {
-    flex: none;
-    padding: 9px 7px;
-    font-size: 13.5px;
   }
 }
 
@@ -2344,15 +2266,6 @@ header .seg button {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-.tabs nav {
-  max-width: 100%;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.tabs nav a {
-  white-space: nowrap;
-  flex: none;
-}
 @media (max-width: 860px) {
   .shelfsum {
     grid-template-columns: 1fr;
@@ -2370,17 +2283,8 @@ header .seg button {
   .vers {
     text-align: left;
   }
-  .tabs nav a {
-    padding: 9px 11px;
-    font-size: 14.5px;
-  }
 }
 
-@media (max-width: 1080px) {
-  .word {
-    display: none;
-  }
-}
 @media (max-width: 560px) {
   header {
     min-height: 38vh;
@@ -2388,14 +2292,172 @@ header .seg button {
   #overview header {
     min-height: calc(100dvh - 120px);
   }
-  .tabs nav {
-    gap: 4px;
-  }
-  .tabs nav a {
-    font-size: 12.5px;
-    padding: 12px 9px;
-  }
   .nums b {
     font-size: 32px;
+  }
+}
+
+/* ---- the tabs: always white on a dark bar, and the open one is a white block ---- */
+.tabs {
+  position: sticky;
+  top: 0;
+  z-index: 8;
+  background: #050607e0;
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid #ffffff40;
+}
+.tabs .wrap {
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: 0 36px;
+}
+.word {
+  align-self: center;
+  font-size: 23px;
+  font-weight: 750;
+  font-stretch: 125%;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+}
+.tabs nav {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+}
+.tabs nav a {
+  flex: 1 0 auto;
+  display: grid;
+  place-items: center;
+  min-height: 62px;
+  padding: 0 12px;
+  font-size: 15.5px;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: #fff;
+}
+.tabs nav a:hover {
+  background: #ffffff2b;
+}
+.tabs nav a[aria-current] {
+  background: var(--ink);
+  color: #08090a;
+}
+.tabs nav a:focus-visible {
+  outline-offset: -4px;
+}
+.tabs nav a[aria-current]:focus-visible {
+  outline-color: #08090a;
+}
+.tabs p {
+  align-self: center;
+  font-size: 14px;
+  color: var(--soft);
+}
+.tabs p:empty {
+  display: none;
+}
+.tabs p:not(:empty) {
+  padding-block: 6px;
+}
+@media (max-width: 1180px) {
+  .word {
+    display: none;
+  }
+}
+/* On a phone all eight show at once, in two rows. */
+@media (max-width: 760px) {
+  .tabs .wrap {
+    padding-inline: 0;
+  }
+  .tabs p {
+    padding-inline: 16px;
+  }
+  .tabs nav {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .tabs nav a {
+    min-height: 46px;
+    padding: 0 2px;
+    font-size: clamp(11.2px, 3.2vw, 12.5px);
+    letter-spacing: 0;
+  }
+}
+
+/* ---- Media: two lists over the picture ---- */
+#media header {
+  min-height: calc(100dvh - 190px);
+  align-content: space-between;
+}
+#reel {
+  flex: 1 1 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 clamp(24px, 3.4vw, 60px);
+}
+#reel h2 {
+  font-size: 14px;
+  font-weight: 600;
+  text-shadow: 0 1px 14px #000c;
+}
+#reel ul {
+  position: relative;
+  height: 336px;
+  margin-top: 6px;
+}
+#reel li {
+  position: absolute;
+  inset: 147px 0 auto;
+  transition:
+    transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1),
+    opacity 0.8s;
+}
+#reel button {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  width: 100%;
+  height: 42px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  font: inherit;
+  text-align: left;
+  text-shadow: 0 1px 18px #000a;
+  cursor: pointer;
+}
+#reel b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: clamp(21px, 2.1vw, 32px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+#reel small {
+  flex: none;
+  font-size: 14px;
+  opacity: 0;
+  transition: opacity 0.8s;
+}
+#reel .on small {
+  opacity: 1;
+}
+@media (max-width: 760px) {
+  #reel {
+    grid-template-columns: 1fr;
+  }
+  #reel section + section {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #reel li,
+  #reel small {
+    transition: none;
   }
 }
