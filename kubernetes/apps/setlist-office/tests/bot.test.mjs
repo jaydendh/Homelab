@@ -1,6 +1,7 @@
-// Run: node --test 'kubernetes/apps/setlist-office/tests/*.test.mjs'
+// Needs Node.js 24.2 or newer. Run: node --test 'kubernetes/apps/setlist-office/tests/*.test.mjs'
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -102,4 +103,16 @@ test("the key never goes over plain HTTP", async (t) => {
   const desk = makeOffice({ url: "", tokenDir: folder(t, {}) });
   const next = await tick({ dir: folder(t, { url: "http://setlist.example.com", "client-id": "i", "client-secret": "k" }), office: desk, memory: fresh(), pause });
   assert.equal(next.missed, 1);
+});
+test("it starts through a link, as Kubernetes mounts it, and stops when asked", async (t) => {
+  const dir = folder(t, {});
+  fs.copyFileSync(new URL("../bot.mjs", import.meta.url), path.join(dir, "real.mjs"));
+  fs.symlinkSync("real.mjs", path.join(dir, "bot.mjs"));
+  const bot = spawn(process.execPath, [path.join(dir, "bot.mjs")], { env: { SECRET_DIR: dir, OFFICE_TOKEN_DIR: dir } });
+  t.after(() => bot.kill("SIGKILL"));
+  const ended = new Promise((done) => bot.on("exit", (code) => done(code ?? "killed")));
+  const said = await Promise.race([new Promise((done) => bot.stdout.once("data", (d) => done(String(d)))), ended]);
+  assert.equal(said, "setlist-bot is up\n");
+  bot.kill("SIGTERM");
+  assert.equal(await ended, 0);
 });
