@@ -43,6 +43,7 @@ configMapGenerator:
       - page/scene.js
       - page/people.js
       - page/blood.js
+      - page/sky.js
   - name: homepage-vendor
     namespace: homepage
     files:
@@ -62,6 +63,11 @@ configMapGenerator:
       - scenes/hole.webp
       - scenes/comet.webp
       - scenes/dawn.webp
+      - scenes/hull-map.webp
+      - scenes/eclipse-map.webp
+      - scenes/hole-map.webp
+      - scenes/comet-map.webp
+      - scenes/dawn-map.webp
 generatorOptions:
   disableNameSuffixHash: true
   labels:

@@ -7,6 +7,7 @@ import { media as mediaTab, startMedia } from "./media.js";
 import { startUpdates, updates } from "./updates.js";
 import { security, startSecurity } from "./security.js";
 import { setlist, week } from "./setlist.js";
+import { moves, rest, sky } from "./sky.js";
 
 const EVERY = 15000;
 let status = null, asked = false;
@@ -115,14 +116,17 @@ function services() {
 // tab -> picture, and which part of it stays in sight on a narrow screen
 const SCENES = { overview: ["saturn", 34], dashboard: ["hull", 24], media: ["eclipse", 66], updates: ["orbit", 36], ai: ["hole", 66], security: ["comet", 26], setlist: ["dawn", 60], office: ["orbit", 36] };
 function scene(page) {
-  const box = $("#scene"), [name, at] = SCENES[page], old = box.lastElementChild;
+  const box = $("#scene > div"), [name, at] = SCENES[page], old = box.lastElementChild;
   if (old?.dataset.name === name) return;
+  rest();
+  box.classList.toggle("moves", moves());
   const img = new Image();
   img.dataset.name = name;
   img.alt = "";
   img.style.setProperty("--at", `${at}%`);
   img.onload = () => requestAnimationFrame(() => {
     img.classList.add("on");
+    if (img === box.lastElementChild) sky(box, img, name, at, `/scenes/${name}-map.webp`);
     setTimeout(() => { while (box.firstElementChild !== img && img.isConnected) box.firstElementChild.remove(); }, 1200);
   });
   img.src = `/scenes/${name}.webp`;

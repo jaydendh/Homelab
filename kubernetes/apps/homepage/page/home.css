@@ -212,6 +212,20 @@ li.row:first-child {
   overflow: hidden;
   background: var(--bg);
 }
+#scene > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.8s ease;
+}
+#scene > canvas.on {
+  opacity: 1;
+}
+#scene > .moves img {
+  animation: none;
+}
 #scene img {
   position: absolute;
   inset: 0;

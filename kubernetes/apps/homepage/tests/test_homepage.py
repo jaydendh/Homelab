@@ -716,7 +716,8 @@ class PageFiles(unittest.TestCase):
     def test_every_tab_has_a_picture_that_fits_in_the_cluster(self):
         names = set(re.findall(r'\["(\w+)", \d+\]', re.search(r"const SCENES = .*", (HERE / "page/home.js").read_text())[0]))
         served = {r[8:-5] for r in h.FILES if r.startswith("/scenes/")}
-        self.assertEqual(names, served)
+        maps = {f"{n}-map" for n in re.findall(r'"(\w+)"', re.search(r"const MAPS = .*", (HERE / "page/sky.js").read_text())[0])}
+        self.assertEqual(names | maps, served)
         files = [HERE / "scenes" / f"{n}.webp" for n in served]
         self.assertLess(sum(f.stat().st_size for f in files), 900_000, "a ConfigMap holds 1 MiB")
         listed = (HERE / "kustomization.yaml").read_text()
