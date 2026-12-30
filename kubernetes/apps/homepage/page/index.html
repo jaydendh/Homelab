@@ -4,35 +4,34 @@
 <meta charset="utf-8">
 <title>Homelab</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#0e0e0f">
+<meta name="theme-color" content="#050607">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231a1a1b'/%3E%3Ccircle cx='9' cy='16' r='4' fill='%2386e29b'/%3E%3Ccircle cx='23' cy='9' r='4' fill='%23f1e26a'/%3E%3Ccircle cx='23' cy='23' r='4' fill='%237aa7ff'/%3E%3C/svg%3E">
-<link rel="preload" href="/vendor/urbanist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/vendor/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/page/home.css">
 <script type="module" src="/page/home.js"></script>
 </head>
 <body>
-<div class="tabs"><div class="wrap"><nav aria-label="Pages"><a href="#overview">Overview</a><a href="#dashboard">Dashboard</a><a href="#media">Media</a><a href="#updates">Updates</a><a href="#ai">AI</a><a href="#security">Security</a><a href="#setlist">Setlist</a><a href="#office">Agent office</a></nav><p id="stale" role="status"></p></div></div>
+<div id="scene" aria-hidden="true"></div>
+<div class="tabs"><div class="wrap"><a class="word" href="#overview">Homelab</a><nav aria-label="Pages"><a href="#overview">Overview</a><a href="#dashboard">Dashboard</a><a href="#media">Media</a><a href="#updates">Updates</a><a href="#ai">AI</a><a href="#security">Security</a><a href="#setlist">Setlist</a><a href="#office">Agent office</a></nav><p id="stale" role="status"></p></div></div>
 
 <main id="overview" class="view">
 <div class="wrap">
-<header><h1 id="headline">Asking the lab</h1><p class="when"><b id="clock"></b><span id="date"></span></p></header>
-<div class="canvas"><svg aria-hidden="true"></svg>
+<header><h1 id="headline">Asking the lab</h1><p class="when"><b id="clock"></b><span id="date"></span></p><div class="nums" id="health1"></div></header>
+<div class="canvas">
 <div class="stack3">
-<section class="node"><h2>OPNsense<span id="fw"></span></h2><ul class="ports"><li>k3s cluster<i class="dot2 g" id="o1"></i></li><li>VPS, over the internet<i class="dot2 y" id="o2"></i></li><li>Proxmox node<i class="dot2 b" id="o3"></i></li></ul></section>
-<section class="node"><h2>Needs a look</h2><div id="issues"></div><div class="nums" id="health1"></div></section>
+<section class="node"><h2>OPNsense<span id="fw"></span></h2><p class="run">The firewall in front of the cluster and the Proxmox node</p></section>
+<section class="node"><h2>Needs a look</h2><div id="issues"></div></section>
 <section class="node"><h2>Latest changes</h2><ul id="changes"></ul></section>
 </div>
 <div class="stack3">
-<a class="node" href="#dashboard" id="k3s"><i class="dot2 g in"></i><i class="dot2 g out"></i><h2>k3s cluster<span></span></h2><div class="bars"></div><p class="run">Runs the media apps, the agents, Grafana and Argo CD</p></a>
-<a class="node" href="#dashboard" id="vps"><i class="dot2 y in"></i><i class="dot2 y out"></i><h2>VPS<span></span></h2><div class="bars"></div><p class="run">Runs Setlist</p></a>
-<a class="node" href="#dashboard" id="pve"><i class="dot2 b in"></i><i class="dot2 b out"></i><h2>Proxmox node<span></span></h2><div class="bars"></div><p class="run">Runs TrueNAS, Jellyfin and the AI chat</p></a>
+<a class="node" href="#dashboard" id="k3s"><h2>k3s cluster<span></span></h2><div class="bars"></div><p class="run">Runs the media apps, the agents, Grafana and Argo CD</p></a>
+<a class="node" href="#dashboard" id="vps"><h2>VPS<span></span></h2><div class="bars"></div><p class="run">Runs Setlist</p></a>
+<a class="node" href="#dashboard" id="pve"><h2>Proxmox node<span></span></h2><div class="bars"></div><p class="run">Runs TrueNAS, Jellyfin and the AI chat</p></a>
+<section class="node" id="road"><h2>Roadmap</h2><div id="roadmap"></div></section>
 </div>
 <div class="stack3">
-<a class="node glow" href="#office" id="vil"><i class="dot2 g in"></i><h2>Agent office<span class="wait" id="ovw" hidden></span></h2><div class="shot"><canvas id="mini" width="720" height="432"></canvas></div><p><b id="ovt"></b><span id="ovs"></span></p></a>
-<div class="two">
-<section class="node media" id="med"><i class="dot2 b in"></i><h2>Media</h2><div id="playing"></div></section>
-<section class="node" id="road"><i class="dot2 y in"></i><h2>Roadmap</h2><div id="roadmap"></div></section>
-</div>
+<a class="node" href="#office" id="vil"><h2>Agent office<span class="wait" id="ovw" hidden></span></h2><div class="shot"><canvas id="mini" width="720" height="432"></canvas></div><p><b id="ovt"></b><span id="ovs"></span></p></a>
+<section class="node media" id="med"><h2>Media</h2><div id="playing"></div></section>
 </div>
 </div>
 </div>

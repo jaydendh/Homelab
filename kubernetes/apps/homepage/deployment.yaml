@@ -52,6 +52,8 @@ spec:
               value: /srv/page
             - name: VENDOR_DIR
               value: /srv/vendor
+            - name: SCENES_DIR
+              value: /srv/scenes
             - name: MEDIA_KEYS
               value: /secret/media
             - name: SETLIST_KEYS
@@ -95,6 +97,9 @@ spec:
             - name: vendor
               mountPath: /srv/vendor
               readOnly: true
+            - name: scenes
+              mountPath: /srv/scenes
+              readOnly: true
             # The whole folder, not one file with subPath: a mounted Secret only updates
             # when it is mounted as a folder.
             - name: media
@@ -113,6 +118,9 @@ spec:
         - name: vendor
           configMap:
             name: homepage-vendor
+        - name: scenes
+          configMap:
+            name: homepage-scenes
         - name: media
           secret:
             secretName: homepage-media

@@ -65,6 +65,10 @@ Every part stands alone: one that fails is `null` with a reason, and the others 
 - Steps are remembered by the program after an agent leaves, until the pod restarts.
 - Looks and names are kept in the program's memory and in each browser. A browser gives them back after a restart, and the newest change wins. So there is no volume that would tie the page to one node (*my call*).
 
+### The look
+
+Dark and cinematic, after four studio websites I like: a full picture behind each tab, one very large title, small text, and thin lines instead of boxes. The picture goes almost black once the numbers scroll over it, so they stay easy to read. The pictures are drawn by our own programs, not taken from those websites, and the pages still work without them.
+
 ### Media, Updates and AI
 
 I asked for these three tabs later on the same day.

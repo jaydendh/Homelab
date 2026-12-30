@@ -438,7 +438,7 @@ class Web(Case):
         env |= {"PROMETHEUS_URL": slow.url, "OFFICE_URL": office.url, "MEDIA_KEYS": "/nowhere", "HOMEPAGE_VAR_OPNSENSE_URL": "http://127.0.0.1:1"}
         site = {**SITE, "groups": [{**g, "services": [{**s, "check": "http://127.0.0.1:1"} if "check" in s else s for s in g["services"]]} for g in SITE["groups"]]}
         self.lab = h.Lab(site, env)
-        self.server = h.Server(("127.0.0.1", 0), h.handler(self.lab, h.Files({"page": HERE / "page", "vendor": HERE / "vendor"})))
+        self.server = h.Server(("127.0.0.1", 0), h.handler(self.lab, h.Files({"page": HERE / "page", "vendor": HERE / "vendor", "scenes": HERE / "scenes"})))
         threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
@@ -713,6 +713,17 @@ class GpuTest(Case):
 
 
 class PageFiles(unittest.TestCase):
+    def test_every_tab_has_a_picture_that_fits_in_the_cluster(self):
+        names = set(re.findall(r'\["(\w+)", \d+\]', re.search(r"const SCENES = .*", (HERE / "page/home.js").read_text())[0]))
+        served = {r[8:-5] for r in h.FILES if r.startswith("/scenes/")}
+        self.assertEqual(names, served)
+        files = [HERE / "scenes" / f"{n}.webp" for n in served]
+        self.assertLess(sum(f.stat().st_size for f in files), 900_000, "a ConfigMap holds 1 MiB")
+        listed = (HERE / "kustomization.yaml").read_text()
+        for f in files:
+            self.assertEqual(f.read_bytes()[8:12], b"WEBP")
+            self.assertIn(f"scenes/{f.name}", listed)
+
     def test_every_page_file_is_deployed(self):
         listed = (HERE / "kustomization.yaml").read_text(encoding="utf-8")
         for folder, name, _ in h.FILES.values():

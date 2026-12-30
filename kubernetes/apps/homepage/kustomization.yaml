@@ -1,5 +1,5 @@
-# Deploys the homepage. The three ConfigMaps are built from the program, the page's files and the
-# files of others. The tests folder is not listed on purpose: it is not deployed.
+# Deploys the homepage. The four ConfigMaps are built from the program, the page's files, the
+# files of others and the pictures. The tests folder is not listed on purpose: it is not deployed.
 #
 # ServerSideApply: the normal way copies a whole object into an annotation, which can hold only
 # 256 KB, and three.js alone is bigger. A ConfigMap itself may be 1 MiB.
@@ -50,8 +50,18 @@ configMapGenerator:
       - vendor/BufferGeometryUtils.js
       - vendor/RoundedBoxGeometry.js
       - vendor/RoomEnvironment.js
-      - vendor/urbanist.woff2
+      - vendor/archivo.woff2
       - vendor/LICENSES.txt
+  - name: homepage-scenes
+    namespace: homepage
+    files:
+      - scenes/saturn.webp
+      - scenes/hull.webp
+      - scenes/eclipse.webp
+      - scenes/orbit.webp
+      - scenes/hole.webp
+      - scenes/comet.webp
+      - scenes/dawn.webp
 generatorOptions:
   disableNameSuffixHash: true
   labels:

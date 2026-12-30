@@ -48,6 +48,7 @@ function overview() {
   const found = issues(), c = status?.cluster;
   const head = !asked ? "Asking the lab" : !found.length ? (c ? "All good" : "Asking the lab") : found.length === 1 ? `All good, except ${found[0].name}` : `${found.length} things need a look`;
   $("#headline").textContent = head;
+  $("#headline").classList.toggle("long", head.length > 14);
   document.title = found.length ? `(${found.length}) Homelab` : "Homelab";
   fill($("#issues"), html`${found.slice(0, 4).map((i) => html`<div class="issue">${ICON}<div><b>${i.title}</b><p>${i.text}</p></div></div>`)}${found.length > 4 && html`<p class="sub">And ${found.length - 4} more</p>`}${!found.length && html`<p class="sub">${asked ? "Nothing right now." : "Asking the lab."}</p>`}`);
   fill($("#health1"), html`${health(c)}`);
@@ -109,26 +110,26 @@ function services() {
   $(".serv .none").hidden = found.length > 0;
 }
 
-// ---- wires between the panels of the Overview, measured from their dots ----
+// ---- the picture behind a tab ----
 
-const WIRES = [["#o1", "#k3s .in", "g"], ["#o2", "#vps .in", "y"], ["#o3", "#pve .in", "b"], ["#k3s .out", "#vil .in", "g"], ["#k3s .out", "#med .in", "g"], ["#vps .out", "#road .in", "y"], ["#pve .out", "#med .in", "b"]];
-function wires() {
-  const box = $(".canvas"), o = box.getBoundingClientRect();
-  if (!o.width) return;
-  const centre = (selector) => {
-    const r = $(selector).getBoundingClientRect();
-    return [r.left + r.width / 2 - o.left, r.top + r.height / 2 - o.top];
-  };
-  const under = $("#vil").getBoundingClientRect().bottom - o.top + 10, lane = box.children[3].getBoundingClientRect().left - o.left - 26;
-  fill(box.firstElementChild, html`${WIRES.map(([from, to, colour]) => {
-    const a = centre(from), b = centre(to), mid = (a[0] + b[0]) / 2;
-    // the roadmap's wire runs under the office and comes down between the two small panels
-    const d = to === "#road .in"
-      ? `M${a}C${lane} ${a[1]} ${lane} ${a[1]} ${lane} ${(a[1] + under) / 2}S${lane} ${under} ${lane + 40} ${under}H${b[0] - 22}Q${b[0] - 10} ${under} ${b[0] - 10} ${under + 12}V${b[1] - 8}Q${b[0] - 10} ${b[1]} ${b[0]} ${b[1]}`
-      : `M${a}C${mid} ${a[1]} ${mid} ${b[1]} ${b}`;
-    return html`<path class="wire ${colour}" d="${d}"/>`;
-  })}`);
+// tab -> picture, and which part of it stays in sight on a narrow screen
+const SCENES = { overview: ["saturn", 34], dashboard: ["hull", 24], media: ["eclipse", 66], updates: ["orbit", 36], ai: ["hole", 66], security: ["comet", 26], setlist: ["dawn", 60], office: ["orbit", 36] };
+function scene(page) {
+  const box = $("#scene"), [name, at] = SCENES[page], old = box.lastElementChild;
+  if (old?.dataset.name === name) return;
+  const img = new Image();
+  img.dataset.name = name;
+  img.alt = "";
+  img.style.setProperty("--at", `${at}%`);
+  img.onload = () => requestAnimationFrame(() => {
+    img.classList.add("on");
+    setTimeout(() => { while (box.firstElementChild !== img && img.isConnected) box.firstElementChild.remove(); }, 1200);
+  });
+  img.src = `/scenes/${name}.webp`;
+  box.append(img);
 }
+const far = () => document.documentElement.style.setProperty("--far", Math.min(1, scrollY / (innerHeight * 0.55)).toFixed(2));
+addEventListener("scroll", far, { passive: true });
 
 // ---- asking, tabs, clock ----
 
@@ -137,7 +138,6 @@ function show() {
   services();
   dashboard(status, health(status?.cluster));
   setlist(status);
-  wires();
 }
 
 let busy = false, at = 0;
@@ -176,14 +176,13 @@ function route() {
   updates(page === "updates");
   ai(page === "ai");
   security(page === "security");
-  if (page === "overview") wires();
+  scene(page);
   const here = $(".tabs nav [aria-current]"), bar = here.parentElement;  // eight tabs do not fit on a phone
   bar.scrollLeft = here.offsetLeft - (bar.clientWidth - here.offsetWidth) / 2;
   scrollTo(0, 0);
+  far();
 }
 addEventListener("hashchange", route);
-new ResizeObserver(wires).observe($(".canvas"));
-document.fonts?.ready.then(wires);
 startDashboard();
 startMedia();
 startUpdates();

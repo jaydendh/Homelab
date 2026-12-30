@@ -62,7 +62,8 @@ FILES = {
        for n in ("home.css", "home.js", "dom.js", "dashboard.js", "media.js", "updates.js", "ai.js", "security.js", "setlist.js", "charts.js", "cells.js", "office.js", "laptop.js", "crowd.js", "plan.js", "looks.js", "scene.js", "people.js", "blood.js")},
     **{f"/vendor/{n}": ("vendor", n, "text/javascript; charset=utf-8")
        for n in ("three.js", "BufferGeometryUtils.js", "RoundedBoxGeometry.js", "RoomEnvironment.js")},
-    "/vendor/urbanist.woff2": ("vendor", "urbanist.woff2", "font/woff2"),
+    "/vendor/archivo.woff2": ("vendor", "archivo.woff2", "font/woff2"),
+    **{f"/scenes/{n}.webp": ("scenes", f"{n}.webp", "image/webp") for n in ("saturn", "hull", "eclipse", "orbit", "hole", "comet", "dawn")},
     "/vendor/LICENSES.txt": ("vendor", "LICENSES.txt", "text/plain; charset=utf-8"),
 }
 HEADERS = {
@@ -988,7 +989,7 @@ class Files:
             hit = self.cache.get(route)
             if not hit or hit[0] != stamp:
                 body = path.read_bytes()
-                small = None if name.endswith(".woff2") else gzip.compress(body, 6, mtime=0)
+                small = None if name.endswith((".woff2", ".webp")) else gzip.compress(body, 6, mtime=0)
                 hit = self.cache[route] = (stamp, body, small, '"' + hashlib.sha256(body).hexdigest()[:20] + '"', kind)
             return hit[1:]
 
@@ -1128,7 +1129,7 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)
     here = Path(__file__).resolve().parent
     lab = Lab(json.loads(Path(os.environ.get("SITE_FILE") or here / "site.json").read_text(encoding="utf-8")))
-    files = Files({"page": os.environ.get("PAGE_DIR") or here / "page", "vendor": os.environ.get("VENDOR_DIR") or here / "vendor"})
+    files = Files({"page": os.environ.get("PAGE_DIR") or here / "page", "vendor": os.environ.get("VENDOR_DIR") or here / "vendor", "scenes": os.environ.get("SCENES_DIR") or here / "scenes"})
     server = Server(("", int(os.environ.get("PORT") or 8080)), handler(lab, files))
     stop = threading.Event()
 

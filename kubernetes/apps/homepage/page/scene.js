@@ -433,7 +433,7 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
     }
   });
   const board = scr((x) => {
-    x.font = "600 26px Urbanist,sans-serif";
+    x.font = "600 26px Archivo,sans-serif";
     x.fillStyle = "#f4f4f5";
     x.fillText("Homelab, this week", 26, 46);
     [

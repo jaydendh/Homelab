@@ -20,7 +20,7 @@ export function coreMap(node, data, list) {
   canvas.height = H * dense;
   const g = canvas.getContext("2d");
   g.scale(dense, dense);
-  g.font = "500 12px Urbanist, sans-serif";
+  g.font = "500 12px Archivo, sans-serif";
   g.textAlign = "right";
   g.textBaseline = "middle";
   const cell = wide / n, gap = cell > 5 ? 1 : 0;

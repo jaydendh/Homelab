@@ -30,10 +30,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 
-Urbanist (npm package "@fontsource-variable/urbanist" 6.0.2, SIL Open Font License 1.1)
-  urbanist.woff2            files/urbanist-latin-wght-normal.woff2, unchanged
+Archivo (npm package "@fontsource-variable/archivo" 6.0.2, SIL Open Font License 1.1)
+  archivo.woff2             files/archivo-latin-wdth-normal.woff2, unchanged
 
-Copyright 2021 The Urbanist Project Authors (https://github.com/coreyhu/Urbanist)
+Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
