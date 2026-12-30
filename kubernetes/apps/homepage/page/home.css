@@ -2344,10 +2344,10 @@ header .seg button {
   display: grid;
   place-items: center;
   min-height: 62px;
-  padding: 0 12px;
-  font-size: 15.5px;
+  padding: 0 10px;
+  font-size: 14.5px;
   font-weight: 650;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.02em;
   text-transform: uppercase;
   white-space: nowrap;
   color: #fff;
@@ -2376,12 +2376,21 @@ header .seg button {
 .tabs p:not(:empty) {
   padding-block: 6px;
 }
-@media (max-width: 1180px) {
+@media (max-width: 1420px) {
   .word {
     display: none;
   }
 }
-/* On a phone all eight show at once, in two rows. */
+@media (min-width: 761px) and (max-width: 1200px) {
+  .tabs nav {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+  }
+  .tabs nav a {
+    min-height: 46px;
+  }
+}
+/* On a phone all ten show at once, in three rows. */
 @media (max-width: 760px) {
   .tabs .wrap {
     padding-inline: 0;
@@ -2393,12 +2402,36 @@ header .seg button {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
   }
+  .tabs nav a:nth-last-child(-n + 2) {
+    grid-column: span 2;
+  }
   .tabs nav a {
-    min-height: 46px;
+    min-height: 42px;
     padding: 0 2px;
     font-size: clamp(11.2px, 3.2vw, 12.5px);
     letter-spacing: 0;
   }
+}
+
+/* ---- tabs that are not built yet ---- */
+.soon .wrap {
+  min-height: calc(100dvh - 190px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 60px;
+  padding-bottom: 40px;
+}
+.soon p {
+  font-size: clamp(34px, 5vw, 76px);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+.soon small {
+  display: block;
+  margin-top: 8px;
+  font-size: 16px;
+  color: var(--ink);
 }
 
 /* ---- Media: two lists over the picture ---- */

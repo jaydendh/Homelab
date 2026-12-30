@@ -26,6 +26,7 @@ This project is part of my [Homelab](../../../README.md). The design is in [2026
 | Security | The [security hub](../security/README.md), behind its own password: weak spots to review, alerts, and a chat with the agents that look for them |
 | Setlist | This week's tasks from my task app, and how the week is going. To change one, it leads to Setlist |
 | Agent office | A building with an office for each agent. A click shows what an agent does and has done, and lets me change its look and name. A click on its laptop shows the commands it runs |
+| Trading bot, YouTube Shorts | "Coming soon", until they exist |
 
 ---
 

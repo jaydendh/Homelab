@@ -270,6 +270,16 @@ class DiscordTests(Case):
             self.assertNotIn(secret, text)
         self.assertEqual({a["severity"]: a["told"] for a in self.store.alerts()}, {"high": 1, "medium": 0})
 
+    def test_the_test_button_reaches_each_channel_once(self):
+        other = HOOK[:-1] + "y"
+        (self.folder / "discord/daily").write_text(other)
+        hub = self.hub()
+        self.assertTrue(hub.discord.test())
+        self.assertEqual([r["channel"] for r in hub.store.rows("SELECT channel FROM mail ORDER BY id")], ["alerts", "daily"])
+        for f in ("alerts", "daily"):
+            (self.folder / "discord" / f).unlink()
+        self.assertFalse(self.hub().discord.test())
+
     def test_a_message_waits_until_discord_answers(self):
         hub = self.hub()
         hub.discord.tell("daily", "Herald", "t", "x")
