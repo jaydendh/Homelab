@@ -1,0 +1,80 @@
+# My own homepage, with a 3D office that grows: design
+
+Status: approved 2026-12-30 ("Build it"), from a clickable mock-up. Items marked *my call* are details the mock-up did not settle.
+
+It replaces the gethomepage.dev page in `kubernetes/apps/homepage/`, at the same address.
+
+## Intent
+
+One modern page for the lab that shows how it is doing, leads to every service, and shows my agents at work. More agents are coming, so the office has to grow by itself.
+
+## Goals
+
+- **Overview:** what needs a look, the three places things run (k3s, VPS, Proxmox), the office, media, the roadmap and the latest changes. Further down, links to all services, grouped by what they do.
+- **Dashboard:** load over an hour, a day or a week for each machine, cluster health and the apps that use the most memory.
+- **Agent office:** a 3D building seen from the front. Each agent has an office and walks around. Two agents that work together meet in the meeting room. A click shows what an agent does and has done. Looks and names can be changed.
+- **Growth:** an agent that reports to the agent office gets an office here without a change to this repository. Four offices a floor, up to 40 agents.
+- **Only real numbers.** What is not measured says so.
+
+## Non-goals
+
+- A login. Like my other apps, it is only reachable from the lab network and the tailnet.
+- Changing anything in the lab. The page only reads.
+- Replacing Grafana. The Dashboard links to it.
+
+It would be a failure if a sample number stayed on the page, if an address or a key ended up in this public repository or in the page's files, if the whole repository were copied to a node, or if one service being down broke the page.
+
+## Constraints
+
+- The Homelab repository is never saved on a node's disk. Only this page's files reach the cluster, as ConfigMaps.
+- Argo CD deploys it from `main`, without pruning.
+- Links use `http://<app>.home.lan` until the lab certificate and DNS work, then `https://<app>.lab.crimsonbadger.org`: one setting.
+
+## Approaches considered
+
+| How | Trade-off |
+|---|---|
+| **A small Python program and plain page files, in ConfigMaps (chosen)** | Same pattern as the [roadmap dashboard](2026-12-20-progress-dashboard-design.md). No image to build and push. The files must fit in ConfigMaps. |
+| My own container image | No size limit, but I must build and push it for every change. |
+| Restyle gethomepage.dev (pull request 26) | Least code, but it can't do the canvas, the charts or the office. |
+
+## How it works
+
+`homepage.py` asks the lab in the background and keeps the last answers in memory. The browser only talks to `homepage.py`.
+
+| Part | Asked from | Every |
+|---|---|---|
+| Machines, cluster health, top apps, history | Prometheus | 15 s (history 60 s) |
+| Up or down | Each service's address inside the cluster | 30 s |
+| Agents | The agent office, `/api/people` | 3 s |
+| Roadmap | The roadmap program, `/dashboard.json` | 60 s |
+| Latest changes | GitHub's public list of commits, no key | 15 min |
+| Media | Sonarr, Radarr and Jellyfin, with keys from an optional Secret | 60 s |
+
+Every part stands alone: one that fails is `null` with a reason, and the others stay.
+
+### Agents
+
+- One office per agent name on a machine. Several chats of one agent share an office; it shows the busiest one.
+- Offices come from what the agent office reports, plus the agents listed in `site.json`, so the building is not empty when the agent office has just restarted or is offline (*my call*). A listed agent that never reported says "No news yet".
+- What an agent "is doing" and "has done" is always the agent office's own text. Where it stands is for show: at the desk when it works, hand up when it waits for me, on a break when it has nothing to do.
+- A helper that is called by another agent meets it in the meeting room first. The words are the real task.
+- Steps are remembered by the program after an agent leaves, until the pod restarts.
+- Looks and names are kept in the program's memory and in each browser. A browser gives them back after a restart, and the newest change wins. So there is no volume that would tie the page to one node (*my call*).
+
+### Not measured yet
+
+- **VPS:** no metrics reach Prometheus. The page reads the job `vps-node` once it exists.
+- **Proxmox:** the job `scrapeConfig/monitoring/proxmox-node` needs megatron's present address.
+- **Media:** the three keys.
+
+## Security
+
+- The page has no login, so nothing secret is in its answers. Keys are read from a mounted Secret and only sent to the service they belong to.
+- All text from outside is escaped. The policy allows no inline script and no connection but to the program.
+- The only write is a look: checked against fixed choices, at most 1 KB, JSON only, so another website can't send one.
+- User 1000, read-only root, no capabilities, no Kubernetes token.
+
+## Testing
+
+Unit tests for the program against fake services, tests of the office's people and floors without a browser, a browser check at desktop and phone width, and a real start in a container with the manifests' limits.
