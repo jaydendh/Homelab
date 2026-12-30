@@ -21,10 +21,10 @@ flowchart LR
 
 | App | Address | Port |
 |---|---|---|
-| Prowlarr | `http://prowlarr.home.lan` | 9696 |
-| Sonarr | `http://sonarr.home.lan` | 8989 |
-| Radarr | `http://radarr.home.lan` | 7878 |
-| qBittorrent | `http://qbittorrent.home.lan` | 8080 |
+| Prowlarr | `https://prowlarr.lab.crimsonbadger.org` | 9696 |
+| Sonarr | `https://sonarr.lab.crimsonbadger.org` | 8989 |
+| Radarr | `https://radarr.lab.crimsonbadger.org` | 7878 |
+| qBittorrent | `https://qbittorrent.lab.crimsonbadger.org` | 8080 |
 
 ## 🗂️ Files
 
@@ -84,7 +84,7 @@ Check the VPN. This must show the VPN's address, not mine:
 kubectl exec -n media deploy/qbittorrent -c qbittorrent -- curl -s https://ipinfo.io/ip
 ```
 
-Then connect the apps, once, in their web pages:
+Then connect the apps, once, in their web pages. They talk to each other by their names inside the cluster (`qbittorrent`, `sonarr`, `radarr`, `prowlarr`), over `http` and never through Traefik, so the `https` addresses above are for browsers only. Changing those breaks no link between the apps:
 
 1. **qBittorrent:** the first password is in `kubectl logs -n media deploy/qbittorrent -c qbittorrent`. Log in as `admin` and set my own. It changes at every restart until I do.
 2. **Sonarr and Radarr:** set a login. Under Settings > Media Management, add the root folder `/data/library/tv` or `/data/library/movies`, and check that **Use Hardlinks instead of Copy** is on. Under Settings > Download Clients, add qBittorrent: host `qbittorrent`, port `8080`, category `tv` or `movies`. Keep **Remove Completed** on and leave Post-Import Category empty.
@@ -117,4 +117,3 @@ Only qBittorrent uses the VPN. Prowlarr's searches go out over the normal connec
 - **No backup.** The library is on one USB disk, and each app's settings are on one node's disk.
 - **An app stays on its node.** Its settings volume is `local-path`, so if that node is down, the app is too.
 - **No incoming port.** NordVPN has no port forwarding, so there are fewer peers and seeding is slower.
-- **HTTP only**, like the other apps for now.

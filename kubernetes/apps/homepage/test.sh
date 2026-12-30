@@ -59,7 +59,7 @@ docker run -d --name "$name" --user 1000:1000 --read-only --cap-drop ALL \
   --security-opt no-new-privileges --memory 512m \
   --tmpfs /tmp:uid=1000,gid=1000 --tmpfs /app/.next/cache:uid=1000,gid=1000 \
   -v "$work/config:/app/config:ro" \
-  -e HOMEPAGE_ALLOWED_HOSTS="pod.example:3000,home.home.lan" -e LOG_TARGETS=stdout \
+  -e HOMEPAGE_ALLOWED_HOSTS="pod.example:3000,home.lab.crimsonbadger.org,home.home.lan" -e LOG_TARGETS=stdout \
   -p "127.0.0.1:$port:3000" "$image" >/dev/null
 
 # 5. Wait for the health check (up to 2 minutes), then check the pages.
@@ -68,26 +68,26 @@ get() { curl -s -o "$2" -w '%{http_code}' -H "Host: $1" "http://127.0.0.1:$port$
 ok=""
 for _ in $(seq 1 60); do
   [ "$(docker inspect -f '{{.State.Running}}' "$name")" = true ] || { docker logs "$name" 2>&1 | tail -20; fail "container exited"; }
-  [ "$(get home.home.lan "$work/h" /api/healthcheck)" = 200 ] && { ok=1; break; }
+  [ "$(get home.lab.crimsonbadger.org "$work/h" /api/healthcheck)" = 200 ] && { ok=1; break; }
   sleep 2
 done
 [ -n "$ok" ] || { docker logs "$name" 2>&1 | tail -20; fail "health check never answered"; }
 
-[ "$(get home.home.lan "$work/root" /)" = 200 ] || fail "/ is not 200"
-[ "$(get home.home.lan "$work/validate" /api/validate)" = 200 ] || fail "/api/validate is not 200"
+[ "$(get home.lab.crimsonbadger.org "$work/root" /)" = 200 ] || fail "/ is not 200"
+[ "$(get home.lab.crimsonbadger.org "$work/validate" /api/validate)" = 200 ] || fail "/api/validate is not 200"
 [ "$(tr -d '[:space:]' < "$work/validate")" = "[]" ] || { cat "$work/validate"; fail "/api/validate is not []"; }
-[ "$(get home.home.lan "$work/services" /api/services)" = 200 ] || fail "/api/services is not 200"
+[ "$(get home.lab.crimsonbadger.org "$work/services" /api/services)" = 200 ] || fail "/api/services is not 200"
 for n in "Argo CD" "megatron" "jayden1" "Nodes ready"; do
   grep -q "$n" "$work/services" || fail "/api/services lacks: $n"
 done
 # The Dashboards tab: the two Grafana frames must be in the page's services.
-for n in "dash-cluster" "dash-nodes" "grafana.home.lan/d/"; do
+for n in "dash-cluster" "dash-nodes" "https://grafana.lab.crimsonbadger.org/d/"; do
   grep -q "$n" "$work/services" || fail "/api/services lacks the dashboard: $n"
 done
 grep -q "tab: Dashboards" "$work/config/settings.yaml" || fail "settings.yaml has no Dashboards tab"
 # The Office tab: its group, the frame, and the Agent office card.
 grep -q "tab: Office" "$work/config/settings.yaml" || fail "settings.yaml has no Office tab"
-for n in "Agent office" "\"id\":\"office\"" "\"src\":\"http://office.home.lan\"" "\"href\":\"http://office.home.lan\""; do
+for n in "Agent office" "\"id\":\"office\"" "\"src\":\"https://office.lab.crimsonbadger.org\"" "\"href\":\"https://office.lab.crimsonbadger.org\""; do
   grep -q -F "$n" "$work/services" || fail "/api/services lacks the office: $n"
 done
 # The Anytype tab: the link (the closing quote makes a link with slashes fail),
@@ -110,9 +110,10 @@ done
 grep -A4 '^  Anytype:' "$work/config/settings.yaml" | grep -q "columns: 2" || fail "settings.yaml: the Anytype group does not have 2 columns"
 # The Progress tab: its group and the frame, like the Office tab.
 grep -q "tab: Progress" "$work/config/settings.yaml" || fail "settings.yaml has no Progress tab"
-for n in "\"id\":\"progress\"" "\"src\":\"http://progress.home.lan\""; do
+for n in "\"id\":\"progress\"" "\"src\":\"https://progress.lab.crimsonbadger.org\""; do
   grep -q -F "$n" "$work/services" || fail "/api/services lacks the progress frame: $n"
 done
+[ "$(get home.home.lan "$work/old" /)" = 200 ] || fail "the old name home.home.lan is not 200"
 [ "$(get wrong.example "$work/wrong" /api/services)" != 200 ] || fail "a wrong host got 200"
 
 # 6. The log must show no write failures.

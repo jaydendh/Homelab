@@ -7,6 +7,17 @@ metadata:
     app: uptime-kuma
 spec:
   rules:
+    - host: kuma.lab.crimsonbadger.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: uptime-kuma
+                port:
+                  number: 3001
+    # The old name, until everything has moved to https
     - host: kuma.home.lan
       http:
         paths:

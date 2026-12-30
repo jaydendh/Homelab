@@ -8,6 +8,17 @@ metadata:
 spec:
   ingressClassName: traefik
   rules:
+    - host: office.lab.crimsonbadger.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: agent-office
+                port:
+                  number: 80
+    # The old name, until everything has moved to https
     - host: office.home.lan
       http:
         paths:

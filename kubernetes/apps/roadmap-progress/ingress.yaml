@@ -9,6 +9,17 @@ metadata:
 spec:
   ingressClassName: traefik
   rules:
+    - host: progress.lab.crimsonbadger.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: roadmap-progress
+                port:
+                  number: 80
+    # The old name, until everything has moved to https
     - host: progress.home.lan
       http:
         paths:

@@ -10,9 +10,9 @@ This project is part of my [Homelab](../../../README.md). It's plain manifests, 
 
 | | |
 |---|---|
-| **App** | The agent office, `ghcr.io/jaydendh/agent-office:0.2.1` (public image) |
+| **App** | The agent office, `ghcr.io/jaydendh/agent-office:0.2.2` (public image) |
 | **Namespace** | `agent-office` |
-| **URL** | `http://office.home.lan` (lab network and tailnet only) |
+| **URL** | `https://office.lab.crimsonbadger.org` (lab network and tailnet only) |
 | **Deployed by** | [Argo CD](../../argocd/README.md), from this folder on `main` |
 | **Needs** | The Secret `agent-office-token`, made by hand and not in Git |
 
@@ -27,7 +27,7 @@ The pod keeps who is in the office in memory. The only thing it keeps on disk is
 | [deployment.yaml](deployment.yaml) | One locked-down pod. `Recreate`, so two offices never run at once. No ServiceAccount token. The token comes from the Secret. `fsGroup: 1000` makes the volume writable for the app |
 | [pvc.yaml](pvc.yaml) | A 100 MB volume, mounted at `/data`. It holds `looks.json`, the looks I chose. See below |
 | [service.yaml](service.yaml) | Port 80 inside the cluster, to the container's port 8000 |
-| [ingress.yaml](ingress.yaml) | Traefik sends `office.home.lan` to the Service |
+| [ingress.yaml](ingress.yaml) | Traefik sends `office.lab.crimsonbadger.org` (and the old `office.home.lan`) to the Service |
 
 ---
 

@@ -14,7 +14,7 @@ This project is part of my [Homelab](../../../README.md). My roadmap is a privat
 | **Page** | [index.html](index.html), [dashboard.css](dashboard.css) and [dashboard.js](dashboard.js), drawn in the browser with no libraries |
 | **Image** | `python:3.15.3-alpine3.25`. The program and the page are mounted from a ConfigMap, so no image to build |
 | **Deployed by** | Argo CD, automated sync from this folder on `main` |
-| **Address** | `http://progress.home.lan`, for anyone on my lab network or tailnet |
+| **Address** | `https://progress.lab.crimsonbadger.org`, for anyone on my lab network or tailnet |
 | **Used by** | The Progress tab of the [homepage](../homepage/README.md), which shows this page in a frame |
 | **Needs** | A Secret that is not in Git, with the roadmap's name and a read-only GitHub key |
 | **Time zone** | The variable `TIMEZONE` in [deployment.yaml](deployment.yaml): `America/Chicago` |
@@ -39,7 +39,7 @@ The page asks the program for `GET /dashboard.json`. It always answers status 20
 
 It never returns or logs the key, the name of my roadmap repository, or the text of a task. The log only has lines such as "read the roadmap" or "failed: GitHub refused the key".
 
-It does show the names of my areas (the files) and my sections (the headings), with their numbers. The homepage has no login. Anyone on my lab network or tailnet can open `http://progress.home.lan` and see them.
+It does show the names of my areas (the files) and my sections (the headings), with their numbers. The homepage has no login. Anyone on my lab network or tailnet can open `https://progress.lab.crimsonbadger.org` and see them.
 
 ---
 
@@ -73,7 +73,7 @@ If a check fails, the last complete numbers stay. They are never mixed with a ha
 
 ```mermaid
 flowchart TD
-    B["My browser<br/>Progress tab of the homepage"] -->|"http://progress.home.lan"| T["Traefik<br/>Ingress"]
+    B["My browser<br/>Progress tab of the homepage"] -->|"https://progress.lab.crimsonbadger.org"| T["Traefik<br/>Ingress"]
     T --> S["Service roadmap-progress<br/>ClusterIP, port 80"]
     S --> P["Pod roadmap-progress<br/>runs progress.py"]
     P -->|"HTTPS, every 10 minutes, no redirects"| G["api.github.com<br/>my private roadmap"]
@@ -150,7 +150,7 @@ Why it is written like this:
 
 **The clipboard.** The token stays in the clipboard after I copy it, and also in the Win+V clipboard history if that is on. After pasting it, I copy some other text, for example by running `Set-Clipboard -Value "cleared"`. To empty the history, I open Win+V and choose **Clear all**, or use **Settings**, **System**, **Clipboard**, **Clear**.
 
-To check it, I open `http://progress.home.lan` in a browser. It shows "Waiting for your GitHub key" until the pod has seen the Secret and read GitHub. That takes up to two minutes, and the page asks again every 30 seconds by itself.
+To check it, I open `https://progress.lab.crimsonbadger.org` in a browser. It shows "Waiting for your GitHub key" until the pod has seen the Secret and read GitHub. That takes up to two minutes, and the page asks again every 30 seconds by itself.
 
 ### Replacing an expired key
 

@@ -234,6 +234,17 @@ metadata:
 spec:
   ingressClassName: traefik
   rules:
+    - host: qbittorrent.lab.crimsonbadger.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: qbittorrent
+                port:
+                  number: 8080
+    # The old name, until everything has moved to https
     - host: qbittorrent.home.lan
       http:
         paths:

@@ -1,6 +1,6 @@
 # 🤖 AI chat page
 
-> The address `ai.home.lan` in the cluster: a Service and an Ingress that pass the page on to the AI container on megatron.
+> The address `ai.lab.crimsonbadger.org` in the cluster: a Service and an Ingress that pass the page on to the AI container on megatron.
 
 This is part of my [Homelab](../../../README.md). The app itself does not run in the cluster. It runs in an LXC container on the Proxmox host, described in [proxmox/ai](../../../proxmox/ai/README.md). [Argo CD](../../argocd/README.md) deploys this folder by itself, into a namespace named after the folder (see [applicationset.yaml](../../argocd/applicationset.yaml)).
 
@@ -10,7 +10,7 @@ This is part of my [Homelab](../../../README.md). The app itself does not run in
 
 | | |
 |---|---|
-| **Page** | `http://ai.home.lan` (lab network and tailnet only) |
+| **Page** | `https://ai.lab.crimsonbadger.org` (lab network and tailnet only) |
 | **Path** | Browser, Traefik, Service `ai` (port 80), the container (port 8080) |
 | **Files** | [service.yaml](service.yaml), [ingress.yaml](ingress.yaml) |
 
@@ -78,7 +78,7 @@ endpoints:
 kubectl -n ai get endpointslices
 ```
 
-The `ai-megatron` row should show port `8080` and the container's address. Then open `http://ai.home.lan`.
+The `ai-megatron` row should show port `8080` and the container's address. Then open `https://ai.lab.crimsonbadger.org`.
 
 Until the EndpointSlice exists, the page shows a `503` error from Traefik. That is expected, and Argo CD still shows the app as healthy. A `404` means the Ingress is not deployed yet.
 

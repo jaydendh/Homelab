@@ -12,7 +12,7 @@ This is a guest on the [Proxmox host](../README.md), part of my [Homelab](../../
 |---|---|
 | **Runs as** | LXC container on `megatron` |
 | **Version** | Jellyfin `10.11.11` |
-| **Web interface** | Port `8096` |
+| **Web interface** | `https://jellyfin.lab.crimsonbadger.org`, set up in [kubernetes/apps/jellyfin](../../kubernetes/apps/jellyfin/README.md), or port `8096` |
 | **Video encoding** | NVIDIA GeForce RTX 3090, using NVENC |
 | **Media library** | A share on [TrueNAS](../truenas/README.md) |
 
@@ -58,5 +58,5 @@ flowchart LR
 ## 🔭 Next Steps
 
 - [ ] Record the container's allocated cores, memory and disk
-- [ ] A `.home.lan` hostname in place of the port
+- [x] A hostname in place of the port
 - [ ] An uptime check in Uptime Kuma

@@ -11,6 +11,11 @@ headlamp:
     enabled: true
     ingressClassName: traefik
     hosts:
+      - host: headlamp.lab.crimsonbadger.org
+        paths:
+          - path: /
+            type: Prefix
+      # The old name, until everything has moved to https
       - host: headlamp.home.lan
         paths:
           - path: /

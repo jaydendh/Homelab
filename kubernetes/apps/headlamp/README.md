@@ -13,7 +13,7 @@ This project is part of my [Homelab](../../../README.md). It's the first app her
 | **App** | [Headlamp](https://headlamp.dev/) `v0.46.0` |
 | **Chart** | `headlamp` `0.46.0` from `https://kubernetes-sigs.github.io/headlamp/` |
 | **Namespace** | `headlamp` |
-| **URL** | `http://headlamp.home.lan` (lab network and tailnet only) |
+| **URL** | `https://headlamp.lab.crimsonbadger.org` (lab network and tailnet only) |
 | **Deployed by** | [Argo CD](../../argocd/README.md), from this folder on `main` |
 
 ---
@@ -47,7 +47,7 @@ Get the token:
 kubectl -n headlamp get secret headlamp-login-token -o jsonpath='{.data.token}' | base64 -d; echo
 ```
 
-Then open `http://headlamp.home.lan` and paste it into the login screen.
+Then open `https://headlamp.lab.crimsonbadger.org` and paste it into the login screen.
 
 If the hostname doesn't resolve yet:
 
