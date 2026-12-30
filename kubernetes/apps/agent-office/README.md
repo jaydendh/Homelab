@@ -10,7 +10,7 @@ This project is part of my [Homelab](../../../README.md). It's plain manifests, 
 
 | | |
 |---|---|
-| **App** | The agent office, `ghcr.io/jaydendh/agent-office:0.2.2` (public image) |
+| **App** | The agent office, `ghcr.io/jaydendh/agent-office:0.2.1` (public image) |
 | **Namespace** | `agent-office` |
 | **URL** | `https://office.lab.crimsonbadger.org` (lab network and tailnet only) |
 | **Deployed by** | [Argo CD](../../argocd/README.md), from this folder on `main` |
