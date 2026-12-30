@@ -2171,3 +2171,17 @@ h4 {
     gap: 6px;
   }
 }
+/* Five tabs on a phone: small enough to fit, and they scroll on an even smaller one. */
+@media (max-width: 560px) {
+  .tabs nav {
+    gap: 0;
+    padding: 4px 2px;
+    overflow-x: auto;
+    justify-content: space-between;
+  }
+  .tabs nav a {
+    flex: none;
+    padding: 9px 7px;
+    font-size: 13.5px;
+  }
+}

@@ -12,9 +12,10 @@ function when(task, today) {
 }
 const STATUS = { doing: "Started", waiting: "Waiting" };
 
+// A task that is only in the week's own list, in the roadmap's README, belongs to no area.
 const line = (t, today) => {
   const due = t.done ? "" : when(t, today), started = STATUS[t.status], side = started && due ? `${started}, ${due[0].toLowerCase()}${due.slice(1)}` : started || due;
-  return html`<li class="${t.done ? "task did" : "task"}"><i aria-hidden="true"></i><div><b>${t.title}</b><small>${t.area}${t.pinned && !t.done ? ", pinned" : ""}</small></div><small class="${due.endsWith("late") ? "bad" : ""}">${t.done ? "Done" : side}</small></li>`;
+  return html`<li class="${t.done ? "task did" : "task"}"><i aria-hidden="true"></i><div><b>${t.title}</b><small>${[t.area === "README" ? "" : t.area, t.pinned && !t.done && "Pinned"].filter(Boolean).join(", ")}</small></div><small class="${due.endsWith("late") ? "bad" : ""}">${t.done ? "Done" : side}</small></li>`;
 };
 
 // A small line under the roadmap on the Overview.
