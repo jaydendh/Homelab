@@ -1,11 +1,10 @@
-# The homepage at https://home.lab.crimsonbadger.org. Its configuration is the ConfigMap "homepage".
+# My homepage: homepage.py asks the lab how it is doing and serves the page with the answers.
+# The program and the page are ConfigMaps built by Kustomize. Nothing is kept on a disk.
 #
-# Optional Secret that is NOT in Git, with the addresses that must stay private
-# (create it once with kubectl, then restart the pod so it is read):
-#   kubectl -n homepage create secret generic homepage-addresses \
-#     --from-literal=HOMEPAGE_VAR_OPNSENSE_URL=<address of OPNsense, with http://>
-#   kubectl -n homepage rollout restart deploy/homepage
-# Without it the page still loads, with OPNsense shown as down.
+# Two optional Secrets that are NOT in Git (the README tells how to make them):
+#   homepage-addresses   HOMEPAGE_VAR_OPNSENSE_URL, HOMEPAGE_VAR_PROXMOX_URL, HOMEPAGE_VAR_TRUENAS_URL
+#   homepage-media       sonarr, radarr, jellyfin: a key for each
+# Without them the page still works; what they are for shows as not checked.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -23,73 +22,93 @@ spec:
       labels:
         app: homepage
     spec:
-      serviceAccountName: homepage
-      enableServiceLinks: false   # no HOMEPAGE_PORT-style variables made from Services
+      serviceAccountName: default          # said out loud: leaving it out would keep the old account
+      automountServiceAccountToken: false  # the program never talks to the Kubernetes API
+      enableServiceLinks: false            # no HOMEPAGE_PORT-style variables made from Services
+      terminationGracePeriodSeconds: 10    # the program ends at once on SIGTERM
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
         runAsGroup: 1000
+        fsGroup: 1000   # so that user 1000 can read the Secret's files
         seccompProfile:
           type: RuntimeDefault
       containers:
         - name: homepage
-          image: ghcr.io/gethomepage/homepage:v2.10.0
+          image: python:3.15.3-alpine3.25
           imagePullPolicy: IfNotPresent
-          ports:
-            - name: http
-              containerPort: 3000
+          command: [python, /srv/app/homepage.py]
           env:
-            # MY_POD_IP must come first: Kubernetes only fills in $(MY_POD_IP)
-            # from variables listed before it.
-            - name: MY_POD_IP
-              valueFrom:
-                fieldRef:
-                  fieldPath: status.podIP
-            # Homepage refuses any host it doesn't know. The pod's own address is
-            # for the probes, the two others for the browser (home.home.lan is the old name).
-            - name: HOMEPAGE_ALLOWED_HOSTS
-              value: "$(MY_POD_IP):3000,home.lab.crimsonbadger.org,home.home.lan"
-            - name: LOG_TARGETS
-              value: stdout
+            - name: PYTHONDONTWRITEBYTECODE   # the root filesystem is read-only
+              value: "1"
+            - name: PYTHONUNBUFFERED
+              value: "1"
+            # Where the links go. Once the lab certificate and DNS work, this becomes
+            # https://{}.lab.crimsonbadger.org
+            - name: LINKS
+              value: "http://{}.home.lan"
+            - name: PAGE_DIR
+              value: /srv/page
+            - name: VENDOR_DIR
+              value: /srv/vendor
+            - name: MEDIA_KEYS
+              value: /secret/media
           envFrom:
             - secretRef:
                 name: homepage-addresses
                 optional: true
+          ports:
+            - name: http
+              containerPort: 8080
           readinessProbe:
             httpGet:
-              path: /api/healthcheck
+              path: /healthz
               port: http
             periodSeconds: 10
           livenessProbe:
             httpGet:
-              path: /api/healthcheck
+              path: /healthz
               port: http
-            initialDelaySeconds: 15
-            periodSeconds: 20
+            initialDelaySeconds: 10
+            periodSeconds: 30
           resources:
             requests:
-              cpu: 50m
-              memory: 128Mi
+              cpu: 25m
+              memory: 48Mi
             limits:
-              memory: 512Mi
+              memory: 160Mi
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
           volumeMounts:
-            - name: config
-              mountPath: /app/config   # the whole folder, so a changed ConfigMap shows up by itself
+            - name: code
+              mountPath: /srv/app
               readOnly: true
-            - name: tmp
-              mountPath: /tmp
-            - name: next-cache
-              mountPath: /app/.next/cache
+            - name: page
+              mountPath: /srv/page
+              readOnly: true
+            - name: vendor
+              mountPath: /srv/vendor
+              readOnly: true
+            # The whole folder, not one file with subPath: a mounted Secret only updates
+            # when it is mounted as a folder.
+            - name: media
+              mountPath: /secret/media
+              readOnly: true
       volumes:
-        - name: config
+        - name: code
           configMap:
-            name: homepage
-        - name: tmp
-          emptyDir: {}
-        - name: next-cache
-          emptyDir: {}
+            name: homepage-code
+        - name: page
+          configMap:
+            name: homepage-page
+        - name: vendor
+          configMap:
+            name: homepage-vendor
+        - name: media
+          secret:
+            secretName: homepage-media
+            optional: true
+            defaultMode: 0440   # owner and group (1000) can read, nobody else

@@ -65,7 +65,7 @@ The Grafana admin password is passed on the command line and is deliberately not
 | `grafana.persistence` | Enabled, 2Gi on `local-path` | Dashboards and settings made in the interface survive a pod restart |
 | `prometheus.prometheusSpec.retention` | `15d` | Keeps two weeks of metrics, which bounds disk use |
 | `prometheus.prometheusSpec.storageSpec` | 20Gi on `local-path`, `ReadWriteOnce` | Metrics are kept on a volume instead of inside the pod |
-| `grafana.ingress` | Traefik, hosts `grafana.lab.crimsonbadger.org` and the old `grafana.home.lan` | A hostname besides a node port, so the [homepage](../apps/homepage/README.md) can show it |
+| `grafana.ingress` | Traefik, hosts `grafana.lab.crimsonbadger.org` and the old `grafana.home.lan` | A hostname besides a node port, which the [homepage](../apps/homepage/README.md) links to |
 | `grafana.grafana.ini` | `root_url`, `allow_embedding: true`, anonymous access as `Viewer` | Grafana may be shown inside another page, and dashboards can be viewed without a login |
 | `prometheus.ingress`, `prometheusSpec.externalUrl` | Traefik, host `prometheus.lab.crimsonbadger.org` | The same page by name and over `https`; links in alerts use it |
 | `grafana.service`, `prometheus.service` | `NodePort`, `32537` and `31939` | Set by hand on the live Services before they were in this file. Without these lines an upgrade turns both node ports off, and Uptime Kuma checks Grafana through its port |

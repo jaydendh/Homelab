@@ -43,23 +43,23 @@ All in `kubernetes/apps/homepage/`.
 
 ### Task 1: The program
 
-- [ ] Tests in `tests/test_homepage.py`, with fake services: parsing, one failing part, a hanging service, status rules (2xx, 3xx, 401 and 403 are up), agents merged per name, steps remembered, known agents, `with` for a helper, look checks (unknown choice, too large, wrong type, older than the saved one), fixed file list, headers.
-- [ ] `homepage.py` and `site.json` until they pass. Commit.
+- [x] Tests in `tests/test_homepage.py`, with fake services: parsing, one failing part, a hanging service, status rules (2xx, 3xx, 401 and 403 are up), agents merged per name, steps remembered, known agents, `with` for a helper, look checks (unknown choice, too large, wrong type, older than the saved one), fixed file list, headers.
+- [x] `homepage.py` and `site.json` until they pass. Commit.
 
 ### Task 2: The office without a browser
 
 **Produces:** `plan.js` `makePlan(n)`; `crowd.js` `class Crowd { sync(agents), step(dt), people, lift, plan }`.
 
-- [ ] Tests in `tests/office.test.mjs`: every office can be reached for 0 to 40 agents; growing, shrinking and 34 arriving at once leave nobody stuck or outside; a waiting agent stays at the desk; a helper and its caller meet and say the real task; idle agents take breaks.
-- [ ] `plan.js`, `crowd.js`, `looks.js` until they pass. Commit.
+- [x] Tests in `tests/office.test.mjs`: every office can be reached for 0 to 40 agents; growing, shrinking and 34 arriving at once leave nobody stuck or outside; a waiting agent stays at the desk; a helper and its caller meet and say the real task; idle agents take breaks.
+- [x] `plan.js`, `crowd.js`, `looks.js` until they pass. Commit.
 
 ### Task 3: The page
 
-- [ ] Port the mock-up to `index.html`, `home.css`, `home.js`, `office.js`, with live data and honest empty states. Commit.
-- [ ] Check in a browser against fake services, at 1360 and 390 pixels: no error, no sideways scroll, HTML in names shown as text, looks kept after a reload, no WebGL, reduced motion.
+- [x] Port the mock-up to `index.html`, `home.css`, `home.js`, `office.js`, with live data and honest empty states. Commit.
+- [x] Check in a browser against fake services, at 1360 and 390 pixels: no error, no sideways scroll, HTML in names shown as text, looks kept after a reload, no WebGL, reduced motion.
 
 ### Task 4: The cluster
 
-- [ ] Kustomization, Deployment, Service, Ingress; remove the old ConfigMap, ClusterRole, binding, account and `test.sh`.
-- [ ] `kubectl kustomize` renders, sizes under 1 MiB, start in `python:3.15.3-alpine3.25` with a read-only root, user 1000 and the memory limit.
-- [ ] README. Commit, push, pull request.
+- [x] Kustomization, Deployment, Service, Ingress; remove the old ConfigMap, ClusterRole, binding, account and `test.sh`.
+- [x] `kubectl kustomize` renders, sizes under 1 MiB, start in `python:3.15.3-alpine3.25` with a read-only root, user 1000 and the memory limit.
+- [x] README. Commit, push, pull request.

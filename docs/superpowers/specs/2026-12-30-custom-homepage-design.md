@@ -64,7 +64,7 @@ Every part stands alone: one that fails is `null` with a reason, and the others 
 
 ### Not measured yet
 
-- **VPS:** no metrics reach Prometheus. The page reads the job `vps-node` once it exists.
+- **VPS:** no metrics reach Prometheus. The page reads the job `scrapeConfig/monitoring/vps-node` once it exists.
 - **Proxmox:** the job `scrapeConfig/monitoring/proxmox-node` needs megatron's present address.
 - **Media:** the three keys.
 

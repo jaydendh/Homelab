@@ -12,5 +12,5 @@ spec:
   ports:
     - name: http
       port: 80
-      targetPort: http   # the container's port 3000
+      targetPort: http   # the container's port 8080
       protocol: TCP

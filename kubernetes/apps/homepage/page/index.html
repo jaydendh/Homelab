@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Homelab</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0e0e0f">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231a1a1b'/%3E%3Ccircle cx='9' cy='16' r='4' fill='%2386e29b'/%3E%3Ccircle cx='23' cy='9' r='4' fill='%23f1e26a'/%3E%3Ccircle cx='23' cy='23' r='4' fill='%237aa7ff'/%3E%3C/svg%3E">
+<link rel="preload" href="/vendor/urbanist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/page/home.css">
+<script type="module" src="/page/home.js"></script>
+</head>
+<body>
+<div class="tabs"><div class="wrap"><nav aria-label="Pages"><a href="#overview">Overview</a><a href="#dashboard">Dashboard</a><a href="#office">Agent office</a></nav><p id="stale" role="status"></p></div></div>
+
+<main id="overview" class="view">
+<div class="wrap">
+<header><h1 id="headline">Asking the lab</h1><p class="when"><b id="clock"></b><span id="date"></span></p></header>
+<div class="canvas"><svg aria-hidden="true"></svg>
+<div class="stack3">
+<section class="node"><h2>OPNsense<span id="fw"></span></h2><ul class="ports"><li>k3s cluster<i class="dot2 g" id="o1"></i></li><li>VPS, over the internet<i class="dot2 y" id="o2"></i></li><li>Proxmox node<i class="dot2 b" id="o3"></i></li></ul></section>
+<section class="node"><h2>Needs a look</h2><div id="issues"></div><div class="nums" id="health1"></div></section>
+<section class="node"><h2>Latest changes</h2><ul id="changes"></ul></section>
+</div>
+<div class="stack3">
+<a class="node" href="#dashboard" id="k3s"><i class="dot2 g in"></i><i class="dot2 g out"></i><h2>k3s cluster<span></span></h2><div class="bars"></div><p class="run">Runs the media apps, the agents, Grafana and Argo CD</p></a>
+<a class="node" href="#dashboard" id="vps"><i class="dot2 y in"></i><i class="dot2 y out"></i><h2>VPS<span></span></h2><div class="bars"></div><p class="run">Runs Setlist</p></a>
+<a class="node" href="#dashboard" id="pve"><i class="dot2 b in"></i><i class="dot2 b out"></i><h2>Proxmox node<span></span></h2><div class="bars"></div><p class="run">Runs TrueNAS, Jellyfin and the AI chat</p></a>
+</div>
+<div class="stack3">
+<a class="node glow" href="#office" id="vil"><i class="dot2 g in"></i><h2>Agent office<span class="wait" id="ovw" hidden></span></h2><div class="shot"><canvas id="mini" width="720" height="432"></canvas></div><p><b id="ovt"></b><span id="ovs"></span></p></a>
+<div class="two">
+<section class="node media" id="med"><i class="dot2 b in"></i><h2>Media</h2><div id="media"></div></section>
+<section class="node" id="road"><i class="dot2 y in"></i><h2>Roadmap</h2><div id="roadmap"></div></section>
+</div>
+</div>
+</div>
+</div>
+<section class="serv"><div class="wrap"><div class="head"><h2>Services</h2><input id="q" type="search" placeholder="Find a service" aria-label="Find a service" autocomplete="off"></div><div class="groups"></div><p class="none" hidden>No service matches that.</p></div></section>
+</main>
+
+<main id="dashboard" class="view" hidden><div class="wrap">
+<header><h1>Dashboard</h1><div class="seg" role="group" aria-label="Time range"><button data-hours="1" aria-pressed="false">Hour</button><button data-hours="24" aria-pressed="true">Day</button><button data-hours="168" aria-pressed="false">Week</button></div></header>
+<div class="place"><h2>k3s cluster</h2><p id="grafana"></p></div>
+<div class="grid"><section class="p w12"><div class="mach m3" data-place="k3s"></div></section>
+<section class="p w5 n4"><h2>Health</h2><div class="nums" id="health2"></div><div id="trouble"></div></section>
+<section class="p w7"><h2>Using the most memory</h2><table id="apps"></table></section></div>
+<div class="place"><h2>VPS</h2><p>Netcup server, runs Setlist</p></div>
+<div class="grid"><section class="p w7"><div class="mach m1" data-place="vps"></div></section><section class="p w5"><h2>What it serves</h2><ul id="serves"></ul></section></div>
+<div class="place"><h2>Proxmox node</h2><p>megatron, Ryzen 5 5500F with an RTX 3090</p></div>
+<div class="grid"><section class="p w7"><div class="mach m1" data-place="proxmox"></div></section><section class="p w5"><h2>Machines on it</h2><ul id="guests"></ul></section></div>
+</div></main>
+
+<main id="office" class="view" hidden><div class="wrap">
+<header><h1>Agent office</h1><p class="when" id="count"></p></header>
+<p class="note" id="offline" role="status" hidden></p>
+<div class="floor"><div class="stagebox"><div class="stage" id="stage"><canvas id="cv" role="img" aria-label="3D front view of the office building: lounge and printer room, server room and meeting room, an office for each agent and a roof terrace"></canvas><p id="load" role="status">Opening the office</p></div>
+<div class="camb"><button class="btn" data-cam="all">Whole office</button><button class="btn" data-cam="out" aria-label="Zoom out">&minus;</button><button class="btn" data-cam="in" aria-label="Zoom in">+</button></div><div id="lift" role="group" aria-label="Floors"></div></div>
+<section class="p det" id="det"></section></div>
+<section class="p roster"><h2>Who is here<span id="room"></span></h2><div id="ros"></div></section>
+</div></main>
+<noscript><p class="wrap">This page needs JavaScript.</p></noscript>
+</body>
+</html>

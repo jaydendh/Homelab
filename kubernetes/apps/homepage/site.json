@@ -1,0 +1,60 @@
+{
+  "machines": [
+    {"id": "jayden1", "place": "k3s", "name": "jayden1", "role": "control plane", "node": "jayden1"},
+    {"id": "jayden2", "place": "k3s", "name": "jayden2", "role": "worker", "node": "jayden2"},
+    {"id": "jayden3", "place": "k3s", "name": "jayden3", "role": "worker", "node": "jayden3"},
+    {"id": "vps", "place": "vps", "name": "Netcup VPS", "role": "", "job": "scrapeConfig/monitoring/vps-node"},
+    {"id": "megatron", "place": "proxmox", "name": "megatron", "role": "", "job": "scrapeConfig/monitoring/proxmox-node"}
+  ],
+  "groups": [
+    {"name": "Watch and download", "services": [
+      {"id": "jellyfin", "name": "Jellyfin", "about": "Watch movies and TV", "host": "jellyfin", "lab_only": true, "check": "http://jellyfin.jellyfin.svc.cluster.local/health"},
+      {"id": "sonarr", "name": "Sonarr", "about": "Finds TV shows", "host": "sonarr", "check": "http://sonarr.media.svc.cluster.local:8989/ping"},
+      {"id": "radarr", "name": "Radarr", "about": "Finds movies", "host": "radarr", "check": "http://radarr.media.svc.cluster.local:7878/ping"},
+      {"id": "prowlarr", "name": "Prowlarr", "about": "Searches the indexers", "host": "prowlarr", "check": "http://prowlarr.media.svc.cluster.local:9696/ping"},
+      {"id": "qbittorrent", "name": "qBittorrent", "about": "Downloads over the VPN", "host": "qbittorrent", "check": "http://qbittorrent.media.svc.cluster.local:8080/"}
+    ]},
+    {"name": "AI and agents", "services": [
+      {"id": "ai", "name": "AI chat", "about": "Local models on the RTX 3090", "host": "ai", "check": "http://ai.ai.svc.cluster.local/health"},
+      {"id": "claude", "name": "Claude homelab", "about": "Claude Code in the cluster", "url": "https://claude.ai/code", "pod": "claude-code"},
+      {"id": "office", "name": "Agent office", "about": "See what my agents are doing", "url": "#office", "check": "http://agent-office.agent-office.svc.cluster.local/healthz"},
+      {"id": "k3s-mcp", "name": "k3s MCP", "about": "Lets Claude read the cluster", "check": "http://k3s-mcp.k3s-mcp.svc.cluster.local/healthz"}
+    ]},
+    {"name": "Watch the lab", "services": [
+      {"id": "grafana", "name": "Grafana", "about": "Dashboards and graphs", "host": "grafana", "check": "http://monitoring-grafana.monitoring.svc.cluster.local/api/health"},
+      {"id": "prometheus", "name": "Prometheus", "about": "Collects the numbers", "host": "prometheus", "lab_only": true, "check": "http://monitoring-kube-prometheus-prometheus.monitoring.svc.cluster.local:9090/-/healthy"},
+      {"id": "kuma", "name": "Uptime Kuma", "about": "Checks that things answer", "host": "kuma", "check": "http://uptime-kuma.uptime-kuma.svc.cluster.local:3001/"}
+    ]},
+    {"name": "Run the cluster", "services": [
+      {"id": "argocd", "name": "Argo CD", "about": "Deploys what I merge", "host": "argocd", "check": "http://argocd-server.argocd.svc.cluster.local/healthz"},
+      {"id": "headlamp", "name": "Headlamp", "about": "Browse pods and logs", "host": "headlamp", "check": "http://headlamp.headlamp.svc.cluster.local/"}
+    ]},
+    {"name": "Servers and storage", "services": [
+      {"id": "proxmox", "name": "Proxmox", "about": "Virtual machines on megatron", "address": "HOMEPAGE_VAR_PROXMOX_URL"},
+      {"id": "truenas", "name": "TrueNAS", "about": "Disks and shares", "address": "HOMEPAGE_VAR_TRUENAS_URL"}
+    ]},
+    {"name": "Network", "services": [
+      {"id": "opnsense", "name": "OPNsense", "about": "Firewall and DNS", "address": "HOMEPAGE_VAR_OPNSENSE_URL"},
+      {"id": "tailscale", "name": "Tailscale", "about": "Remote access", "url": "https://login.tailscale.com/admin/machines"},
+      {"id": "cloudflare", "name": "Cloudflare", "about": "Domain and public sites", "url": "https://dash.cloudflare.com"}
+    ]},
+    {"name": "Plan and track", "services": [
+      {"id": "setlist", "name": "Setlist", "about": "Tasks and roadmap", "url": "https://setlist.crimsonbadger.org"},
+      {"id": "progress", "name": "Progress", "about": "How far the roadmap is", "host": "progress", "check": "http://roadmap-progress.roadmap-progress.svc.cluster.local/healthz"}
+    ]},
+    {"name": "Code", "services": [
+      {"id": "github", "name": "GitHub", "about": "All my repositories", "url": "https://github.com/jaydendh"},
+      {"id": "homelab", "name": "Homelab", "about": "This lab's setup", "url": "https://github.com/jaydendh/Homelab"},
+      {"id": "k3s-mcp-code", "name": "k3s-mcp", "about": "Source of the MCP server", "url": "https://github.com/jaydendh/k3s-mcp"}
+    ]}
+  ],
+  "agents": [
+    {"machine": "homelab", "name": "claude", "title": "Homelab", "job": "Operations", "about": "Runs inside the cluster. Reads its state, restarts a stuck pod when I ask, and sends every other change as a pull request."},
+    {"machine": "homelab", "name": "scout", "title": "Scout", "job": "Research", "about": "Goes ahead and looks things up, so the others know where to start."},
+    {"machine": "homelab", "name": "builder", "title": "Builder", "job": "Engineering", "about": "Writes the change: code, manifests and tests."},
+    {"machine": "homelab", "name": "reviewer", "title": "Reviewer", "job": "Quality", "about": "Reads a finished change and looks for mistakes before it is merged."},
+    {"machine": "homelab", "name": "tutor", "title": "Tutor", "job": "Training", "about": "Explains how something in the lab works, step by step."},
+    {"machine": "setlist", "name": "setlist-bot", "title": "setlist-bot", "job": "Planning", "about": "Keeps Setlist and my roadmap in step, and puts a hand up when GitHub or Setlist stops answering."}
+  ],
+  "hidden_agents": ["setlist/claude", "roadmap/claude"]
+}

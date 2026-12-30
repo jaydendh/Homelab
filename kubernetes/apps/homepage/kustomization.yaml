@@ -1,0 +1,50 @@
+# Deploys the homepage. The three ConfigMaps are built from the program, the page's files and the
+# files of others. The tests folder is not listed on purpose: it is not deployed.
+#
+# ServerSideApply: the normal way copies a whole object into an annotation, which can hold only
+# 256 KB, and three.js alone is bigger. A ConfigMap itself may be 1 MiB.
+#
+# The name suffix is off because Argo CD does not prune here, so each change would leave an old
+# ConfigMap behind. A changed page shows up by itself; after a change to homepage.py or site.json,
+# delete the pod once.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml
+configMapGenerator:
+  - name: homepage-code
+    namespace: homepage
+    files:
+      - homepage.py
+      - site.json
+  - name: homepage-page
+    namespace: homepage
+    files:
+      - page/index.html
+      - page/home.css
+      - page/home.js
+      - page/dom.js
+      - page/office.js
+      - page/crowd.js
+      - page/plan.js
+      - page/looks.js
+      - page/scene.js
+      - page/people.js
+      - page/blood.js
+  - name: homepage-vendor
+    namespace: homepage
+    files:
+      - vendor/three.js
+      - vendor/BufferGeometryUtils.js
+      - vendor/RoundedBoxGeometry.js
+      - vendor/RoomEnvironment.js
+      - vendor/urbanist.woff2
+      - vendor/LICENSES.txt
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    app: homepage
+  annotations:
+    argocd.argoproj.io/sync-options: ServerSideApply=true
