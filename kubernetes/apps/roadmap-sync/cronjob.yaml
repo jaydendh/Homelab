@@ -14,6 +14,7 @@ metadata:
   labels:
     app: roadmap-pick
 spec:
+  suspend: true # retired on 2026-12-29, together with Anytype
   schedule: "0 6 * * *"
   timeZone: America/Chicago
   concurrencyPolicy: Forbid

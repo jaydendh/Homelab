@@ -2,6 +2,9 @@
 
 > A self-hosted sync server for my Anytype notes and to-do lists, deployed to my k3s cluster by Argo CD.
 
+> **Retired on 2026-12-29.** [Setlist](https://setlist.crimsonbadger.org) replaces Anytype. The server is stopped (`replicas: 0`).
+> The volume is kept, so setting it back in Git brings everything back. Deleting it comes later.
+
 This project is part of my [Homelab](../../../README.md). Anytype apps keep notes on the device and sync them through a server. This runs that server in the lab, so that my notes can sync between my devices without Anytype's own servers. It is managed by [Argo CD](../../argocd/README.md), which deploys any change pushed to this folder.
 
 ---
