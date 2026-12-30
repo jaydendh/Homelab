@@ -20,6 +20,8 @@ This project is part of my [Homelab](../../../README.md). The design is in [2026
 |---|---|
 | Overview | What needs a look, the firewall, the cluster, the VPS and Proxmox, the office, media, my roadmap, the latest changes, and below that all services by what they do |
 | Dashboard | Every pod as a cell on a map, with its containers' memory, processor and network. Memory and processor by namespace. For each machine: every core, kinds of work, memory, network, disk speed and space, temperature, load, and the time programs had to wait. From 15 minutes to a week. Pointing at a moment in one graph marks it in all of them |
+| Security | The [security hub](../security/README.md), behind its own password: weak spots to review, alerts, and a chat with the agents that look for them |
+| Setlist | This week's tasks from my task app, and how the week is going. To change one, it leads to Setlist |
 | Agent office | A building with an office for each agent. A click shows what an agent does and has done, and lets me change its look and name. A click on its laptop shows the commands it runs |
 
 ---
@@ -36,6 +38,8 @@ This project is part of my [Homelab](../../../README.md). The design is in [2026
 | Agents | The [agent office](../agent-office/README.md), `/api/people` | 3 seconds |
 | Roadmap | [roadmap-progress](../roadmap-progress/README.md) | 1 minute |
 | Latest changes | GitHub's public list of commits, without a key | 15 minutes |
+| This week's tasks | Setlist's `/api/week`, when it has a key | 1 minute |
+| Security | The [security hub](../security/README.md), only while somebody has the tab open. This program passes the questions on and keeps nothing | 10 seconds |
 | Media | Sonarr, Radarr and Jellyfin, when they have a key | 1 minute |
 
 ---
@@ -97,6 +101,19 @@ kubectl -n homepage patch secret homepage-addresses --type merge -p \
 
 The pod reads the keys again each minute, so no restart is needed.
 
+**Setlist's week.** In Cloudflare, make a service token `setlist-homepage` and let it in, as `deploy/README.md` in the Setlist repository says. Put its Client ID in Setlist's `deploy/.env` as well. Then in PowerShell:
+
+```powershell
+& {
+  $data = @{ url = Read-Host "Address of Setlist (https://...)"; "client-id" = Read-Host "Client ID" }
+  $data["client-secret"] = [Net.NetworkCredential]::new("", (Read-Host "Client secret" -AsSecureString)).Password.Trim()
+  @{ apiVersion = "v1"; kind = "Secret"; metadata = @{ name = "homepage-setlist"; namespace = "homepage" }; stringData = $data } |
+    ConvertTo-Json -Depth 4 | kubectl create -f -
+}
+```
+
+**The Security tab** needs a password and a few keys: see [its README](../security/README.md#-set-it-up).
+
 **Proxmox.** Prometheus has a job for megatron, made by hand, with an old address: `kubectl -n monitoring edit scrapeconfig proxmox-node`. When it works, delete the `unless` part of `ALERTS` in `homepage.py`, which skips that job's alert.
 
 **VPS.** It needs [node_exporter](https://github.com/prometheus/node_exporter), listening only on an address that the cluster can reach and the internet can't, and a `ScrapeConfig` called `vps-node` in the `monitoring` namespace, made like `proxmox-node`. Its address stays out of Git too.
@@ -105,8 +122,8 @@ The pod reads the keys again each minute, so no restart is needed.
 
 ## 🔒 Security
 
-- **No login.** Anyone on the lab network or tailnet can see the page. It shows names of pods, alerts, agents, their steps and **the commands they run**, what Jellyfin is playing, and my roadmap's totals, but not its areas.
-- **It only reads the lab.** It takes two things. A look: from fixed lists, at most 1 KB, and only as JSON, so another website can't send one from my browser. And a line for a laptop, only with the agents' token. The page has no copy of that token: it asks the agent office whether the token is right.
+- **No login, except for the Security tab.** Anyone on the lab network or tailnet can see the rest. It shows names of pods, alerts, agents, their steps and **the commands they run**, what Jellyfin is playing, my roadmap's totals, and **this week's tasks** once Setlist has its key.
+- **It only reads the lab.** What goes to the security hub is passed on, and the hub decides who may. Apart from that it takes two things. A look: from fixed lists, at most 1 KB, and only as JSON, so another website can't send one from my browser. And a line for a laptop, only with the agents' token. The page has no copy of that token: it asks the agent office whether the token is right.
 - **Hiding is not perfect.** The hook hides what looks like a password or a key: names such as `PASSWORD=` or `--token`, sign-in headers, passwords in addresses, private keys, and long runs of letters and digits. A short secret without any such sign next to it would be shown.
 - Keys stay in the pod. Each one is only sent to its own service, and a redirect is never followed.
 - Text from outside is always shown as text. The page's policy allows no script except its own files, and no connection except to the program.

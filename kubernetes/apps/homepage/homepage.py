@@ -29,6 +29,7 @@ log = logging.getLogger("homepage")
 PROMETHEUS = "http://monitoring-kube-prometheus-prometheus.monitoring.svc.cluster.local:9090"
 OFFICE = "http://agent-office.agent-office.svc.cluster.local"
 ROADMAP = "http://roadmap-progress.roadmap-progress.svc.cluster.local"
+SECURITY = "http://security.security.svc.cluster.local"
 GITHUB = "https://api.github.com/repos/jaydendh/Homelab"
 SONARR = "http://sonarr.media.svc.cluster.local:8989"
 RADARR = "http://radarr.media.svc.cluster.local:7878"
@@ -37,6 +38,7 @@ JELLYFIN = "http://jellyfin.jellyfin.svc.cluster.local"
 ANSWER_LIMIT = 8 * 1024 * 1024
 LOOK_LIMIT = 1024
 SCREEN_LIMIT = 16 * 1024      # one line of a laptop, as JSON
+REPORT_LIMIT = 6 * 1024 * 1024   # what a machine's collector sends to the security hub
 MAX_LINES = 60                # lines that a laptop keeps
 LINE_LOST = 3600 * 1000       # milliseconds after which a command without an end is not called running
 MAX_LOOKS = 200
@@ -53,7 +55,7 @@ TOP = 7                       # namespaces with a colour of their own; the rest 
 FILES = {
     "/": ("page", "index.html", "text/html; charset=utf-8"),
     **{f"/page/{n}": ("page", n, "text/css; charset=utf-8" if n.endswith(".css") else "text/javascript; charset=utf-8")
-       for n in ("home.css", "home.js", "dom.js", "dashboard.js", "charts.js", "cells.js", "office.js", "laptop.js", "crowd.js", "plan.js", "looks.js", "scene.js", "people.js", "blood.js")},
+       for n in ("home.css", "home.js", "dom.js", "dashboard.js", "security.js", "setlist.js", "charts.js", "cells.js", "office.js", "laptop.js", "crowd.js", "plan.js", "looks.js", "scene.js", "people.js", "blood.js")},
     **{f"/vendor/{n}": ("vendor", n, "text/javascript; charset=utf-8")
        for n in ("three.js", "BufferGeometryUtils.js", "RoundedBoxGeometry.js", "RoomEnvironment.js")},
     "/vendor/urbanist.woff2": ("vendor", "urbanist.woff2", "font/woff2"),
@@ -502,6 +504,53 @@ def read_roadmap(base):
             "weeks": [{"start": str(w["start"]), "finished": int(w["finished"])} for w in data["weeks"]][-12:]}
 
 
+class Setlist:
+    """This week's tasks from Setlist, my task app. It is behind Cloudflare, and this key can only read them."""
+
+    def __init__(self, folder):
+        self.folder = Path(folder)
+
+    def key(self, name):
+        try:
+            return (self.folder / name).read_text(encoding="utf-8").strip()
+        except OSError:
+            return ""
+
+    def ready(self):
+        return all(self.key(k) for k in ("url", "client-id", "client-secret"))
+
+    def read(self):
+        if not self.ready():
+            return None
+        url = urllib.parse.urlsplit(self.key("url"))
+        if url.scheme != "https" and url.hostname != "127.0.0.1":
+            raise ValueError("the key never travels in the open")
+        w = ask(f"{url.scheme}://{url.netloc}/api/week", {"CF-Access-Client-Id": self.key("client-id"), "CF-Access-Client-Secret": self.key("client-secret")}, 10)
+        return {"today": str(w["today"]), "monday": str(w["monday"]), "due": int(w["due"]), "link": f"{url.scheme}://{url.netloc}/#week",
+                "tasks": [{"title": str(t["title"]), "area": str(t["area"]), "done": t["done"] is True, "status": str(t["status"]), "pinned": t["pinned"] is True, "due": t["due"] and str(t["due"])} for t in w["tasks"][:100]]}
+
+
+class Security:
+    """The Security tab. The hub has its own password, so this program only passes things on."""
+
+    GET, POST = ("state", "chat", "finding"), ("login", "logout", "review", "alert", "chat", "scan", "discord-test", "report")
+
+    def __init__(self, base):
+        self.base = base
+        self.few = threading.BoundedSemaphore(4)  # at once, so that large reports can't fill the memory
+
+    def pass_on(self, method, what, query, body, headers):
+        """(status, body, the cookie to set). OSError when the hub does not answer."""
+        send = {k: headers[k] for k in ("Cookie", "Content-Type", "Authorization") if headers.get(k)}
+        request = urllib.request.Request(f"{self.base}/{what}" + (f"?{query}" if query else ""), body, send, method=method)
+        try:
+            answer = OPEN.open(request, timeout=60 if what == "report" else 10)
+        except urllib.error.HTTPError as err:
+            answer = err
+        with answer:
+            return answer.status, answer.read(ANSWER_LIMIT), answer.headers.get("Set-Cookie")
+
+
 def read_changes(base):
     """The last merged pull requests, by title; other commits only fill up when there are few."""
     merged, other = [], []
@@ -809,12 +858,15 @@ class Lab:
         self.agents = Agents(env.get("OFFICE_URL") or OFFICE, site, clock)
         self.looks, self.screens = Looks(clock), Screens(clock)
         self.door = Pass(self.agents.base, clock)
+        self.setlist = Setlist(env.get("SETLIST_KEYS") or "/secret/setlist")
+        self.security = Security(env.get("SECURITY_URL") or SECURITY)
         part = lambda name, read, every, keep: Part(name, read, every, keep, clock)
         self.parts = {p.name: p for p in (
             part("load", self.prometheus.load, 15, 120),
             part("cluster", self.prometheus.cluster, 15, 120),
             part("services", self.services.read, 30, 180),
             part("roadmap", lambda: read_roadmap(env.get("ROADMAP_URL") or ROADMAP), 60, 1800),
+            part("week", self.setlist.read, 60, 1800),
             part("changes", lambda: read_changes(env.get("GITHUB_URL") or GITHUB), 900, 24 * 3600),
             part("media", self.media.read, 60, 300),
             part("agents", self.agents.read, 3, 30),
@@ -852,6 +904,7 @@ class Lab:
                  "checked": bool(s.get("pod") or s.get("check") or self.env.get(s.get("address", ""), "")), **state(s)}
                 for s in g["services"]]} for g in self.site["groups"]],
             "roadmap": get("roadmap"), "changes": get("changes"), "media": get("media"),
+            "week": get("week"), "week_ready": self.setlist.ready(),
         }
 
     def graphs(self, what, query):
@@ -931,6 +984,8 @@ def handler(lab, files):
             if path == "/api/screen":
                 key = dict(urllib.parse.parse_qsl(query)).get("key", "")
                 return self.json({"now": lab.clock() * 1000, "lines": lab.screens.of(key)})
+            if path.startswith("/api/security/"):
+                return self.security("GET", query)
             if path.startswith("/api/graphs/"):
                 try:
                     found = lab.graphs(path.removeprefix("/api/graphs/"), dict(urllib.parse.parse_qsl(query)))
@@ -951,6 +1006,16 @@ def handler(lab, files):
             self.send(200, body, kind, **more)
 
         do_HEAD = do_GET
+
+        def security(self, method, query="", body=None):
+            what = self.path.partition("?")[0].removeprefix("/api/security/")
+            if what not in getattr(lab.security, method):
+                return self.send(404, b"not found", Connection="close")
+            try:
+                status, answer, cookie = lab.security.pass_on(method, what, query, body, self.headers)
+            except (OSError, ValueError, http.client.HTTPException):
+                return self.send(503, b"the security hub does not answer", Connection="close")
+            self.send(status, answer, "application/json", Cache_Control="no-store", Connection="close", **({"Set_Cookie": cookie} if cookie else {}))
 
         def take(self, limit, keep, word):
             """Reads a JSON body and gives it to `keep`, which refuses it with a ValueError."""
@@ -976,6 +1041,12 @@ def handler(lab, files):
 
         def do_POST(self):
             self.close_connection = True
+            if self.path.startswith("/api/security/"):
+                size, report = self.headers.get("Content-Length", ""), self.path == "/api/security/report"
+                if not size.isdecimal() or int(size) > (REPORT_LIMIT if report else SCREEN_LIMIT):
+                    return self.send(413, b"too large", Connection="close")
+                with lab.security.few:
+                    return self.security("POST", body=self.rfile.read(int(size)))
             if self.path != "/api/screen":
                 return self.send(404, b"not found", Connection="close")
             try:

@@ -345,7 +345,7 @@ class AgentsTest(Case):
     def test_known_agents_are_there_before_the_office_answers(self):
         now = self.agents.now()
         self.assertFalse(now["online"])
-        self.assertEqual([a["title"] for a in now["agents"]], ["Homelab", "Scout", "Builder", "Reviewer", "Tutor", "setlist-bot"])
+        self.assertEqual([a["title"] for a in now["agents"]], ["Homelab", "Scout", "Builder", "Reviewer", "Tutor", "setlist-bot", "Patch", "Warden", "Gatekeeper", "Watch", "Hunter", "Herald"])
         self.assertEqual({a["state"] for a in now["agents"]}, {"quiet"})
 
     def test_new_agents_get_an_office_at_the_end(self):
@@ -516,6 +516,88 @@ class Web(Case):
             raise OSError
         self.lab.door.good = silent
         self.assertEqual(self.call("POST", "/api/screen", body, kind)[0].status, 503)
+
+
+class SetlistTest(Case):
+    WEEK = {"today": "2026-12-30", "monday": "2026-12-28", "due": 3, "readAt": "x", "tasks": [
+        {"title": "<b>x</b>", "area": "Music", "done": False, "status": "started", "pinned": True, "due": None, "secret": "y"}]}
+
+    def keys(self, **more):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        for name, text in more.items():
+            (Path(folder.name) / name.replace("_", "-")).write_text(text)
+        return folder.name
+
+    def test_not_set_up_yet(self):
+        s = h.Setlist(self.keys(url="https://x.example"))
+        self.assertEqual((s.ready(), s.read()), (False, None))
+
+    def test_the_week(self):
+        fake = self.fake({"/api/week": (200, self.WEEK)})
+        week = h.Setlist(self.keys(url=fake.url + "/somewhere", client_id="id", client_secret="word")).read()
+        self.assertEqual(week["tasks"], [{"title": "<b>x</b>", "area": "Music", "done": False, "status": "started", "pinned": True, "due": None}])
+        self.assertEqual((week["due"], week["link"]), (3, fake.url + "/#week"))
+        path, headers = fake.seen[0]
+        self.assertEqual((path, headers["Cf-Access-Client-Id"], headers["Cf-Access-Client-Secret"]), ("/api/week", "id", "word"))
+
+    def test_the_key_only_goes_to_setlist_over_https(self):
+        with self.assertRaises(ValueError):
+            h.Setlist(self.keys(url="http://setlist.example", client_id="id", client_secret="word")).read()
+        moved = self.fake({"/api/week": (302, {})})  # Cloudflare's sign-in page, when the key is wrong
+        with self.assertRaises(OSError):
+            h.Setlist(self.keys(url=moved.url, client_id="id", client_secret="word")).read()
+
+
+class SecurityTab(Case):
+    call = Web.call
+
+    def setUp(self):
+        Web.setUp(self)
+        self.seen = seen = []
+
+        class Hub(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                seen.append((self.command, self.path, self.rfile.read(int(self.headers.get("Content-Length") or 0)), dict(self.headers)))
+                known = self.headers.get("Cookie") == "security=1" or self.command == "POST"
+                self.send_response(200 if known else 401)
+                if self.path == "/login":
+                    self.send_header("Set-Cookie", "security=1; HttpOnly; SameSite=Strict")
+                self.send_header("Content-Length", "2")
+                self.end_headers()
+                self.wfile.write(b"{}")
+            do_POST = do_GET
+
+        hub = ThreadingHTTPServer(("127.0.0.1", 0), Hub)
+        threading.Thread(target=hub.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+        self.addCleanup(hub.server_close)
+        self.addCleanup(hub.shutdown)
+        self.lab.security.base = f"http://127.0.0.1:{hub.server_address[1]}"
+
+    def test_the_hub_decides_who_is_signed_in(self):
+        self.assertEqual(self.call("GET", "/api/security/state")[0].status, 401)
+        answer, _ = self.call("POST", "/api/security/login", '{"password":"x"}', {"Content-Type": "application/json"})
+        self.assertEqual((answer.status, answer.headers["Set-Cookie"]), (200, "security=1; HttpOnly; SameSite=Strict"))
+        self.assertEqual(self.call("GET", "/api/security/finding?id=1", headers={"Cookie": "security=1", "X-Other": "1"})[0].status, 200)
+        method, path, _, headers = self.seen[-1]
+        self.assertEqual((method, path, "X-Other" in headers), ("GET", "/finding?id=1", False))
+
+    def test_a_report_of_a_machine(self):
+        self.assertEqual(self.call("POST", "/api/security/report", b"\x1f\x8b" + b"x" * 100000, {"Authorization": "Bearer t"})[0].status, 200)
+        self.assertEqual((len(self.seen[-1][2]), self.seen[-1][3]["Authorization"]), (100002, "Bearer t"))
+
+    def test_nothing_else_goes_through(self):
+        for method, what in (("GET", "healthz"), ("GET", "../state"), ("GET", "report"), ("POST", "state"), ("POST", "")):
+            self.assertEqual(self.call(method, f"/api/security/{what}", "{}" if method == "POST" else None)[0].status, 404, what)
+        self.assertEqual(self.call("POST", "/api/security/chat", "x" * (h.SCREEN_LIMIT + 1))[0].status, 413)
+        self.assertEqual(self.seen, [])
+
+    def test_the_hub_is_away(self):
+        self.lab.security.base = "http://127.0.0.1:1"
+        self.assertEqual(self.call("GET", "/api/security/state")[0].status, 503)
 
 
 class PageFiles(unittest.TestCase):

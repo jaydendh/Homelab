@@ -54,7 +54,13 @@
     {"machine": "homelab", "name": "builder", "title": "Builder", "job": "Engineering", "about": "Writes the change: code, manifests and tests."},
     {"machine": "homelab", "name": "reviewer", "title": "Reviewer", "job": "Quality", "about": "Reads a finished change and looks for mistakes before it is merged."},
     {"machine": "homelab", "name": "tutor", "title": "Tutor", "job": "Training", "about": "Explains how something in the lab works, step by step."},
-    {"machine": "setlist", "name": "setlist-bot", "title": "setlist-bot", "job": "Planning", "about": "Keeps Setlist and my roadmap in step, and puts a hand up when GitHub or Setlist stops answering."}
+    {"machine": "setlist", "name": "setlist-bot", "title": "setlist-bot", "job": "Planning", "about": "Keeps Setlist and my roadmap in step, and puts a hand up when GitHub or Setlist stops answering."},
+    {"machine": "security", "name": "Patch", "title": "Patch", "job": "Vulnerabilities", "about": "Finds known holes in container images and machines, and says what to update first."},
+    {"machine": "security", "name": "Warden", "title": "Warden", "job": "Cluster security", "about": "Checks how the cluster is set up: rights, network rules and settings that let an app out of its box."},
+    {"machine": "security", "name": "Gatekeeper", "title": "Gatekeeper", "job": "Network security", "about": "Checks open ports, SSH settings, firewalls and certificates."},
+    {"machine": "security", "name": "Watch", "title": "Watch", "job": "SOC, first look", "about": "Looks at every new alert first and says if it seems real."},
+    {"machine": "security", "name": "Hunter", "title": "Hunter", "job": "SOC, threat hunting", "about": "Looks for signs that somebody got in, which no fixed rule would catch."},
+    {"machine": "security", "name": "Herald", "title": "Herald", "job": "SOC, reports", "about": "Writes the daily security report and posts it on Discord."}
   ],
-  "hidden_agents": ["setlist/claude", "roadmap/claude"]
+  "hidden_agents": ["security/claude", "setlist/claude", "roadmap/claude"]
 }

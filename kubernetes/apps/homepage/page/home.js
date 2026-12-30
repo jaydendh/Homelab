@@ -2,6 +2,8 @@
 import { dashboard, startDashboard } from "./dashboard.js";
 import { $, $$, ago, bar, fill, get, html, moment, plural, row } from "./dom.js";
 import { startOffice } from "./office.js";
+import { security, startSecurity } from "./security.js";
+import { setlist, week } from "./setlist.js";
 
 const EVERY = 15000;
 let status = null, asked = false;
@@ -64,7 +66,7 @@ function overview() {
 
   fill($("#changes"), status.changes ? html`${status.changes.slice(0, 3).map((x) => html`<li><a class="row" href="${x.url}"><b>${x.title}</b><small>${moment(Date.parse(x.at))}</small></a></li>`)}` : html`<li class="sub">GitHub has not answered yet</li>`);
   fill($("#media"), media());
-  fill($("#roadmap"), roadmap());
+  fill($("#roadmap"), html`${roadmap()}${week(status)}`);
 }
 
 function media() {
@@ -131,6 +133,7 @@ function show() {
   overview();
   services();
   dashboard(status, health(status?.cluster));
+  setlist(status);
   wires();
 }
 
@@ -162,10 +165,11 @@ tick();
 setInterval(tick, 5000);
 
 function route() {
-  const hash = location.hash.slice(1), page = ["dashboard", "office"].includes(hash) ? hash : "overview";
+  const hash = location.hash.slice(1), page = ["dashboard", "security", "setlist", "office"].includes(hash) ? hash : "overview";
   for (const v of $$(".view")) v.hidden = v.id !== page;
   for (const a of $$(".tabs nav a")) a.hash === `#${page}` ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
   dashboard(status, health(status?.cluster));
+  security(page === "security");
   if (page === "overview") wires();
   scrollTo(0, 0);
 }
@@ -173,6 +177,7 @@ addEventListener("hashchange", route);
 new ResizeObserver(wires).observe($(".canvas"));
 document.fonts?.ready.then(wires);
 startDashboard();
+startSecurity();
 route();
 ask();
 startOffice();

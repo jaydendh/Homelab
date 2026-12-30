@@ -1,0 +1,16 @@
+# Findings, alerts, the chat and Trivy's lists of known holes. Losing it means that my decisions and
+# the history are gone; the findings themselves come back with the next scan.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: security
+  namespace: security
+  labels:
+    app: security
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 5Gi

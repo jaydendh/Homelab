@@ -1,0 +1,26 @@
+# Deploys the security hub. The ConfigMap is built from the program's files; the collector and the
+# tests are not deployed. The name suffix is off because Argo CD does not prune here. After a change
+# to a .py file, delete the pod once.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - serviceaccount.yaml
+  - clusterrole.yaml
+  - clusterrolebinding.yaml
+  - pvc.yaml
+  - deployment.yaml
+  - service.yaml
+  - networkpolicy.yaml
+configMapGenerator:
+  - name: security-code
+    namespace: security
+    files:
+      - hub.py
+      - store.py
+      - checks.py
+      - soc.py
+      - team.py
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    app: security
