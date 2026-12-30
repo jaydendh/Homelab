@@ -20,12 +20,12 @@ The page has five tabs. `Home` has four groups:
 
 | Group | Shows |
 |---|---|
-| Apps | Argo CD, Headlamp, Grafana, Uptime Kuma, Prometheus, k3s MCP, the agent office, the media stack and the Claude pod, each with a dot that says whether it answers |
+| Apps | [Setlist](https://setlist.crimsonbadger.org) (my tasks, on another server, so without a dot), Argo CD, Headlamp, Grafana, Uptime Kuma, Prometheus, k3s MCP, the agent office, the media stack and the Claude pod, each with a dot that says whether it answers |
 | Machines | The three nodes with CPU, memory and disk, OPNsense, and a dimmed card for megatron |
 | Cluster | Nodes ready, pods with a problem, alerts firing, and the fullest disk |
 | Links | GitHub, the Homelab and k3s-mcp repositories, Claude, the Tailscale admin page, and the Cloudflare dashboard |
 
-The second tab, `Anytype`, has two cards: the Anytype server and This week. The third tab, `Progress`, shows a [dashboard](../roadmap-progress/README.md) of the finished tasks in my roadmap. The fourth tab, `Dashboards`, shows two [Grafana](../../monitoring/README.md) dashboards inside the page, *Compute Resources / Cluster* and *Node Exporter / Nodes*. The fifth tab, `Office`, shows the [agent office](../agent-office/README.md), a 3D office where the Claude in my homelab and its helpers are people, and agents with nothing to do are on a break.
+The second tab, `Progress`, shows a [dashboard](../roadmap-progress/README.md) of the finished tasks in my roadmap. The third tab, `Dashboards`, shows two [Grafana](../../monitoring/README.md) dashboards inside the page, *Compute Resources / Cluster* and *Node Exporter / Nodes*. The fourth tab, `Office`, shows the [agent office](../agent-office/README.md), a 3D office where the Claude in my homelab and its helpers are people, and agents with nothing to do are on a break.
 
 ---
 
@@ -58,35 +58,9 @@ bash kubernetes/apps/homepage/test.sh
 
 It expects `all checks passed`.
 
-- **Each app's dot** comes from `siteMonitor`, which asks the app at its address inside the cluster. Homepage's own Kubernetes status would only say that a pod is running, not that it answers. Two cards are the exception, and their dot only shows whether the pod runs. The Claude card, because the dot can't see an expired login. The Anytype card, because its port doesn't speak HTTP, so `siteMonitor` can't ask it.
+- **Each app's dot** comes from `siteMonitor`, which asks the app at its address inside the cluster. Homepage's own Kubernetes status would only say that a pod is running, not that it answers. The Claude card is the exception: its dot only shows whether the pod runs, because it can't see an expired login.
 - **Cluster numbers** are Prometheus queries in the `Cluster health` card.
 - **A value like `{{HOMEPAGE_VAR_OPNSENSE_URL}}` must be in quotes.** Without quotes the page still loads, but until the Secret exists the link is broken, because YAML reads the braces as an object. `test.sh` fails if a quote is missing.
-
----
-
-## 🗒️ The Anytype tab
-
-The tab is the `Anytype` group, with two cards in two columns. The first is `Anytype server`; the other is described at the end of this section. A click on `Anytype server` opens the Anytype app on the PC or the phone (the link is `anytype:`, and it opens in the same window). Anytype has no web page, so the card can't show any notes. The link has no two slashes on purpose: with `anytype://` the desktop app treats it as a page and replaces an open note with an empty one, and without them it only comes to the front.
-
-The card shows four numbers from Prometheus, refreshed every 15 seconds:
-
-| Number | Means |
-|---|---|
-| Answered, 24 h | How much of the last 24 hours the server's port answered, as a percent. A server that is gone counts as not answering. In the first day after installing, it covers only the time since then |
-| Up for | How long since the pod started |
-| Restarts | How many times the current pod's container restarted. It starts at 0 again when the pod is replaced |
-| Memory | What the pod uses now |
-
-The dot only says that the pod runs. It can't say whether the server answers, so `Answered, 24 h` is the number to read for that. The pod counts as ready while its port answers a check every 10 seconds, so a stop of a few seconds may not show.
-
-### This week
-
-The card `This week` lists my picks from Anytype: `☐ <title>` for a task to do, `☑ <title>` (label `done`) for a ticked one, and a last row with the count (`Done this week: 7`) and `synced <m> min ago`. It is a `customapi` widget with `display: dynamic-list`, refreshed every 60 seconds, and read `http://roadmap-lists.roadmap-sync.svc.cluster.local/week.json` from the [roadmap sync](../roadmap-sync/README.md#-today-and-this-week-on-the-homepage). The mappings are `items: items`, `name: name` (the row's text) and `label: label` (the right-hand text), as in the v2.10.0 `customapi` docs, with `limit: 30`. The JSON itself keeps within 30 rows: at most 28 tasks, then `… and N more` if there are more, and always the last summary row.
-
-- **The homepage has no login, so anyone who can open it sees the task titles.** I chose this on 2026-12-24. The sync's Service accepts only the homepage's pods, by a NetworkPolicy.
-- **Stale rule.** If the sync's last good read is more than 15 minutes old, the card shows only `The sync hasn't run for <m> minutes`. If the sync is down or the Service can't be reached, the card shows homepage's own error.
-- **A ticked task stays on This week** until the week's first pick clears it.
-- **`test.sh` checks the card** in the page's services and in `services.yaml`, and that the Anytype group has two columns.
 
 ---
 

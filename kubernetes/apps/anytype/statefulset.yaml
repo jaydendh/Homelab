@@ -9,7 +9,7 @@ metadata:
     app: anytype
 spec:
   serviceName: anytype
-  replicas: 1
+  replicas: 0 # retired on 2026-12-29: Setlist replaces Anytype. The volume stays until I delete it
   selector:
     matchLabels:
       app: anytype

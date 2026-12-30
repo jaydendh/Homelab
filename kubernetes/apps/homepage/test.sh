@@ -90,24 +90,9 @@ grep -q "tab: Office" "$work/config/settings.yaml" || fail "settings.yaml has no
 for n in "Agent office" "\"id\":\"office\"" "\"src\":\"https://office.lab.crimsonbadger.org\"" "\"href\":\"https://office.lab.crimsonbadger.org\""; do
   grep -q -F "$n" "$work/services" || fail "/api/services lacks the office: $n"
 done
-# The Anytype tab: the link (the closing quote makes a link with slashes fail),
-# and a query that names the anytype namespace.
-# /api/services is JSON, so the quotes inside a query come back escaped.
-for n in '"href":"anytype:"' 'kube_statefulset_status_replicas_ready{namespace=\"anytype\"'; do
-  grep -qF -- "$n" "$work/services" || fail "/api/services lacks the Anytype card: $n"
-done
-grep -q "tab: Anytype" "$work/config/settings.yaml" || fail "settings.yaml has no Anytype tab"
-# The This week card: a customapi dynamic list that reads the roadmap sync's JSON.
-# The page's services must name the card; the widget settings (URL, mappings) are
-# checked in the config file itself, because the page may not pass them on.
-for n in '"name":"This week"' '"type":"customapi"'; do
-  grep -qF -- "$n" "$work/services" || fail "/api/services lacks the Anytype list card: $n"
-done
-for n in 'roadmap-lists.roadmap-sync.svc.cluster.local/week.json' 'display: dynamic-list' 'items: items' 'label: label'; do
-  grep -qF -- "$n" "$work/config/services.yaml" || fail "services.yaml lacks the Anytype list card: $n"
-done
-# The two columns belong to the Anytype group: look only at the lines right after it.
-grep -A4 '^  Anytype:' "$work/config/settings.yaml" | grep -q "columns: 2" || fail "settings.yaml: the Anytype group does not have 2 columns"
+# The Setlist card, which replaced the Anytype tab.
+grep -qF '"href":"https://setlist.crimsonbadger.org"' "$work/services" || fail "/api/services lacks the Setlist card"
+! grep -qi anytype "$work/services" || fail "/api/services still has Anytype"
 # The Progress tab: its group and the frame, like the Office tab.
 grep -q "tab: Progress" "$work/config/settings.yaml" || fail "settings.yaml has no Progress tab"
 for n in "\"id\":\"progress\"" "\"src\":\"https://progress.lab.crimsonbadger.org\""; do

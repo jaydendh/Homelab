@@ -2,6 +2,9 @@
 
 > A small Node.js program that copies the tasks of my private roadmap on GitHub into a Roadmap space in Anytype every 5 minutes, next to a headless Anytype client signed in as a bot.
 
+> **Retired on 2026-12-29.** [Setlist](https://setlist.crimsonbadger.org) replaces Anytype. The sync is stopped (`replicas: 0`) and the morning pick is suspended.
+> The volume is kept, so setting it back in Git brings everything back. Deleting it comes later.
+
 This project is part of my [Homelab](../../../README.md). My roadmap is a private GitHub repository with one Markdown file per area (see the [progress dashboard](../roadmap-progress/README.md)). This app copies its tasks into a **Roadmap** space on my own [Anytype server](../anytype/README.md), so that I can see them on my phone. Later steps let Claude pick my tasks for the week in that space. It is managed by [Argo CD](../../argocd/README.md), which deploys any change pushed to this folder. The design is in [the roadmap agent design](../../../docs/superpowers/specs/2026-12-23-roadmap-agent-design.md).
 
 **Stage 1 never writes to the roadmap.** The GitHub key can only read.
