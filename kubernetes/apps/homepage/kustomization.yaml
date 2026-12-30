@@ -1,0 +1,70 @@
+# Deploys the homepage. The four ConfigMaps are built from the program, the page's files, the
+# files of others and the pictures. The tests folder is not listed on purpose: it is not deployed.
+#
+# ServerSideApply: the normal way copies a whole object into an annotation, which can hold only
+# 256 KB, and three.js alone is bigger. A ConfigMap itself may be 1 MiB.
+#
+# The name suffix is off because Argo CD does not prune here, so each change would leave an old
+# ConfigMap behind. A changed page shows up by itself; after a change to homepage.py or site.json,
+# delete the pod once.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml
+configMapGenerator:
+  - name: homepage-code
+    namespace: homepage
+    files:
+      - homepage.py
+      - tabs.py
+      - site.json
+  - name: homepage-page
+    namespace: homepage
+    files:
+      - page/index.html
+      - page/home.css
+      - page/home.js
+      - page/dom.js
+      - page/dashboard.js
+      - page/media.js
+      - page/updates.js
+      - page/ai.js
+      - page/security.js
+      - page/setlist.js
+      - page/charts.js
+      - page/cells.js
+      - page/office.js
+      - page/laptop.js
+      - page/crowd.js
+      - page/plan.js
+      - page/looks.js
+      - page/scene.js
+      - page/people.js
+      - page/blood.js
+  - name: homepage-vendor
+    namespace: homepage
+    files:
+      - vendor/three.js
+      - vendor/BufferGeometryUtils.js
+      - vendor/RoundedBoxGeometry.js
+      - vendor/RoomEnvironment.js
+      - vendor/archivo.woff2
+      - vendor/LICENSES.txt
+  - name: homepage-scenes
+    namespace: homepage
+    files:
+      - scenes/saturn.webp
+      - scenes/hull.webp
+      - scenes/eclipse.webp
+      - scenes/orbit.webp
+      - scenes/hole.webp
+      - scenes/comet.webp
+      - scenes/dawn.webp
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    app: homepage
+  annotations:
+    argocd.argoproj.io/sync-options: ServerSideApply=true

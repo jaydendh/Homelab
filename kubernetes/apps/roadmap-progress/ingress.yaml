@@ -1,4 +1,4 @@
-# Gives the dashboard its own address in the lab. The homepage shows it in a frame.
+# Gives the dashboard its own address in the lab. The homepage links to it.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:

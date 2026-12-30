@@ -1,0 +1,27 @@
+# Only the homepage may connect to the hub. It passes on the Security tab and the machines' reports.
+# What the hub may reach is not limited, because its job is to look at every machine and registry. The
+# AI agents can't use that: they have no tool that opens an address.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: security
+  namespace: security
+  labels:
+    app: security
+spec:
+  podSelector:
+    matchLabels:
+      app: security
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: homepage
+          podSelector:
+            matchLabels:
+              app: homepage
+      ports:
+        - protocol: TCP
+          port: 8080

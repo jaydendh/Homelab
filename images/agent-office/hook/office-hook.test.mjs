@@ -12,6 +12,8 @@ import { fileURLToPath } from "node:url";
 import {
   clean,
   toEvent,
+  toLine,
+  mask,
   readAgent,
   readTeam,
   orderTeamFiles,
@@ -1387,5 +1389,106 @@ test("speed: hostile texts with many slashes, colons, dots and quotes", () => {
     clean(big.slice(0, 5000)); // also inside a limit that is below the cut
     const ms = Date.now() - t0;
     assert.ok(ms < 1500, `${big.slice(0, 12)}... took ${ms} ms`);
+  }
+});
+
+// ---------- the laptop ----------
+
+const lineFor = (tool, ti, more = {}) => { const i = pre(tool, ti, { tool_use_id: "toolu_1", ...more }); return toLine(i, ev(i)); };
+
+test("mask: passwords and keys go, the rest of a command stays", () => {
+  const S = "hunter2-Xy";
+  const cases = [
+    [`PGPASSWORD=${S} psql -h db`, "PGPASSWORD=[hidden] psql -h db"],
+    [`export API_KEY="${S} with space" && make`, "export API_KEY=[hidden] && make"],
+    [`tool --password ${S} --yes`, "tool --password [hidden] --yes"],
+    [`tool --token='${S}' x`, "tool --token=[hidden] x"],
+    [`curl -s -H "X-Api-Key: ${S}" http://sonarr/api`, "curl -s -H \"X-Api-Key: [hidden]\" http://sonarr/api"],
+    [`curl -H 'Authorization: Bearer ${S}${S}' http://x`, "curl -H 'Authorization: Bearer [hidden]' http://x"],
+    [`curl -u admin:${S} http://x/y`, "curl -u [hidden] http://x/y"],
+    [`git clone https://me:${S}@github.com/a/b`, "git clone https://[hidden]@github.com/a/b"],
+    [`sshpass -p ${S} ssh a@b ls`, "sshpass -p [hidden] ssh a@b ls"],
+    [`mysql -uroot -p${S} -e 'show tables'`, "mysql -uroot -p[hidden] -e 'show tables'"],
+    [`kubectl create secret generic a --from-literal=user=${S} -n b`, "kubectl create secret generic a --from-literal=user=[hidden] -n b"],
+    [`echo '{"password": "${S}", "n": 1}'`, "echo '{\"password\": [hidden], \"n\": 1}'"],
+    [`echo ghp_${"a1".repeat(18)}`, "echo [hidden]"],
+    [`echo ${"aB3".repeat(12)}= | base64 -d`, "echo [hidden] | base64 -d"],
+    [`cat <<X\n-----BEGIN PRIVATE KEY-----\n${S}\n-----END PRIVATE KEY-----\nX`, "cat <<X\n[hidden]\nX"],
+    [`cat <<X\n-----BEGIN PRIVATE KEY-----\n${S}`, "cat <<X\n[hidden]"],
+  ];
+  for (const [from, to] of cases) assert.equal(mask(from), to);
+});
+
+test("mask: ordinary commands stay exactly as they are", () => {
+  for (const c of [
+    "kubectl get pods -A | grep -v Running",
+    "kubectl get secrets -n media",
+    "kubectl logs prowlarr-7c9f8b6d5-x2x9z -n media --tail=50",
+    "cd /home/node/Homelab && git log --oneline -5\ngit status",
+    "node --test 'images/agent-office/hook/*.test.mjs'",
+    "for i in 1 2 3; do\n\techo $i\ndone",
+  ]) assert.equal(mask(c), c);
+});
+
+test("mask: long texts are cut, a secret at the limit does not slip through, and it is quick", () => {
+  const long = mask("x ".repeat(5000));
+  assert.ok(long.length <= 1500 && long.endsWith("…"));
+  assert.ok(!mask(`${"y ".repeat(745)}PASSWORD=${MARK}${"z".repeat(50)}`).includes("SECRET"));
+  for (const c of ["a", "-", "token", "secret-", "a1", "\"", "curl -u", "-----BEGIN A-----"]) {
+    const t = performance.now();
+    mask(c.repeat(9000));
+    assert.ok(performance.now() - t < 400, `${c}: ${performance.now() - t} ms`);
+  }
+  assert.equal(mask(undefined), "");
+});
+
+test("toLine: what each tool shows, and never file content, prompts or output", () => {
+  const e = lineFor("Bash", { command: "kubectl get nodes", description: "List the nodes" }, { agent_id: "a", agent_type: "scout" });
+  assert.deepEqual(e, { machine: "pc", role: "scout", chat: sha16("a"), id: sha16("toolu_1"), phase: "start", tool: "Bash", note: "List the nodes", line: "kubectl get nodes", at: NOW });
+  const cases = [
+    ["Read", { file_path: "/a/b.txt" }, "/a/b.txt"],
+    ["Edit", { file_path: "/a/b.txt", old_string: MARK, new_string: MARK }, "/a/b.txt"],
+    ["Write", { file_path: "/a/b.txt", content: MARK }, "/a/b.txt"],
+    ["Grep", { pattern: "foo", path: "/src" }, "foo  in /src"],
+    ["WebFetch", { url: `https://x.org/a?key=${MARK}`, prompt: MARK }, "https://x.org/a"],
+    ["WebSearch", { query: "k3s backup" }, "k3s backup"],
+    ["Agent", { subagent_type: "scout", description: "Find it", prompt: MARK }, "scout: Find it"],
+    ["mcp__x__y", { anything: MARK }, ""],
+  ];
+  for (const [tool, ti, want] of cases) {
+    const got = lineFor(tool, ti, { hook_event_name: "PostToolUse", tool_response: { stdout: MARK } });
+    assert.deepEqual([got.line, got.phase], [want, "done"], tool);
+    assert.ok(!JSON.stringify(got).includes(MARK), tool);
+  }
+  assert.equal(lineFor("Bash", { command: "x" }, { hook_event_name: "PostToolUseFailure" }).phase, "failed");
+  assert.equal(toLine({ session_id: "s", hook_event_name: "Stop" }, ev({ session_id: "s", hook_event_name: "Stop" })), null);
+});
+
+test("the program sends the command to the homepage only with --screen-url, and never to the office", async () => {
+  const seen = [];
+  const server = http.createServer((q, a) => {
+    let body = "";
+    q.on("data", (c) => (body += c)).on("end", () => { seen.push([q.url, q.headers.authorization, body]); a.writeHead(204).end(); });
+  });
+  await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+  const url = `http://127.0.0.1:${server.address().port}`, dir = mkdtempSync(join(tmpdir(), "hook-")), token = join(dir, "t");
+  writeFileSync(token, "tok");
+  const run = (more) => new Promise((ok) => {
+    const p = spawn(process.execPath, [SCRIPT, "--url", url, "--machine", "pc", "--token-file", token, ...more]);
+    p.on("close", ok);
+    p.stdin.end(JSON.stringify(pre("Bash", { command: "echo COMMAND-TEXT" })));
+  });
+  try {
+    assert.equal(await run([]), 0);
+    assert.deepEqual(seen.map((s) => s[0]), ["/api/events"]);
+    assert.equal(await run(["--screen-url", url + "/"]), 0);
+    assert.deepEqual(seen.slice(1).map((s) => s[0]).sort(), ["/api/events", "/api/screen"]);
+    for (const [path, auth, body] of seen) {
+      assert.equal(auth, "Bearer tok");
+      assert.equal(body.includes("COMMAND-TEXT"), path === "/api/screen");
+    }
+  } finally {
+    server.close();
+    rmSync(dir, { recursive: true });
   }
 });
