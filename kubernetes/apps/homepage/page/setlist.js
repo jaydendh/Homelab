@@ -10,6 +10,7 @@ let mine = null; // the week as Setlist gave it after my click, until the page's
 let busy = ""; // the task being changed
 let note = null; // { text, undo, bad }
 let clock = 0;
+let told = () => {};
 
 function when(task, today) {
   if (!task.due) return "";
@@ -61,23 +62,28 @@ function say(text, more = {}) {
   clock = setTimeout(() => { note = null; draw(); }, 10000);
 }
 
+/** Who hears that a change begins (with the task's id) and that it is over (with ""). */
+export const onChange = (hear) => { told = hear; };
+
 async function change(button) {
   if (busy) return;
-  const { do: what, id, change: undo } = button.dataset, task = [...((mine ?? last.week).tasks), ...((mine ?? last.week).ideas ?? [])].find((t) => t.id === id);
+  const { do: what, id, title, change: undo } = button.dataset, task = [...((mine ?? last.week).tasks), ...((mine ?? last.week).ideas ?? [])].find((t) => t.id === id);
   busy = id ?? "undo";
   draw();
+  told(busy);
   let status = 0;
   try {
     const answer = await fetch("/api/week", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(what === "undo" ? { do: what, change: +undo } : { do: what, id }), signal: AbortSignal.timeout(30000) });
     status = answer.status;
     if (answer.ok) {
       mine = await answer.json();
-      say(what === "undo" ? "Undone" : `${{ finish: "Finished", reopen: "Open again", take: "Added to this week" }[what]}: ${task?.title ?? ""}`, { undo: mine.change });
+      say(what === "undo" ? "Undone" : `${{ finish: "Finished", reopen: "Open again", take: "Added to this week" }[what]}: ${task?.title ?? title ?? ""}`, { undo: mine.change });
     }
   } catch { status = 0; }
-  if (!mine || status !== 200) say(status === 409 ? "Setlist did not do that. The list may have changed: it is read again within a minute." : "Setlist does not answer. Check the list before you try again.", { bad: true });
+  if (status !== 200) say(status === 409 ? "Setlist did not do that. The list may have changed: it is read again within a minute." : "Setlist does not answer. Check the list before you try again.", { bad: true });
   busy = "";
   draw();
+  told("");
 }
 
 export function setlist(status) {

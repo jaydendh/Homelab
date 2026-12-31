@@ -2150,6 +2150,13 @@ header .seg button {
   color: var(--soft);
   font-size: 14.5px;
 }
+/* Beside the tasks, not over them */
+@media (min-width: 761px) {
+  .cityview #weeknote:not(:empty) {
+    left: calc(50% + 208px);
+    max-width: min(620px, calc(100vw - 448px));
+  }
+}
 /* On a phone the tasks are a sheet at the bottom, which can fold away. */
 @media (max-width: 760px) {
   .cityview #setlist {
