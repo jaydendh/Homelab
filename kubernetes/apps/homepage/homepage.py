@@ -59,12 +59,16 @@ TOP = 7                       # namespaces with a colour of their own; the rest 
 FILES = {
     "/": ("page", "index.html", "text/html; charset=utf-8"),
     **{f"/page/{n}": ("page", n, "text/css; charset=utf-8" if n.endswith(".css") else "text/javascript; charset=utf-8")
-       for n in ("home.css", "home.js", "dom.js", "dashboard.js", "media.js", "updates.js", "ai.js", "security.js", "setlist.js", "charts.js", "cells.js", "office.js", "laptop.js", "crowd.js", "plan.js", "looks.js", "scene.js", "people.js", "blood.js", "sky.js")},
+       for n in ("home.css", "home.js", "dom.js", "dashboard.js", "media.js", "updates.js", "ai.js", "security.js", "setlist.js", "charts.js", "cells.js", "office.js", "laptop.js", "crowd.js", "plan.js", "looks.js", "scene.js", "people.js", "blood.js", "sky.js", "town.js")},
     **{f"/vendor/{n}": ("vendor", n, "text/javascript; charset=utf-8")
        for n in ("three.js", "BufferGeometryUtils.js", "RoundedBoxGeometry.js", "RoomEnvironment.js")},
     "/vendor/archivo.woff2": ("vendor", "archivo.woff2", "font/woff2"),
     **{f"/scenes/{n}.webp": ("scenes", f"{n}.webp", "image/webp") for n in ("saturn", "hull", "eclipse", "orbit", "hole", "comet", "dawn",
                                                                                     "hull-map", "eclipse-map", "hole-map", "comet-map", "dawn-map")},
+    "/city/city.js": ("city", "city.js", "text/javascript; charset=utf-8"),
+    "/city/geist.woff2": ("city", "geist.woff2", "font/woff2"),
+    **{f"/city/{n}.webp": ("city", f"{n}.webp", "image/webp") for n in ("day", "night", "mask", "glow", "signs", "street", "trees", "clouds", "rooms-day", "rooms-night",
+                                                                                "still-day", "still-night")},
     "/vendor/LICENSES.txt": ("vendor", "LICENSES.txt", "text/plain; charset=utf-8"),
 }
 OWN_NAMES = (".home.lan", ".lab.crimsonbadger.org", "127.0.0.1", "localhost")
@@ -522,7 +526,9 @@ def read_roadmap(base):
         raise ValueError("no numbers yet")
     return {"percent": int(data["percent"]), "done": int(data["done"]), "total": int(data["total"]),
             "read_at": answer.get("read_at"),
-            "weeks": [{"start": str(w["start"]), "finished": int(w["finished"])} for w in data["weeks"]][-12:]}
+            "weeks": [{"start": str(w["start"]), "finished": int(w["finished"])} for w in data["weeks"]][-12:],
+            # for the city behind the Setlist tab: one building for each part of the roadmap
+            "buildings": [[str(a["name"]), str(s["name"]), int(s["done"]), int(s["total"])] for a in data.get("areas", []) for s in a["sections"]][:400]}
 
 
 class Setlist:
@@ -1170,7 +1176,7 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)
     here = Path(__file__).resolve().parent
     lab = Lab(json.loads(Path(os.environ.get("SITE_FILE") or here / "site.json").read_text(encoding="utf-8")))
-    files = Files({"page": os.environ.get("PAGE_DIR") or here / "page", "vendor": os.environ.get("VENDOR_DIR") or here / "vendor", "scenes": os.environ.get("SCENES_DIR") or here / "scenes"})
+    files = Files({"page": os.environ.get("PAGE_DIR") or here / "page", "vendor": os.environ.get("VENDOR_DIR") or here / "vendor", "scenes": os.environ.get("SCENES_DIR") or here / "scenes", "city": os.environ.get("CITY_DIR") or here / "city"})
     server = Server(("", int(os.environ.get("PORT") or 8080)), handler(lab, files))
     stop = threading.Event()
 

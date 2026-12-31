@@ -23,7 +23,7 @@ spec:
       labels:
         app: homepage
       annotations:
-        homepage/program: "3"   # one higher after a change to homepage.py, tabs.py or site.json: Argo CD then starts a new pod
+        homepage/program: "4"   # one higher after a change to homepage.py, tabs.py or site.json: Argo CD then starts a new pod
     spec:
       serviceAccountName: default          # said out loud: leaving it out would keep the old account
       automountServiceAccountToken: false  # the program never talks to the Kubernetes API
@@ -56,6 +56,8 @@ spec:
               value: /srv/vendor
             - name: SCENES_DIR
               value: /srv/scenes
+            - name: CITY_DIR
+              value: /srv/city
             - name: MEDIA_KEYS
               value: /secret/media
             - name: SETLIST_KEYS
@@ -102,6 +104,9 @@ spec:
             - name: scenes
               mountPath: /srv/scenes
               readOnly: true
+            - name: city
+              mountPath: /srv/city
+              readOnly: true
             # The whole folder, not one file with subPath: a mounted Secret only updates
             # when it is mounted as a folder.
             - name: media
@@ -123,6 +128,17 @@ spec:
         - name: scenes
           configMap:
             name: homepage-scenes
+        - name: city   # four ConfigMaps in one folder: together they are too big for one
+          projected:
+            sources:
+              - configMap:
+                  name: homepage-city
+              - configMap:
+                  name: homepage-city-fronts
+              - configMap:
+                  name: homepage-city-neon
+              - configMap:
+                  name: homepage-city-still
         - name: media
           secret:
             secretName: homepage-media

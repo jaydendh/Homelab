@@ -287,9 +287,11 @@ class ServicesTest(Case):
 
 class Others(Case):
     def test_roadmap(self):
-        data = {"percent": 43, "done": 45, "total": 104, "weeks": [{"start": "2026-12-14", "finished": 7, "done": 45}], "areas": ["private"]}
+        data = {"percent": 43, "done": 45, "total": 104, "weeks": [{"start": "2026-12-14", "finished": 7, "done": 45}],
+                "areas": [{"name": "Projects", "week": 1, "sections": [{"name": "Homelab", "done": 4, "total": 9}]}]}
         r = h.read_roadmap(self.fake({"/dashboard.json": (200, {"read_at": 5, "data": data})}).url)
-        self.assertEqual(r, {"percent": 43, "done": 45, "total": 104, "read_at": 5, "weeks": [{"start": "2026-12-14", "finished": 7}]})
+        self.assertEqual(r, {"percent": 43, "done": 45, "total": 104, "read_at": 5, "weeks": [{"start": "2026-12-14", "finished": 7}],
+                             "buildings": [["Projects", "Homelab", 4, 9]]})
         with self.assertRaises(ValueError):
             h.read_roadmap(self.fake({"/": (200, {"error": "no key yet", "data": None})}).url)
 
@@ -438,7 +440,7 @@ class Web(Case):
         env |= {"PROMETHEUS_URL": slow.url, "OFFICE_URL": office.url, "MEDIA_KEYS": "/nowhere", "HOMEPAGE_VAR_OPNSENSE_URL": "http://127.0.0.1:1"}
         site = {**SITE, "groups": [{**g, "services": [{**s, "check": "http://127.0.0.1:1"} if "check" in s else s for s in g["services"]]} for g in SITE["groups"]]}
         self.lab = h.Lab(site, env)
-        self.server = h.Server(("127.0.0.1", 0), h.handler(self.lab, h.Files({"page": HERE / "page", "vendor": HERE / "vendor", "scenes": HERE / "scenes"})))
+        self.server = h.Server(("127.0.0.1", 0), h.handler(self.lab, h.Files({"page": HERE / "page", "vendor": HERE / "vendor", "scenes": HERE / "scenes", "city": HERE / "city"})))
         threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
@@ -778,7 +780,7 @@ class PageFiles(unittest.TestCase):
         names = set(re.findall(r'\["(\w+)", \d+\]', re.search(r"const SCENES = .*", (HERE / "page/home.js").read_text())[0]))
         served = {r[8:-5] for r in h.FILES if r.startswith("/scenes/")}
         maps = {f"{n}-map" for n in re.findall(r'"(\w+)"', re.search(r"const MAPS = .*", (HERE / "page/sky.js").read_text())[0])}
-        self.assertEqual(names | maps, served)
+        self.assertEqual(names - {"city"} | maps, served)  # the city has its own folder
         files = [HERE / "scenes" / f"{n}.webp" for n in served]
         self.assertLess(sum(f.stat().st_size for f in files), 900_000, "a ConfigMap holds 1 MiB")
         listed = (HERE / "kustomization.yaml").read_text()
@@ -801,6 +803,15 @@ class PageFiles(unittest.TestCase):
         text = (HERE / "page" / "looks.js").read_text(encoding="utf-8")
         for key, options in h.CHOICES.items():
             self.assertIn(f"{key}: {json.dumps(list(options))}", text)
+
+    def test_the_city_is_whole(self):
+        for f in (HERE / "city").glob("*.webp"):  # Git must not change line endings in a picture
+            self.assertEqual(int.from_bytes(f.read_bytes()[4:8], "little") + 8, f.stat().st_size, f.name)
+
+    def test_every_configmap_fits(self):
+        for part in (HERE / "kustomization.yaml").read_text(encoding="utf-8").split("  - name: ")[1:]:
+            files = re.findall(r"^      - (\S+)$", part, re.M)
+            self.assertLess(sum((HERE / f).stat().st_size for f in files), 1024 * 1024, part.split()[0])
 
     def test_no_private_address_and_nothing_from_the_internet(self):
         for path in [HERE / "homepage.py", HERE / "site.json", *(HERE / "page").iterdir()]:

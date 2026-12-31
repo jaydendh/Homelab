@@ -6,6 +6,13 @@
   font-stretch: 62% 125%;
   font-display: swap;
 }
+/* the signs on Setlist's city */
+@font-face {
+  font-family: "Geist Variable";
+  src: url("/city/geist.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
 * {
   box-sizing: border-box;
   min-width: 0;
@@ -247,7 +254,7 @@ li.row:first-child {
   inset: 0;
   background:
     linear-gradient(#05060780, #05060700 26%, #05060740 48%, #050607a6 76%, #050607e0),
-    rgb(5 6 7 / calc(var(--far, 0) * 0.86));
+    rgb(5 6 7 / calc(var(--far, 0) * var(--shade, 0.86)));
 }
 /* a little film grain */
 #scene::before {
@@ -1989,6 +1996,23 @@ header .seg button {
 }
 
 /* ---- Setlist ---- */
+/* Dark glass, like Setlist's own panels: the city behind them stays in sight and is too busy for small text. */
+.incity {
+  --shade: 0.3;
+}
+#week .p {
+  padding: 18px 20px 22px;
+  border: 1px solid #ffffff1a;
+  border-radius: 16px;
+  background: #0b0c0fdb;
+  backdrop-filter: blur(18px);
+}
+#week .grid {
+  column-gap: 12px;
+}
+#weekdays {
+  text-shadow: 0 0 10px #050607, 0 0 3px #050607;
+}
 .weektop {
   display: grid;
   grid-template-columns: auto minmax(120px, 1fr) auto;
