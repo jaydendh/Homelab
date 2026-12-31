@@ -8,6 +8,7 @@ import { startUpdates, updates } from "./updates.js";
 import { security, startSecurity } from "./security.js";
 import { setlist, startSetlist, week } from "./setlist.js";
 import { moves, rest, sky } from "./sky.js";
+import { buildings, town } from "./town.js";
 
 const EVERY = 15000;
 let status = null, asked = false;
@@ -114,9 +115,11 @@ function services() {
 // ---- the picture behind a tab ----
 
 // tab -> picture, and which part of it stays in sight on a narrow screen
-const SCENES = { overview: ["saturn", 34], dashboard: ["hull", 24], media: ["eclipse", 66], updates: ["orbit", 36], ai: ["hole", 66], security: ["comet", 26], setlist: ["dawn", 60], office: ["orbit", 36], trading: ["hull", 24], shorts: ["dawn", 60] };
+const SCENES = { overview: ["saturn", 34], dashboard: ["hull", 24], media: ["eclipse", 66], updates: ["orbit", 36], ai: ["hole", 66], security: ["comet", 26], setlist: ["city", 50], office: ["orbit", 36], trading: ["hull", 24], shorts: ["dawn", 60] };
 function scene(page) {
   const box = $("#scene > div"), [name, at] = SCENES[page], old = box.lastElementChild;
+  town(name === "city");
+  document.documentElement.classList.toggle("incity", name === "city");
   if (old?.dataset.name === name) return;
   rest();
   box.classList.toggle("moves", moves());
@@ -126,10 +129,11 @@ function scene(page) {
   img.style.setProperty("--at", `${at}%`);
   img.onload = () => requestAnimationFrame(() => {
     img.classList.add("on");
-    if (img === box.lastElementChild) sky(box, img, name, at, `/scenes/${name}-map.webp`);
+    if (img === box.lastElementChild && name !== "city") sky(box, img, name, at, `/scenes/${name}-map.webp`);
     setTimeout(() => { while (box.firstElementChild !== img && img.isConnected) box.firstElementChild.remove(); }, 1200);
   });
-  img.src = `/scenes/${name}.webp`;
+  const hour = new Date().getHours();
+  img.src = name === "city" ? `/city/${hour > 6 && hour < 18 ? "still-day" : "still-night"}.webp` : `/scenes/${name}.webp`;
   box.append(img);
 }
 const far = () => document.documentElement.style.setProperty("--far", Math.min(1, scrollY / (innerHeight * 0.55)).toFixed(2));
@@ -142,6 +146,7 @@ function show() {
   services();
   dashboard(status, health(status?.cluster));
   setlist(status);
+  buildings(status?.roadmap);
 }
 
 let busy = false, at = 0;

@@ -1,5 +1,5 @@
-# Deploys the homepage. The four ConfigMaps are built from the program, the page's files, the
-# files of others and the pictures. The tests folder is not listed on purpose: it is not deployed.
+# Deploys the homepage. The eight ConfigMaps are built from the program, the page's files, the
+# files of others, the pictures and the city. The tests folder is not listed on purpose: it is not deployed.
 #
 # ServerSideApply: the normal way copies a whole object into an annotation, which can hold only
 # 256 KB, and three.js alone is bigger. A ConfigMap itself may be 1 MiB.
@@ -44,6 +44,7 @@ configMapGenerator:
       - page/people.js
       - page/blood.js
       - page/sky.js
+      - page/town.js
   - name: homepage-vendor
     namespace: homepage
     files:
@@ -68,6 +69,32 @@ configMapGenerator:
       - scenes/hole-map.webp
       - scenes/comet-map.webp
       - scenes/dawn-map.webp
+  - name: homepage-city
+    namespace: homepage
+    files:
+      - city/city.js
+      - city/geist.woff2
+      - city/clouds.webp
+      - city/rooms-day.webp
+      - city/rooms-night.webp
+  - name: homepage-city-fronts
+    namespace: homepage
+    files:
+      - city/day.webp
+      - city/night.webp
+      - city/mask.webp
+      - city/street.webp
+      - city/trees.webp
+  - name: homepage-city-neon
+    namespace: homepage
+    files:
+      - city/signs.webp
+      - city/glow.webp
+  - name: homepage-city-still
+    namespace: homepage
+    files:
+      - city/still-day.webp
+      - city/still-night.webp
 generatorOptions:
   disableNameSuffixHash: true
   labels:
