@@ -59,12 +59,16 @@ TOP = 7                       # namespaces with a colour of their own; the rest 
 FILES = {
     "/": ("page", "index.html", "text/html; charset=utf-8"),
     **{f"/page/{n}": ("page", n, "text/css; charset=utf-8" if n.endswith(".css") else "text/javascript; charset=utf-8")
-       for n in ("home.css", "home.js", "dom.js", "dashboard.js", "media.js", "updates.js", "ai.js", "security.js", "setlist.js", "charts.js", "cells.js", "office.js", "laptop.js", "crowd.js", "plan.js", "looks.js", "scene.js", "people.js", "blood.js", "sky.js")},
+       for n in ("home.css", "home.js", "dom.js", "dashboard.js", "media.js", "updates.js", "ai.js", "security.js", "setlist.js", "charts.js", "cells.js", "office.js", "laptop.js", "crowd.js", "plan.js", "looks.js", "scene.js", "people.js", "blood.js", "sky.js", "town.js", "city.js")},
     **{f"/vendor/{n}": ("vendor", n, "text/javascript; charset=utf-8")
        for n in ("three.js", "BufferGeometryUtils.js", "RoundedBoxGeometry.js", "RoomEnvironment.js")},
     "/vendor/archivo.woff2": ("vendor", "archivo.woff2", "font/woff2"),
     **{f"/scenes/{n}.webp": ("scenes", f"{n}.webp", "image/webp") for n in ("saturn", "hull", "eclipse", "orbit", "hole", "comet", "dawn",
                                                                                     "hull-map", "eclipse-map", "hole-map", "comet-map", "dawn-map")},
+    "/city/city.js": ("city", "city.js", "text/javascript; charset=utf-8"),
+    "/city/geist.woff2": ("city", "geist.woff2", "font/woff2"),
+    **{f"/city/{n}.webp": ("city", f"{n}.webp", "image/webp") for n in ("day", "night", "mask", "glow", "signs", "street", "trees", "clouds", "rooms-day", "rooms-night",
+                                                                                "still-day", "still-night")},
     "/vendor/LICENSES.txt": ("vendor", "LICENSES.txt", "text/plain; charset=utf-8"),
 }
 OWN_NAMES = (".home.lan", ".lab.crimsonbadger.org", "127.0.0.1", "localhost")
@@ -522,11 +526,24 @@ def read_roadmap(base):
         raise ValueError("no numbers yet")
     return {"percent": int(data["percent"]), "done": int(data["done"]), "total": int(data["total"]),
             "read_at": answer.get("read_at"),
-            "weeks": [{"start": str(w["start"]), "finished": int(w["finished"])} for w in data["weeks"]][-12:]}
+            "weeks": [{"start": str(w["start"]), "finished": int(w["finished"])} for w in data["weeks"]][-12:],
+            # for the city behind the Setlist tab: one building for each part of the roadmap
+            "buildings": [[str(a["name"]), str(s["name"]), int(s["done"]), int(s["total"])] for a in data.get("areas", []) for s in a["sections"]][:400]}
+
+
+def read_tasks(base):
+    """The tasks of each part of the roadmap: (area, name) -> [[finished, text], ...] for each part with these names."""
+    found = {}
+    for a in ask(f"{base}/tasks.json").get("areas") or []:
+        for s in a["sections"]:
+            found.setdefault((str(a["name"]), str(s["name"])), []).append([[done is True, str(text)] for done, text in s["tasks"]])
+    if not found:
+        raise ValueError("no tasks yet")
+    return found
 
 
 class Setlist:
-    """This week's tasks from Setlist, my task app. It is behind Cloudflare, and this key can only see them, tick them and take on more."""
+    """Tasks from Setlist, my task app. It is behind Cloudflare, and this key can only see them, tick them and take on more for this week."""
 
     def __init__(self, folder):
         self.folder = Path(folder)
@@ -540,12 +557,21 @@ class Setlist:
     def ready(self):
         return all(self.key(k) for k in ("url", "client-id", "client-secret"))
 
-    def ask(self, path, body=None):
+    def raw(self, path, timeout, body=None):
         url = urllib.parse.urlsplit(self.key("url"))
         if url.scheme != "https" and url.hostname != "127.0.0.1":
             raise ValueError("the key never travels in the open")
-        w = ask(f"{url.scheme}://{url.netloc}{path}", {"CF-Access-Client-Id": self.key("client-id"), "CF-Access-Client-Secret": self.key("client-secret")}, 10 if body is None else 25, body)
-        return {"today": str(w["today"]), "monday": str(w["monday"]), "due": int(w["due"]), "link": f"{url.scheme}://{url.netloc}/#week",
+        base = f"{url.scheme}://{url.netloc}"
+        return base, ask(base + path, {"CF-Access-Client-Id": self.key("client-id"), "CF-Access-Client-Secret": self.key("client-secret")}, timeout, body)
+
+    def building(self, area, name, n):
+        """[[finished, text, id], ...] of one part of the roadmap, as it is now."""
+        _, found = self.raw("/api/building?" + urllib.parse.urlencode({"area": area, "name": name, "n": n}), 6)
+        return [[t["done"] is True, str(t["title"]), str(t["id"])] for t in found["tasks"]]
+
+    def ask(self, path, body=None):
+        base, w = self.raw(path, 10 if body is None else 25, body)
+        return {"today": str(w["today"]), "monday": str(w["monday"]), "due": int(w["due"]), "link": f"{base}/#week",
                 "change": w.get("change"), "room": int(w.get("room") or 0),
                 "ideas": [{k: str(i[k]) for k in ("id", "title", "area", "why")} for i in w.get("ideas", [])[:10]],
                 "tasks": [{"id": str(t.get("id") or ""), "title": str(t["title"]), "area": str(t["area"]), "done": t["done"] is True, "status": str(t["status"]), "pinned": t["pinned"] is True, "due": t["due"] and str(t["due"])} for t in w["tasks"][:100]]}
@@ -881,7 +907,7 @@ class Looks:
 class Lab:
     def __init__(self, site, env=os.environ, clock=time.time):
         self.site, self.env, self.clock = site, env, clock
-        self.links = env.get("LINKS") or "http://{}.home.lan"
+        self.links = env.get("LINKS") or "https://{}.lab.crimsonbadger.org"
         self.prometheus = Prometheus(env.get("PROMETHEUS_URL") or PROMETHEUS, site["machines"])
         self.deep = Deep(self.prometheus.base, site["machines"], clock)
         self.services = Services(site["groups"], env, clock)
@@ -970,6 +996,19 @@ class Lab:
                     return {}
             return {"now": self.clock(), "local": self.local_ai(), "gpu": self.deep.shared("gpu now", 10, card) or None}
         return None
+
+    def building(self, query):
+        """The tasks behind one building of the city, or None when there is no such part (any more)."""
+        area, name, n = query.get("area", ""), query.get("name", ""), query.get("n", "0")
+        if not re.fullmatch(r"[0-9]{1,3}", n):
+            return None
+        if self.setlist.ready():
+            try:
+                return {"tasks": self.setlist.building(area, name, int(n))}
+            except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+                pass  # away, or older than this: then the list is only to look at, up to 10 minutes old and without ids
+        same = self.deep.shared("tasks", 30, lambda: read_tasks(self.env.get("ROADMAP_URL") or ROADMAP)).get((area, name), [])
+        return {"tasks": same[int(n)]} if int(n) < len(same) else None
 
     def graphs(self, what, query):
         """An answer for the Dashboard, or None when nobody knows what is asked."""
@@ -1061,6 +1100,12 @@ def handler(lab, files):
                 except (OSError, ValueError, http.client.HTTPException):
                     found = None
                 return self.send(404, b"not found") if found is None else self.send(200, found[1], found[0], Cache_Control="private, max-age=86400")
+            if path == "/api/building":
+                try:
+                    found = lab.building(dict(urllib.parse.parse_qsl(query)))
+                except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+                    return self.send(503, b"the roadmap can't be read")
+                return self.send(404, b"not found") if found is None else self.json(found)
             if path.startswith("/api/graphs/"):
                 try:
                     found = lab.graphs(path.removeprefix("/api/graphs/"), dict(urllib.parse.parse_qsl(query)))
@@ -1170,7 +1215,7 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)
     here = Path(__file__).resolve().parent
     lab = Lab(json.loads(Path(os.environ.get("SITE_FILE") or here / "site.json").read_text(encoding="utf-8")))
-    files = Files({"page": os.environ.get("PAGE_DIR") or here / "page", "vendor": os.environ.get("VENDOR_DIR") or here / "vendor", "scenes": os.environ.get("SCENES_DIR") or here / "scenes"})
+    files = Files({"page": os.environ.get("PAGE_DIR") or here / "page", "vendor": os.environ.get("VENDOR_DIR") or here / "vendor", "scenes": os.environ.get("SCENES_DIR") or here / "scenes", "city": os.environ.get("CITY_DIR") or here / "city"})
     server = Server(("", int(os.environ.get("PORT") or 8080)), handler(lab, files))
     stop = threading.Event()
 

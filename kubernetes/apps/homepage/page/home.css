@@ -6,6 +6,13 @@
   font-stretch: 62% 125%;
   font-display: swap;
 }
+/* the signs on Setlist's city */
+@font-face {
+  font-family: "Geist Variable";
+  src: url("/city/geist.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
 * {
   box-sizing: border-box;
   min-width: 0;
@@ -247,7 +254,7 @@ li.row:first-child {
   inset: 0;
   background:
     linear-gradient(#05060780, #05060700 26%, #05060740 48%, #050607a6 76%, #050607e0),
-    rgb(5 6 7 / calc(var(--far, 0) * 0.86));
+    rgb(5 6 7 / calc(var(--far, 0) * var(--shade, 0.86)));
 }
 /* a little film grain */
 #scene::before {
@@ -1989,6 +1996,198 @@ header .seg button {
 }
 
 /* ---- Setlist ---- */
+/* Dark glass, like Setlist's own panels: the city behind them stays in sight and is too busy for small text. */
+.incity {
+  --shade: 0.3;
+}
+:is(#week, #building) .p {
+  padding: 18px 20px 22px;
+  border: 1px solid #ffffff1a;
+  border-radius: 16px;
+  background: #0b0c0fdb;
+  backdrop-filter: blur(18px);
+}
+#week .grid {
+  column-gap: 12px;
+}
+#weekdays {
+  text-shadow: 0 0 10px #050607, 0 0 3px #050607;
+}
+.incity body {
+  cursor: pointer;
+}
+.incity :is(.tabs, #week .p, #building .p, #weeknote) {
+  cursor: auto;
+}
+#cityopen {
+  margin-left: auto;
+}
+/* Full screen: the city takes the window, the tasks stand at its left side. */
+.cityview {
+  --shade: 0;
+}
+.cityview body {
+  cursor: auto;
+  overflow: hidden;
+}
+.cityview :is(.tabs, #setlist header) {
+  display: none;
+}
+.cityview #scene {
+  z-index: 0;
+}
+.cityview #scene::before,
+.cityview #scene img {
+  pointer-events: none;
+}
+.cityview #scene::after {
+  pointer-events: none;
+  background: linear-gradient(90deg, #05060799, #05060700 460px);
+}
+.cityview #scene > canvas {
+  touch-action: none;
+  cursor: grab;
+}
+.cityview #scene > canvas:active {
+  cursor: grabbing;
+}
+.cityview #setlist {
+  position: fixed;
+  z-index: 1;
+  inset: 0 auto 0 0;
+  width: 400px;
+  padding: 16px 0 16px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.cityview #setlist .wrap {
+  padding: 0;
+}
+.cityview #week .grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.cityview #week .grid > * {
+  grid-column: auto;
+}
+.cityview :is(#week, #building) .p {
+  padding: 16px 18px 18px;
+}
+.cityview .weektop {
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+}
+.cityview .weektop > .bar {
+  grid-area: 2 / 1 / auto / -1;
+}
+.cityview .weektop .big {
+  font-size: 44px;
+}
+#citybar {
+  position: fixed;
+  z-index: 22;
+  top: max(16px, env(safe-area-inset-top));
+  right: 16px;
+  display: flex;
+  gap: 8px;
+}
+#citybar .btn {
+  min-width: 44px;
+  padding: 0 14px;
+  background: #0b0c0fdb;
+  backdrop-filter: blur(18px);
+}
+#citybar .btn:hover {
+  background: #26282d;
+  color: var(--ink);
+}
+#cityclose {
+  display: grid;
+  place-items: center;
+}
+#cityfold {
+  display: none;
+}
+#building {
+  display: grid;
+  gap: 12px;
+}
+#building h2 {
+  overflow-wrap: anywhere;
+}
+#building .sub {
+  margin-bottom: 10px;
+}
+#allcity {
+  margin-bottom: 14px;
+}
+#over {
+  position: fixed;
+  z-index: 21;
+  top: 0;
+  left: 0;
+  max-width: 260px;
+  display: grid;
+  padding: 8px 12px;
+  background: #0b0c0ff2;
+  border: 1px solid #ffffff40;
+  pointer-events: none;
+}
+#cityhint {
+  position: fixed;
+  z-index: 21;
+  right: 16px;
+  bottom: 16px;
+  max-width: calc(100vw - 32px);
+  padding: 9px 14px;
+  font-size: 14.5px;
+  background: #0b0c0fdb;
+  border: 1px solid #ffffff26;
+  pointer-events: none;
+}
+#over span {
+  color: var(--soft);
+  font-size: 14.5px;
+}
+/* Beside the tasks, not over them */
+@media (min-width: 761px) {
+  .cityview #weeknote:not(:empty) {
+    left: calc(50% + 208px);
+    max-width: min(620px, calc(100vw - 448px));
+  }
+}
+/* On a phone the tasks are a sheet at the bottom, which can fold away. */
+@media (max-width: 760px) {
+  .cityview #setlist {
+    inset: auto 0 0;
+    width: auto;
+    height: 48dvh;
+    padding: 0 10px max(10px, env(safe-area-inset-bottom));
+  }
+  .citylow #setlist {
+    display: none;
+  }
+  .cityview #scene::after {
+    background: linear-gradient(#05060700 45%, #050607a6);
+  }
+  #cityfold {
+    display: block;
+  }
+  #cityhint {
+    top: 72px;
+    right: 10px;
+    left: 10px;
+    bottom: auto;
+    text-align: center;
+  }
+  #citybar {
+    left: 10px;
+    right: 10px;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+}
 .weektop {
   display: grid;
   grid-template-columns: auto minmax(120px, 1fr) auto;

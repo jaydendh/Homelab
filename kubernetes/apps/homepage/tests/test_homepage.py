@@ -287,11 +287,25 @@ class ServicesTest(Case):
 
 class Others(Case):
     def test_roadmap(self):
-        data = {"percent": 43, "done": 45, "total": 104, "weeks": [{"start": "2026-12-14", "finished": 7, "done": 45}], "areas": ["private"]}
+        data = {"percent": 43, "done": 45, "total": 104, "weeks": [{"start": "2026-12-14", "finished": 7, "done": 45}],
+                "areas": [{"name": "Projects", "week": 1, "sections": [{"name": "Homelab", "done": 4, "total": 9}]}]}
         r = h.read_roadmap(self.fake({"/dashboard.json": (200, {"read_at": 5, "data": data})}).url)
-        self.assertEqual(r, {"percent": 43, "done": 45, "total": 104, "read_at": 5, "weeks": [{"start": "2026-12-14", "finished": 7}]})
+        self.assertEqual(r, {"percent": 43, "done": 45, "total": 104, "read_at": 5, "weeks": [{"start": "2026-12-14", "finished": 7}],
+                             "buildings": [["Projects", "Homelab", 4, 9]]})
         with self.assertRaises(ValueError):
             h.read_roadmap(self.fake({"/": (200, {"error": "no key yet", "data": None})}).url)
+
+    def test_tasks_of_a_building(self):
+        part = lambda *tasks: {"name": "Homelab", "tasks": [[done, text] for done, text in tasks]}
+        good = self.fake({"/tasks.json": (200, {"areas": [{"name": "Projects", "sections": [part((True, "a"), (False, "<b>")), part((False, "c"))]}]})}).url
+        lab = h.Lab({"machines": [], "groups": []}, {"ROADMAP_URL": good})
+        ask = lambda **q: lab.building({"area": "Projects", "name": "Homelab", **q})
+        self.assertEqual(ask(), {"tasks": [[True, "a"], [False, "<b>"]]})
+        self.assertEqual(ask(n="1"), {"tasks": [[False, "c"]]})
+        for wrong in ({"n": "2"}, {"n": "-1"}, {"n": "x"}, {"n": ""}, {"area": "Other"}, {"name": ""}):
+            self.assertIsNone(ask(**wrong))
+        with self.assertRaises(ValueError):
+            h.Lab({"machines": [], "groups": []}, {"ROADMAP_URL": self.fake({"/": (200, {"areas": None})}).url}).building({})
 
     def commit(self, message, day):
         return {"sha": "abc", "commit": {"message": message, "committer": {"date": f"2026-12-{day}T00:00:00Z"}}}
@@ -438,7 +452,7 @@ class Web(Case):
         env |= {"PROMETHEUS_URL": slow.url, "OFFICE_URL": office.url, "MEDIA_KEYS": "/nowhere", "HOMEPAGE_VAR_OPNSENSE_URL": "http://127.0.0.1:1"}
         site = {**SITE, "groups": [{**g, "services": [{**s, "check": "http://127.0.0.1:1"} if "check" in s else s for s in g["services"]]} for g in SITE["groups"]]}
         self.lab = h.Lab(site, env)
-        self.server = h.Server(("127.0.0.1", 0), h.handler(self.lab, h.Files({"page": HERE / "page", "vendor": HERE / "vendor", "scenes": HERE / "scenes"})))
+        self.server = h.Server(("127.0.0.1", 0), h.handler(self.lab, h.Files({"page": HERE / "page", "vendor": HERE / "vendor", "scenes": HERE / "scenes", "city": HERE / "city"})))
         threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
@@ -469,9 +483,10 @@ class Web(Case):
     def test_links(self):
         links = lambda lab: {s["id"]: s["url"] for g in lab.status()["groups"] for s in g["services"]}
         now = links(self.lab)
-        self.assertEqual((now["sonarr"], now["prometheus"], now["proxmox"]), ("http://sonarr.home.lan", "", ""))
-        later = links(h.Lab(SITE, {"LINKS": "https://{}.lab.crimsonbadger.org", "HOMEPAGE_VAR_PROXMOX_URL": "javascript:alert(1)"}))
-        self.assertEqual((later["prometheus"], later["proxmox"]), ("https://prometheus.lab.crimsonbadger.org", ""))
+        self.assertEqual((now["sonarr"], now["prometheus"], now["proxmox"]),
+                         ("https://sonarr.lab.crimsonbadger.org", "https://prometheus.lab.crimsonbadger.org", ""))
+        old = links(h.Lab(SITE, {"LINKS": "http://{}.home.lan", "HOMEPAGE_VAR_PROXMOX_URL": "javascript:alert(1)"}))
+        self.assertEqual((old["sonarr"], old["prometheus"], old["proxmox"]), ("http://sonarr.home.lan", "", ""))
 
     def test_files(self):
         for path, (_, name, kind) in h.FILES.items():
@@ -550,6 +565,18 @@ class SetlistTest(Case):
         del old["room"], old["ideas"]
         week = h.Setlist(self.keys(url=self.fake({"/api/week": (200, old)}).url, client_id="id", client_secret="word")).read()
         self.assertEqual((week["tasks"][0]["id"], week["ideas"], week["room"]), ("", [], 0))
+
+    def test_a_building_comes_from_setlist_and_else_from_the_roadmap(self):
+        old = self.fake({"/tasks.json": (200, {"areas": [{"name": "A & b", "sections": [{"name": "S", "tasks": [[True, "old"]]}]}]})}).url
+        lab = h.Lab({"machines": [], "groups": []}, {"ROADMAP_URL": old})
+        where = {"area": "A & b", "name": "S"}
+        good = self.fake({"/": (200, {"tasks": [{"id": "t1", "title": "<b>", "done": False, "secret": "y"}]})})
+        lab.setlist = h.Setlist(self.keys(url=good.url, client_id="id", client_secret="word"))
+        self.assertEqual(lab.building(where), {"tasks": [[False, "<b>", "t1"]]})
+        self.assertEqual(good.seen[0][0], "/api/building?area=A+%26+b&name=S&n=0")
+        lab.setlist = h.Setlist(self.keys(url=self.fake({"/": (403, {"error": "an older Setlist"})}).url, client_id="id", client_secret="word"))
+        self.assertEqual(lab.building(where), {"tasks": [[True, "old"]]})
+        self.assertIsNone(lab.building({**where, "n": "x"}))
 
     def test_the_key_only_goes_to_setlist_over_https(self):
         with self.assertRaises(ValueError):
@@ -778,7 +805,7 @@ class PageFiles(unittest.TestCase):
         names = set(re.findall(r'\["(\w+)", \d+\]', re.search(r"const SCENES = .*", (HERE / "page/home.js").read_text())[0]))
         served = {r[8:-5] for r in h.FILES if r.startswith("/scenes/")}
         maps = {f"{n}-map" for n in re.findall(r'"(\w+)"', re.search(r"const MAPS = .*", (HERE / "page/sky.js").read_text())[0])}
-        self.assertEqual(names | maps, served)
+        self.assertEqual(names - {"city"} | maps, served)  # the city has its own folder
         files = [HERE / "scenes" / f"{n}.webp" for n in served]
         self.assertLess(sum(f.stat().st_size for f in files), 900_000, "a ConfigMap holds 1 MiB")
         listed = (HERE / "kustomization.yaml").read_text()
@@ -801,6 +828,15 @@ class PageFiles(unittest.TestCase):
         text = (HERE / "page" / "looks.js").read_text(encoding="utf-8")
         for key, options in h.CHOICES.items():
             self.assertIn(f"{key}: {json.dumps(list(options))}", text)
+
+    def test_the_city_is_whole(self):
+        for f in (HERE / "city").glob("*.webp"):  # Git must not change line endings in a picture
+            self.assertEqual(int.from_bytes(f.read_bytes()[4:8], "little") + 8, f.stat().st_size, f.name)
+
+    def test_every_configmap_fits(self):
+        for part in (HERE / "kustomization.yaml").read_text(encoding="utf-8").split("  - name: ")[1:]:
+            files = re.findall(r"^      - (\S+)$", part, re.M)
+            self.assertLess(sum((HERE / f).stat().st_size for f in files), 1024 * 1024, part.split()[0])
 
     def test_no_private_address_and_nothing_from_the_internet(self):
         for path in [HERE / "homepage.py", HERE / "site.json", *(HERE / "page").iterdir()]:

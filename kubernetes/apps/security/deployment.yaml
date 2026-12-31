@@ -76,7 +76,7 @@ spec:
             - name: SITES
               value: setlist.crimsonbadger.org
             - name: PAGE
-              value: http://home.home.lan/#security
+              value: https://home.lab.crimsonbadger.org/#security
             - name: REPORT_AT
               value: "08:00"
           ports:

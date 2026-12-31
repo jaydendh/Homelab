@@ -31,15 +31,15 @@ The page asks the program for `GET /dashboard.json`. It always answers status 20
              "sections": [{"name": "Soups", "done": 6, "total": 6}]}]}}
 ```
 
-`GET /` and the two files `/dashboard.css` and `/dashboard.js` give the page. `GET /healthz` answers `ok`. Nothing else is answered, and no part of a request is ever used to open a file. Every answer carries `X-Content-Type-Options: nosniff`, and the page carries a policy that allows no inline script or style and no connection but to the program itself.
+`GET /` and the two files `/dashboard.css` and `/dashboard.js` give the page. `GET /tasks.json` has the tasks themselves, by area and section: my homepage shows them when I click a building in its city. `GET /healthz` answers `ok`. Nothing else is answered, and no part of a request is ever used to open a file. Every answer carries `X-Content-Type-Options: nosniff`, and the page carries a policy that allows no inline script or style and no connection but to the program itself.
 
 ---
 
-## 🙈 What it never shows
+## 🙈 What it shows and what it never shows
 
-It never returns or logs the key, the name of my roadmap repository, or the text of a task. The log only has lines such as "read the roadmap" or "failed: GitHub refused the key".
+It never returns or logs the key or the name of my roadmap repository. The text of my tasks is only in `/tasks.json`, never on the dashboard page and never in the log. The log only has lines such as "read the roadmap" or "failed: GitHub refused the key".
 
-It does show the names of my areas (the files) and my sections (the headings), with their numbers. The homepage has no login. Anyone on my lab network or tailnet can open `https://progress.lab.crimsonbadger.org` and see them.
+It does show the names of my areas (the files) and my sections (the headings), with their numbers. The homepage has no login. Anyone on my lab network or tailnet can open `https://progress.lab.crimsonbadger.org` and see them, and `/tasks.json` with every task. I chose that so that the city on my homepage can show them.
 
 ---
 
@@ -206,7 +206,7 @@ The tests run against a fake GitHub on a free local port, so they need no networ
 python -B -m unittest discover -s kubernetes/apps/roadmap-progress/tests
 ```
 
-They also check the page files: the script never writes HTML, the markup has nothing inline, and no file names a web address except the SVG namespace. To look at the page, I serve it from the program against a made-up roadmap and open it at desktop and phone width.
+They also check that a task's text is only in `/tasks.json`, and the page files: the script never writes HTML, the markup has nothing inline, and no file names a web address except the SVG namespace. To look at the page, I serve it from the program against a made-up roadmap and open it at desktop and phone width.
 
 `-B` stops Python from leaving a `__pycache__` folder behind. They also run in the image, with the same Python version as the pod:
 
@@ -218,11 +218,7 @@ docker run --rm -e PYTHONDONTWRITEBYTECODE=1 -v "<this folder>:/app:ro" -w /app 
 
 ## 🛠️ Changing the program or the page
 
-The pod reads `progress.py`, `index.html`, `dashboard.css` and `dashboard.js` only when it starts. After a change to one of them is merged, I delete the pod once and check that the new one is Ready:
-
-```bash
-kubectl -n roadmap-progress delete pod -l app=roadmap-progress
-```
+The pod reads `progress.py`, `index.html`, `dashboard.css` and `dashboard.js` only when it starts. With a change to one of them, I raise `roadmap-progress/program` in [deployment.yaml](deployment.yaml), so that Argo CD starts a new pod.
 
 ---
 

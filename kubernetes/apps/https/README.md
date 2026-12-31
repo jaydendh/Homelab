@@ -98,6 +98,6 @@ Deleting this folder removes nothing from the cluster. The [ApplicationSet](../.
 ## ⚠️ Known Limitations
 
 - **`http` still works.** The old `home.lan` names answer without a certificate that fits them, and `http` does not send people on to `https` yet.
-- **Not covered:** the pages of OPNsense, Proxmox and TrueNAS, which have their own, and the k3s MCP server, whose name is in its own repository.
+- **Not covered:** the direct addresses of OPNsense, Proxmox and TrueNAS, which keep their own certificates (their [names](../consoles/README.md) are covered), and the k3s MCP server, whose name is in its own repository.
 - **It needs a manual first step.** Without the Secret, the certificate stays unready.
 - **The certificate is listed in public logs** as `*.lab.crimsonbadger.org`. Single app names are not.

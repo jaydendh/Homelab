@@ -1,6 +1,6 @@
 // The Media tab: what is playing, new, on its way and coming up.
 import { bytes } from "./charts.js";
-import { $, ago, bar, calm, fill, html, plural, tab } from "./dom.js";
+import { $, ago, bar, calm, fill, html, plural, row, tab } from "./dom.js";
 
 const APPS = { jellyfin: "Jellyfin", sonarr: "Sonarr", radarr: "Radarr", prowlarr: "Prowlarr" };
 const STATE = { queued: "Waiting for its turn", paused: "Paused", filing: "Done, moving to the library", stuck: "Needs a look" };
@@ -64,6 +64,17 @@ ${(ok("sonarr") || ok("radarr")) && html`<section class="p w7"><h2>Downloads<sma
 <section class="p w5"><h2>Coming up</h2>${m.soon.length ? [...days].map(([name, list]) => html`<h3>${name}</h3><ul>${list.map((s) => html`<li class="row"><div><b>${s.title}</b><small>${s.about}</small></div><small>${s.have ? "In the library" : ""}</small></li>`)}</ul>`) : html`<p class="sub">Nothing in the next three weeks.</p>`}</section>`}
 ${m.health.length > 0 && html`<section class="p w12"><h2>What the apps complain about<small>${m.health.length}</small></h2><ul>${m.health.map((h) => html`<li class="row"><div><b>${h.app}</b><small class="${h.bad ? "bad" : ""}">${h.text}</small></div></li>`)}</ul></section>`}
 </div>`);
+}
+
+// The way in to each app, from /api/status and not from the apps, so it stays when one of them is down.
+export function mediaApps(status) {
+  if (!status) return;
+  const all = status.groups.flatMap((g) => g.services), link = (s, words = s.name) => (s.url ? html`<a class="link" href="${s.url}">${words}</a>` : words);
+  const word = (s) => (s.up == null ? "Asking" : s.up ? "Up" : html`<span class="bad">Down${s.since ? ` for ${ago(status.now - s.since)}` : ""}</span>`);
+  const argo = all.find((s) => s.id === "argocd"), pods = all.find((s) => s.id === "headlamp");
+  fill($("#mediaapps"), html`<div class="grid"><section class="p w12"><h2>Open the apps</h2>
+<ul>${status.groups.find((g) => g.name === "Watch and download").services.map((s) => row(link(s), word(s), s.about))}</ul>
+<p class="sub more">If one is down, its page won't open. See why in ${link({ url: argo.url && `${argo.url}/applications/argocd/media` }, "Argo CD")}, or read its logs in ${link(pods)}.</p></section></div>`);
 }
 
 export const media = tab("media", 20000, draw);

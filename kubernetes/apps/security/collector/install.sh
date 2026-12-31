@@ -4,7 +4,7 @@
 set -eu
 [ "$(id -u)" = 0 ] || { echo "Run this as root."; exit 1; }
 for x in curl ss tar systemctl; do command -v "$x" >/dev/null || { echo "This needs $x."; exit 1; }; done
-printf 'Address of the homepage, for example http://home.home.lan: '; read -r hub
+printf 'Address of the homepage, for example https://home.lab.crimsonbadger.org: '; read -r hub
 case "$hub" in http://*|https://*) ;; *) echo "It starts with http:// or https://."; exit 1;; esac
 case "$hub" in *[!A-Za-z0-9.:/-]*) echo "That is not an address."; exit 1;; esac
 printf 'The token of this machine (it stays hidden): '; stty -echo; read -r token; stty echo; echo
