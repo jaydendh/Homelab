@@ -4,3 +4,4 @@ images/agent-office/app/**/*.webp binary
 kubernetes/apps/homepage/** text eol=lf
 kubernetes/apps/homepage/vendor/** -text
 kubernetes/apps/homepage/scenes/*.webp binary
+kubernetes/apps/homepage/city/** -text

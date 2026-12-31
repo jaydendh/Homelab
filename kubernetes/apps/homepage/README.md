@@ -20,7 +20,7 @@ This project is part of my [Homelab](../../../README.md). The design is in [2026
 |---|---|
 | Overview | What needs a look, the firewall, the cluster, the VPS and Proxmox, the office, media, my roadmap, the latest changes, and below that all services by what they do |
 | Dashboard | Every pod as a cell on a map, with its containers' memory, processor and network. Memory and processor by namespace. For each machine: every core, kinds of work, memory, network, disk speed and space, temperature, load, and the time programs had to wait. From 15 minutes to a week. Pointing at a moment in one graph marks it in all of them |
-| Media | What plays now, what is new in the library, downloads and which one is stuck, what comes out in the next three weeks, what is still missing, and how much space is left |
+| Media | What plays now, what is new in the library, downloads and which one is stuck, what comes out in the next three weeks, what is still missing, and how much space is left. Below that, a link to each app with whether it is up, and where to look when it is down |
 | Updates | Every app with the version that runs, the newest one, and the release notes in between. A button copies a request, which I paste in the homelab chat: Claude makes the pull request, and I merge it |
 | AI | How busy, full, hot and hungry the RTX 3090 is, which models are there and on the card, how fast they answer, and how much each security agent used them |
 | Security | The [security hub](../security/README.md), behind its own password: weak spots to review, alerts, and a chat with the agents that look for them |
@@ -57,7 +57,8 @@ This project is part of my [Homelab](../../../README.md). The design is in [2026
 - **A service, a machine or an agent's title:** [site.json](site.json). A service has a `host` (the first part of its name in the lab) or a `url`, and a `check` when it can be asked.
 - **An app on the Updates tab:** the list `updates` in [site.json](site.json): the image as Kubernetes knows it, where the newest version is (`hub` for Docker Hub, `notes` for GitHub), and the `file` that holds the version, or a `tip` when I update it by hand.
 - **Where the links go:** the variable `LINKS` in [deployment.yaml](deployment.yaml). It is `https://{}.lab.crimsonbadger.org`. To go back for a while, make it `http://{}.home.lan`: those names still answer. Services marked `lab_only` have no old name, so they lose their link then.
-- **The pictures behind the tabs:** [scenes/](scenes). I drew them with small programs of my own, in [scenes/source/](scenes/source), so nothing in them belongs to somebody else. Which tab has which one is the list `SCENES` in [home.js](page/home.js). What moves in each one is in [sky.js](page/sky.js), which starts from the still picture and a hidden map of it (`*-map.webp`: how near things are, where the water is, where the light goes).
+- **The pictures behind the tabs:** [scenes/](scenes). I drew them with small programs of my own, in [scenes/source/](scenes/source), so nothing in them belongs to somebody else. Which tab has which one is the list `SCENES` in [home.js](page/home.js). The Setlist tab is different, see below. What moves in each one is in [sky.js](page/sky.js), which starts from the still picture and a hidden map of it (`*-map.webp`: how near things are, where the water is, where the light goes).
+- **The city behind the Setlist tab:** the same 3D city as in Setlist, with a building for each part of my roadmap. It is made in the Setlist repository: run `npm run build:homepage` there and copy `apps/web/dist-homepage/` into [city/](city). Don't edit `city.js` by hand. [town.js](page/town.js) starts it. The two still pictures (`still-*.webp`) show until it runs; their signs have invented names, because this repository is public.
 - **The page:** the files in [page/](page). The pod sees a change within a couple of minutes, without a restart.
 - **After a change to `homepage.py`, `tabs.py` or `site.json`**, make the number `homepage/program` in [deployment.yaml](deployment.yaml) one higher in the same change. Argo CD then starts a new pod. By hand: `kubectl -n homepage delete pod -l app=homepage`
 
@@ -134,7 +135,7 @@ The pod reads the keys again each minute, so no restart is needed.
 
 ## 🔒 Security
 
-- **No login, except for the Security tab.** Anyone on the lab network or tailnet can see the rest. It shows names of pods, alerts, agents, their steps and **the commands they run**, **what Jellyfin is playing and what is being downloaded**, which versions run, my roadmap's totals, and **this week's tasks** once Setlist has its key.
+- **No login, except for the Security tab.** Anyone on the lab network or tailnet can see the rest. It shows names of pods, alerts, agents, their steps and **the commands they run**, **what Jellyfin is playing and what is being downloaded**, which versions run, my roadmap's totals **and the names of its parts** (on the city's signs), and **this week's tasks** once Setlist has its key.
 - **The Setlist tab can change my tasks, without a login.** Anyone on the lab network or tailnet can tick or untick this week's tasks, take on one of the five ideas, and undo that. Setlist refuses everything else from this key, and I can undo each change in Setlist too.
 - **Otherwise it only reads the lab.** What goes to the security hub is passed on, and the hub decides who may. Apart from my tasks and that, it takes two things. A look: from fixed lists, at most 1 KB, and only as JSON, so another website can't send one from my browser. And a line for a laptop, only with the agents' token. The page has no copy of that token: it asks the agent office whether the token is right.
 - **Hiding is not perfect.** The hook hides what looks like a password or a key: names such as `PASSWORD=` or `--token`, sign-in headers, passwords in addresses, private keys, and long runs of letters and digits. A short secret without any such sign next to it would be shown.
@@ -159,7 +160,7 @@ The first tests the program against made-up services. The second lets up to 40 a
 
 ## 🧩 Design decisions
 
-- **Four ConfigMaps with server-side apply.** three.js is bigger than the 256 KB that the normal way can handle. A ConfigMap may hold 1 MiB.
+- **Eight ConfigMaps with server-side apply.** three.js is bigger than the 256 KB that the normal way can handle. A ConfigMap may hold 1 MiB, so the city is spread over four, which the pod sees as one folder.
 - **No volume.** A volume would tie the page to one node, and the page should be there when a node is not.
 - **Files of others are unchanged**, except that three addons import three.js by its address here. Versions and licenses are in [LICENSES.txt](vendor/LICENSES.txt). The surfaces and the smooth motion come from [Blood](https://github.com/anomalyco/blood)'s recipes, ported to JavaScript.
 
@@ -184,5 +185,6 @@ kubectl delete clusterrole/homepage clusterrolebinding/homepage
 - **Memory only.** After a restart the steps of agents who left are gone, and looks are back once a browser that knows them opens the page.
 - **A big office is heavy.** With 40 agents it draws about 1.5 million triangles. The page lowers its sharpness when the computer is too slow. Without WebGL the list and the profiles still work.
 - **The pictures only move with a real graphics card.** Otherwise, or when the computer asks for less motion, or is too slow for it, the still picture stays. Nothing is drawn while the tab is hidden or scrolled far down.
+- **The city is the heaviest picture.** It loads about 2 MB, only when I open the Setlist tab, and it stops when I leave it. A slow computer gets a simpler city, and in the end the still picture.
 - **Setlist has no check.** It asks for a sign-in, so a check from here would only reach Cloudflare.
 - **One copy.** If the pod restarts, the page is away for a few seconds.
