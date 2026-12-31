@@ -295,6 +295,18 @@ class Others(Case):
         with self.assertRaises(ValueError):
             h.read_roadmap(self.fake({"/": (200, {"error": "no key yet", "data": None})}).url)
 
+    def test_tasks_of_a_building(self):
+        part = lambda *tasks: {"name": "Homelab", "tasks": [[done, text] for done, text in tasks]}
+        good = self.fake({"/tasks.json": (200, {"areas": [{"name": "Projects", "sections": [part((True, "a"), (False, "<b>")), part((False, "c"))]}]})}).url
+        lab = h.Lab({"machines": [], "groups": []}, {"ROADMAP_URL": good})
+        ask = lambda **q: lab.building({"area": "Projects", "name": "Homelab", **q})
+        self.assertEqual(ask(), {"tasks": [[True, "a"], [False, "<b>"]]})
+        self.assertEqual(ask(n="1"), {"tasks": [[False, "c"]]})
+        for wrong in ({"n": "2"}, {"n": "-1"}, {"n": "x"}, {"n": ""}, {"area": "Other"}, {"name": ""}):
+            self.assertIsNone(ask(**wrong))
+        with self.assertRaises(ValueError):
+            h.Lab({"machines": [], "groups": []}, {"ROADMAP_URL": self.fake({"/": (200, {"areas": None})}).url}).building({})
+
     def commit(self, message, day):
         return {"sha": "abc", "commit": {"message": message, "committer": {"date": f"2026-12-{day}T00:00:00Z"}}}
 

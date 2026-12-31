@@ -531,6 +531,17 @@ def read_roadmap(base):
             "buildings": [[str(a["name"]), str(s["name"]), int(s["done"]), int(s["total"])] for a in data.get("areas", []) for s in a["sections"]][:400]}
 
 
+def read_tasks(base):
+    """The tasks of each part of the roadmap: (area, name) -> [[finished, text], ...] for each part with these names."""
+    found = {}
+    for a in ask(f"{base}/tasks.json").get("areas") or []:
+        for s in a["sections"]:
+            found.setdefault((str(a["name"]), str(s["name"])), []).append([[done is True, str(text)] for done, text in s["tasks"]])
+    if not found:
+        raise ValueError("no tasks yet")
+    return found
+
+
 class Setlist:
     """This week's tasks from Setlist, my task app. It is behind Cloudflare, and this key can only see them, tick them and take on more."""
 
@@ -977,6 +988,12 @@ class Lab:
             return {"now": self.clock(), "local": self.local_ai(), "gpu": self.deep.shared("gpu now", 10, card) or None}
         return None
 
+    def building(self, query):
+        """The tasks behind one building of the city, or None when there is no such part (any more)."""
+        parts = self.deep.shared("tasks", 30, lambda: read_tasks(self.env.get("ROADMAP_URL") or ROADMAP))
+        same, n = parts.get((query.get("area", ""), query.get("name", "")), []), query.get("n", "0")
+        return {"tasks": same[int(n)]} if re.fullmatch(r"[0-9]{1,3}", n) and int(n) < len(same) else None
+
     def graphs(self, what, query):
         """An answer for the Dashboard, or None when nobody knows what is asked."""
         name = query.get("range", "1h")
@@ -1067,6 +1084,12 @@ def handler(lab, files):
                 except (OSError, ValueError, http.client.HTTPException):
                     found = None
                 return self.send(404, b"not found") if found is None else self.send(200, found[1], found[0], Cache_Control="private, max-age=86400")
+            if path == "/api/building":
+                try:
+                    found = lab.building(dict(urllib.parse.parse_qsl(query)))
+                except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+                    return self.send(503, b"the roadmap can't be read")
+                return self.send(404, b"not found") if found is None else self.json(found)
             if path.startswith("/api/graphs/"):
                 try:
                     found = lab.graphs(path.removeprefix("/api/graphs/"), dict(urllib.parse.parse_qsl(query)))

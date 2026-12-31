@@ -1,10 +1,10 @@
 // The Setlist tab in full screen: only the city, with this week's tasks beside it. #city is its address,
 // so the Back button of a phone closes it too.
-import { $, html, fill } from "./dom.js";
-import { explore, free, listen, steer, visit } from "./town.js";
+import { $, bar, html, fill, get } from "./dom.js";
+import { explore, free, listen, steer, visit, which } from "./town.js";
 
 const root = document.documentElement, small = matchMedia("(max-width: 760px)");
-let open = false, inside = false, from = null, low = false, clock = 0;
+let open = false, inside = false, from = null, low = false, clock = 0, chosen = null;
 const held = new Set();
 const KEYS = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1], KeyD: [1, 0], KeyA: [-1, 0], KeyW: [0, 1], KeyS: [0, -1] };
 
@@ -16,8 +16,34 @@ function measure() {
   free(small.matches ? { left: 0, bottom: low ? 0 : Math.round(innerHeight - box.top) } : { left: Math.round(box.right), bottom: 0 });
 }
 
+// The week's tasks again, in place of a building's.
 function forget() {
-  $("#spot").hidden = $("#over").hidden = true;
+  chosen = null;
+  $("#building").hidden = $("#over").hidden = true;
+  $("#week").hidden = false;
+}
+
+const task = ([done, text]) => html`<li class="${done ? "task did" : "task"}"><i aria-hidden="true"></i><b>${text}</b></li>`;
+
+// tasks: null when they can't be read, undefined while they are on their way.
+function tell(b, tasks) {
+  const part = (title, all) => all.length > 0 && html`<section class="p"><h2>${title}<small>${all.length}</small></h2><ul>${all.map(task)}</ul></section>`;
+  const done = tasks ? tasks.filter((t) => t[0]).length : b.done, total = tasks?.length ?? b.total;
+  fill($("#building"), html`<section class="p"><button class="btn q" id="allcity">Back to this week</button><h2>${b.name}</h2><p class="sub">${b.area}, ${done} of ${total} done</p>${bar("Done", (100 * done) / total)}</section>
+${tasks ? [part("To do", tasks.filter((t) => !t[0])), part("Done", tasks.filter((t) => t[0]))] : html`<section class="p"><p class="sub">${tasks === null ? "The tasks can't be read right now. Click the building again in a minute." : "Reading the tasks"}</p></section>`}`);
+}
+
+async function look(b) {
+  chosen = b;
+  visit(b.id);
+  lower(false); // on a phone the sheet may be folded away
+  tell(b);
+  $("#week").hidden = $("#over").hidden = true;
+  $("#building").hidden = false;
+  $("#setlist").scrollTop = 0;
+  measure();
+  const answer = await get(`/api/building?${new URLSearchParams({ area: b.area, name: b.name, n: which(b) })}`);
+  if (chosen === b) tell(b, answer?.tasks ?? null); // not when I have clicked on by then
 }
 
 // One line about how to move, for a while. What stays: that it is loading, or that there is no 3D here.
@@ -79,7 +105,13 @@ export function startCity() {
   $("#cityopen").addEventListener("click", (e) => enter(e.currentTarget));
   $("#cityclose").addEventListener("click", leave);
   $("#cityfold").addEventListener("click", () => { lower(!low); measure(); });
-  $("#spot").addEventListener("click", () => { forget(); visit(null); });
+  $("#building").addEventListener("click", (e) => {
+    if (!e.target.closest("#allcity")) return;
+    forget();
+    visit(null);
+    $("#setlist").scrollTop = 0;
+    $("#cityclose").focus({ preventScroll: true }); // its own button is gone
+  });
   addEventListener("keydown", (e) => { if (open && e.key === "Escape" && !e.defaultPrevented) leave(); });
   // Arrow keys and WASD move, unless something in the list of tasks has the keyboard.
   addEventListener("keydown", (e) => {
@@ -100,11 +132,7 @@ export function startCity() {
   listen({
     state: hint,
     pick(b) {
-      if (!open) return;
-      visit(b.id);
-      $("#over").hidden = true;
-      fill($("#spot"), html`${label(b)}<small>Whole city</small>`);
-      $("#spot").hidden = false;
+      if (open) look(b);
     },
     hover(b, x, y) {
       const over = $("#over");
