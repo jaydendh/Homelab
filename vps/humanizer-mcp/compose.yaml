@@ -1,0 +1,40 @@
+# The document rewriter for Claude, on my VPS next to Setlist. No port is open: the tunnel
+# connects out to Cloudflare. See README.md in this folder.
+name: humanizer
+services:
+  humanizer:
+    build: .
+    image: humanizer-mcp
+    init: true
+    restart: unless-stopped
+    env_file: [.env] # setup.sh makes it
+    environment:
+      TERMS_FILE: /terms.txt
+    volumes:
+      - data:/data
+      - type: bind
+        source: ./terms.txt
+        target: /terms.txt
+        read_only: true
+        bind: { create_host_path: false }
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 100
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: { driver: json-file, options: { max-size: 5m, max-file: "3" } }
+  tunnel:
+    image: cloudflare/cloudflared:2026.12.2
+    command: tunnel --no-autoupdate run
+    restart: unless-stopped
+    env_file: [tunnel.env] # apart, so the connector never sees it
+    depends_on: [humanizer]
+    mem_limit: 256m
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: { driver: json-file, options: { max-size: 5m, max-file: "3" } }
+volumes:
+  data:
