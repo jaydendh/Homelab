@@ -98,7 +98,8 @@ export async function readRoadmap({ api, repo, token }) {
     const data = await get(`${base}/git/blobs/${sha}`, token, "application/vnd.github.raw+json", MAX_FILE_BYTES);
     const text = new TextDecoder("utf-8").decode(data).replace(/^﻿/, "");
     const tasks = parseTasks(text);
-    if (tasks.length > 0) result.push({ name, tasks });
+    // The blob's sha goes with the tasks, so the writer can tell if the file changed since.
+    if (tasks.length > 0) result.push({ name, sha, tasks });
   }
   return { files: result };
 }

@@ -1,13 +1,15 @@
 # 🗂️ Roadmap sync to Anytype on k3s
 
-> A small Node.js program that copies the tasks of my private roadmap on GitHub into a Roadmap space in Anytype every 5 minutes, next to a headless Anytype client signed in as a bot.
+> A small Node.js program that copies the tasks of my private roadmap on GitHub into a Roadmap space in Anytype every 5 minutes, next to a headless Anytype client signed in as a bot. Stage 2 sends the ticks I make in Anytype back to GitHub.
 
 > **Retired on 2026-12-29.** [Setlist](https://setlist.crimsonbadger.org) replaces Anytype. The sync is stopped (`replicas: 0`) and the morning pick is suspended.
 > The volume is kept, so setting it back in Git brings everything back. Deleting it comes later.
 
 This project is part of my [Homelab](../../../README.md). My roadmap is a private GitHub repository with one Markdown file per area (see the [progress dashboard](../roadmap-progress/README.md)). This app copies its tasks into a **Roadmap** space on my own [Anytype server](../anytype/README.md), so that I can see them on my phone. Later steps let Claude pick my tasks for the week in that space. It is managed by [Argo CD](../../argocd/README.md), which deploys any change pushed to this folder. The design is in [the roadmap agent design](../../../docs/superpowers/specs/2026-12-23-roadmap-agent-design.md).
 
-**Stage 1 never writes to the roadmap.** The GitHub key can only read.
+**Stage 1 never writes to the roadmap.** Its GitHub key can only read.
+
+**Stage 2 (write-back) ticks or unticks a line in the roadmap when I tick or untick it in Anytype,** and adds a line to today's entry in `log.md`. It has its own setting, `WRITE_BACK_DRY_RUN`, which starts as a dry run that only lists the lines it would tick on the Sync status page, and its own key, which can write only to the roadmap repository. See [Stage 2: ticks go back to GitHub](#-stage-2-ticks-go-back-to-github).
 
 ---
 
@@ -15,14 +17,14 @@ This project is part of my [Homelab](../../../README.md). My roadmap is a privat
 
 | | |
 |---|---|
-| **App** | The program in [app/](app): `sync.mjs` and seven modules, Node.js with only its standard library |
+| **App** | The program in [app/](app): `sync.mjs` and eight modules (one of them, `writer.mjs`, is the one writer for check-offs), Node.js with only its standard library |
 | **Anytype client** | [anytype-cli](https://github.com/anyproto/anytype-cli) `v0.5.4`, installed on the volume by an init container and checked by SHA-256 |
 | **Image** | `node:24.24.0-alpine3.25`, pinned by digest, for all three containers. The program is mounted from a ConfigMap, so no image to build. It needs Node.js 24.2 or newer |
 | **Deployed by** | Argo CD, automated sync from this folder on `main` |
 | **Address** | No web address. The Anytype API is the Service `anytype-api` (ClusterIP, port 31012), reachable only from the homelab session and the morning pick. The Service `roadmap-lists` (port 80, inside the cluster only) serves the homepage card |
 | **Needs** | A Secret `roadmap-sync` that is not in Git, a bot account, and an invite to the Roadmap space (the owner steps below) |
 | **Storage** | One 5Gi `local-path` volume: the bot's account (`anytype`), the program (`bin`) and the sync's state (`sync`) |
-| **Starts as** | A dry run. It changes nothing until I set `DRY_RUN` to `"0"` |
+| **Starts as** | A dry run. It changes nothing until I set `DRY_RUN` to `"0"`. Stage 2 has its own dry run: it writes nothing to GitHub until I also set `WRITE_BACK_DRY_RUN` to `"0"` |
 | **Time zone** | The variable `TIMEZONE` in [statefulset.yaml](statefulset.yaml): `America/Chicago` |
 
 ---
@@ -32,6 +34,7 @@ This project is part of my [Homelab](../../../README.md). My roadmap is a privat
 ```mermaid
 flowchart TD
     G["api.github.com<br/>my private roadmap"] -->|"HTTPS, every 5 minutes, read-only key"| Y["Container sync<br/>node /app/sync.mjs"]
+    Y -.->|"stage 2: ticks made in Anytype, one commit on main,<br/>write key (only when WRITE_BACK_DRY_RUN is 0)"| G
     Y -->|"HTTP, 127.0.0.1:31012, Anytype API key"| A["Container anytype<br/>anytype-cli serve, signed in as the bot"]
     A -->|"my Anytype server, network file from the Secret"| S["Anytype server<br/>the Roadmap space"]
     V["Volume roadmap-sync<br/>5Gi, local-path"] --- A
@@ -83,18 +86,19 @@ Set in [statefulset.yaml](statefulset.yaml), under the container `sync`:
 |---|---|---|
 | `DRY_RUN` | `"1"` | A real run only when it is exactly `"0"`. Any other value is a dry run |
 | `IMPORT` | `"0"` | The first import only when it is exactly `"1"` |
+| `WRITE_BACK_DRY_RUN` | `"1"` | Stage 2 writes ticks to GitHub only when this is exactly `"0"` and `DRY_RUN` is `"0"`. Any other value is a dry run: the Sync status page lists the lines it would tick, and nothing is written. `"0"` also needs `github-write-token` in the Secret, or the program does not start |
 | `TIMEZONE` | `America/Chicago` | Weeks start on Monday 00:00 in this zone |
 | `SPACE_NAME` | not set, so `Roadmap` | The space to sync into |
 | `MAX_ARCHIVES`, `MAX_CHANGES` | not set, so `20` and `50` | The brake: a run that would archive more, or change more, stops until I tick **Allow this** |
 
-The secret files it reads from `/secret`: `github-token`, `roadmap-repo`, `anytype-key`, and `kuma-push-url` (optional).
+The secret files it reads from `/secret`: `github-token` (read-only, for every read), `roadmap-repo`, `anytype-key`, `kuma-push-url` (optional), and `github-write-token` (only when `WRITE_BACK_DRY_RUN` is `"0"`, used only for the write-back's commit).
 
 ### Who owns which field
 
 | Field | Owner | Notes |
 |---|---|---|
 | Title, body, **Roadmap ID**, **File**, **Heading**, **Place**, **Ticked in GitHub**, **Done on** | The sync | Rewritten from GitHub when they change there |
-| **Done** (the checkbox) | The sync on a tick or untick in GitHub, and me | A tick I make in Anytype stays. It shows in the view "Not ticked in GitHub yet" |
+| **Done** (the checkbox) | The sync on a tick or untick in GitHub, and me | A tick I make in Anytype stays. It shows in the view "Not ticked in GitHub yet" until stage 2 writes it to GitHub, which then sets **Ticked in GitHub** too |
 | **List** (`Today`, `This week`, `Roadmap`), **Why** | Claude and me | The sync never writes them |
 | The page **Sync status**, with its checkbox **Allow this** | The sync writes the page. I tick **Allow this** | Shows counts, the outcome of the last run and the first changes it plans |
 
@@ -120,6 +124,70 @@ The sync keeps the lists in memory after each run that read Anytype's tasks (als
 - **Owner check: only the homepage can read the lists.** From the homelab pod, `curl -s --max-time 5 http://roadmap-lists.roadmap-sync/today.json` must time out or be refused, with no HTTP answer. The same address from the homepage's pod answers with JSON.
 - **Not logged.** The logs carry counts only, never a title.
 - Everything else is 404, and any method but GET is 405. The server starts only when the program runs for real, not in the tests.
+
+---
+
+## 🔁 Stage 2: ticks go back to GitHub
+
+When I tick or untick a task in the Roadmap space, the next run (within 5 minutes) turns its line in the roadmap into `- [x]`, or back into `- [ ]`, and adds a line to today's entry in `log.md`. So the roadmap stays the one place that is always right. The rules are the table "Runs every 5 minutes" and its rules in [the Anytype design](../../../docs/superpowers/specs/2026-12-19-anytype-design.md), and stage 2 in [the roadmap agent design](../../../docs/superpowers/specs/2026-12-23-roadmap-agent-design.md). Only ticks go back; adding or rewording tasks in Anytype is not part of it.
+
+### How it decides
+
+It compares three versions: GitHub now, Anytype now, and how both looked after the last run (the tick the state file holds for each task, which is GitHub's at that run). A tick has only two values, so:
+
+| On GitHub since the last run | In Anytype since the last run | What happens |
+|---|---|---|
+| Unchanged | Ticked or unticked | **Written to GitHub** (the write-back) |
+| Ticked or unticked | Unchanged | Copied to Anytype (stage 1, as before) |
+| Ticked | Ticked (or both unticked) | They agree. Nothing is written, and no log line |
+| The line was reworded, or moved to another file | Ticked or unticked | **Changed on both sides, GitHub wins.** The new wording goes to Anytype, and my tick there is set back to GitHub's. Nothing is written, then or later: the match between the old line and the new one is a guess. If I still mean it, I tick it again |
+| The line is in its file more than once, and the file's task lines changed (one added, removed, reworded or moved) | Ticked or unticked | **GitHub wins,** as above. Which copy is which is a guess then, and a guess could tick the wrong copy |
+| The line was removed | Ticked or unticked | **GitHub wins.** The task is archived (stage 1) and nothing is written |
+
+The Sync status page lists each task GitHub won, with why. A task held this way stays held, in the state file's `unsure` list, until a run sees both sides agree, so a run that stops partway, or the dry run, can never turn the guess into a write. A line that is in its file twice is written only while that file's task lines are exactly as they were (other text may change).
+
+The ticks I made in Anytype during stage 1 (the view "Not ticked in GitHub yet") count as "ticked in Anytype", so the first real run writes them all. An untick works the same way: a task ticked on GitHub that I unticked in Anytype is unticked on GitHub. A task moved to another heading in the same file is the same line, so its tick goes through at once.
+
+### What it writes, and nothing else
+
+[app/writer.mjs](app/writer.mjs) is the one writer:
+
+- **Only the box of each task line,** `[ ]` to `[x]`, or `[x]`/`[X]` to `[ ]`. Every other character and every other line stays as it was, the notes indented under a task too. It never adds, moves or deletes a task line. Before it sends anything, it compares the old and new text line by line and refuses if anything else would change.
+- **One line per tick in today's entry of `log.md`** (`## YYYY-MM-DD`, today in `TIMEZONE`): `- Did: <title> (ticked in Anytype)` or `- Reopened: <title> (unticked in Anytype)`. If today has no entry yet, it makes one above the newest entry. It only adds lines: an untick leaves the earlier `Did` line where it is.
+- **Never the files the sync does not read as tasks** (the README, `roadmap.md`, `focus.md`, `inbox.md`), nothing in a folder, and never a file that is not UTF-8 text. A byte order mark stays at the very start of the file, even when the new `log.md` entry goes first, and Windows line ends are kept.
+
+### How it commits
+
+- **One commit per run,** straight to `main`, with all of that run's ticks and their `log.md` lines, such as `Tick 2 tasks and untick 1 from Anytype`.
+- **No author or committer is sent,** so GitHub puts the owner of the write key, me, as both. No Claude, no bot, no `Co-authored-by`.
+- **Never a force-push.** It builds the commit on the commit it read and moves `main` with `force: false`. If I pushed in between, GitHub answers "not a fast forward", the commit is dropped, and the next run tries again from the new state. If a file changed between the sync's read and the writer's, that is the same conflict, found before anything is sent. A conflict is normal, so that run still reports to Uptime Kuma.
+- **The commit comes first,** then the Anytype updates, worked out from GitHub as it is after the commit. So the task gets **Ticked in GitHub** and **Done on** in the same run and leaves "Not ticked in GitHub yet". If the commit does not land, stage 1 goes ahead with GitHub as it was read, and my tick waits in Anytype for the next run.
+- **A commit that lands is saved at once.** Before Anytype is told, the state file records the new tick, and marks the task (`written`) so that the next run sets **Ticked in GitHub** if this run stops partway. Without that, an untick I then made on GitHub would look like a tick still to write, and it would be written twice.
+- **A lost answer is checked.** If GitHub's answer to moving `main` does not arrive, the writer reads `main` again: if it is the new commit, the tick counts as written. If that read fails too, the page says the write failed; the commit may still be there, and the next run sees it on GitHub.
+
+### Safety
+
+- **The brake counts the write-backs with the other changes.** A run that would change more than 50 tasks (`MAX_CHANGES`) stops, writes nothing to GitHub or Anytype, and lists the ticks on the Sync status page with the rest. **Allow this** then lets exactly those through, the write-backs included. A task counts once, even when Anytype also gets its Done on stamp in the same run. During the dry run the write-backs are left out of the brake and its fingerprint, so stage 1 brakes exactly as before, and a pending **Allow this** stays good.
+- **Missing is not unticked.** A task counts only if Anytype listed it with its own **Roadmap ID**, so an answer without properties can never look like an untick.
+- **A failed write is loud.** If GitHub refuses the write key, cannot be reached, or refuses the push to `main` (a protected branch), stage 1 still applies, the Sync status page says why, and the run does **not** report to Uptime Kuma, so the monitor goes down.
+- **Two keys.** Every read still uses the read-only `github-token`. The write key, `github-write-token`, is read only when `WRITE_BACK_DRY_RUN` is `"0"`, and only the writer uses it. The `anytype` container never sees either.
+- **The pod log** says only counts and a fixed reason, such as `write-back dry run: 3 to tick, 1 to untick, 0 held`, never a title. The private Sync status page shows the titles.
+
+### The dry run
+
+While `WRITE_BACK_DRY_RUN` is not `"0"`, every run writes nothing to GitHub, and the Sync status page lists, under **Would tick in GitHub**, each line it would change (`- tick: <title> (<file>)` or `- untick: ...`), and each task that changed on both sides, with what a real run does (GitHub wins, and the tick in Anytype is set back). In the dry run, that tick stays in Anytype, and the task stays listed as changed on both sides until it agrees with GitHub. That list should match the view **Not ticked in GitHub yet**, plus any unticks.
+
+### The one writer, for the next callers
+
+The Team workspace sync agent and later the notes app send their ticks through `writeCheckOffs` in [app/writer.mjs](app/writer.mjs), so every tick follows the same rules, and two writers that race on `main` end in a conflict, never an overwrite. A call gives:
+
+| Field | Meaning |
+|---|---|
+| `changes` | `[{ file, line, nth, done, title, blob }]`: the top-level file, the task's text after its box (as `tasks.mjs` reads it, `task.raw`), which of the lines with that text (`0` for the first), tick or untick, the title for `log.md`, and optionally the file's blob sha as the caller read it (if the file changed since, the whole call is a conflict) |
+| `date`, `source` | Today's date for `log.md`, and where the tick came from, for the log line and the commit message ("the Team workspace") |
+| `max` | At most this many changes in one call, 50 by default. A caller raises it only after its own brake |
+
+It returns what it applied, and what it skipped and why (already in that state, or the line is not there), or throws a conflict (try again later) or an error with a fixed reason. The caller brings its own key and its own brake.
 
 ---
 
@@ -322,6 +390,17 @@ curl -s -o /dev/null -w '%{http_code}\n' --max-time 5 http://anytype-api.roadmap
 
 If this one times out, the policy is too strict and the homelab session cannot use the API. The morning pick's path is tested in the "Morning pick" section.
 
+### 9. Stage 2: the dry run, the write key, then live
+
+The dry run needs no key and no step: once this folder is deployed with `WRITE_BACK_DRY_RUN` at `"1"` (and the pod deleted once, so it loads `writer.mjs`), every run lists what it would tick.
+
+1. **Read the dry run for a few days.** On the page **Sync status**, the section **Would tick in GitHub** lists each line, with its file. It must match the view **Not ticked in GitHub yet**, plus any task I unticked in Anytype. The page also lists the tasks that changed on both sides. Nothing is written to GitHub. If the stage 1 brake is holding (more than 50 changes), the page says so as before; the dry run does not change what **Allow this** lets through.
+2. **Make the write key.** On GitHub: **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**. Name it `homelab roadmap write-back`, give it an expiry date, **Resource owner** me, **Repository access: Only select repositories** with the roadmap repository and nothing else. Under **Repository permissions**, set **Contents** to **Read and write** (**Metadata: Read-only** comes with it). No other permission. It is a new key, so the read-only `github-token` stays, and each can be revoked alone.
+3. **Add it to the Secret** as `github-write-token`, with the "adding a key" block in step 1 (`$name = "github-write-token"` in PowerShell, `NAME=github-write-token` in Bash), then delete the pod once. While `WRITE_BACK_DRY_RUN` is `"1"`, the program does not even read it.
+4. **Go live** with a pull request that sets `WRITE_BACK_DRY_RUN` to `"0"` in [statefulset.yaml](statefulset.yaml). Merge it; Argo CD restarts the pod. **The key must be in the Secret first:** without it the program stops with `sync could not start: /secret/github-write-token is missing`, and stage 1 stops with it.
+5. **Check the first commit** on GitHub: one commit, `Tick N tasks from Anytype`, with me as author and committer and nothing about a bot. Only boxes changed in the task files, and `log.md` got one line per tick under today. In Anytype, **Not ticked in GitHub yet** is empty. If that first run would write more than 50, it brakes and lists them, and **Allow this** lets exactly those through.
+6. **To stop it,** set `WRITE_BACK_DRY_RUN` back to `"1"`. To cut it off at once, revoke the key on GitHub: each run then says `GitHub refused the write key` on the page and skips Uptime Kuma, and stage 1 goes on.
+
 ---
 
 ## 🌅 Morning pick
@@ -465,6 +544,9 @@ The tests use a fake Anytype, so these things about the real Anytype API are not
 - [ ] Does **List** come back as an option object with a name (the sync reads `select.name`)? Does **Done on**'s day part match the date the sync wrote?
 - [ ] Do the two homepage cards show the right rows, and does the stale line appear (the pod runs but its reads keep failing)?
 - [ ] How much memory does the `anytype` container use? The limit of 1Gi is a guess.
+- [ ] Stage 2: does the first real commit show me as author and committer, and nothing else? (No author is sent, so GitHub uses the key's owner.)
+- [ ] Stage 2: does the fine-grained key with **Contents: Read and write** let the writer read the ref, make the tree and the commit, and move `main`? A `403` on any of them means a missing permission.
+- [ ] Stage 2: if I push at the same moment, does the page say `GitHub changed during the run`, and does the next run write the tick? Is `main` free of a rule that refuses direct pushes (the page would say `GitHub refused the push to main`)?
 
 ---
 
@@ -476,6 +558,10 @@ The tests run against a fake GitHub and a fake Anytype on free local ports, so t
 node --test 'kubernetes/apps/roadmap-sync/tests/*.test.mjs'
 node --test 'images/agent-office/hook/*.test.mjs'   # the hook, whose copy the morning pick uses
 ```
+
+The tests of stage 2 are [tests/writer.test.mjs](tests/writer.test.mjs) (the writer on its own) and [tests/write-back.test.mjs](tests/write-back.test.mjs) (the sync: a tick, an untick, the dry run, a task changed on both sides, a line that is in its file twice, the brake, a push at the same moment, a commit followed by an Anytype failure, a refused key). The fake GitHub serves the Git data API on one branch, so a commit made in one run is what the next run reads.
+
+On macOS, the tests of `pick.sh` fail, because it uses `date -d`, which GNU and busybox have and macOS does not. The Docker command below runs them in the pod's own image.
 
 The quotes matter: a bare folder name fails on Node.js 24. To run them in the same Node.js version family, mount the root of the repository and run the same glob from there:
 
@@ -505,7 +591,12 @@ To update anytype-cli, I read the new release's page, change the URL and both SH
 - **Anytype's data still has no copy off its node.** The tasks can be rebuilt from GitHub, but **List**, **Why**, the pick notes and Focus would be lost. The bot's account key, saved outside the cluster, is how a new pod gets its account back.
 - **A task I delete in Anytype stays deleted** until I restore it from the Bin. The sync does not make it again, and counts it on the Sync status page. When I restore it, the next run rewrites its fields from GitHub.
 - **If I reword a line and move it to another heading in one edit,** it counts as a new task. The old one is archived and the new one has no **List** or **Why**.
-- **Ticking in Anytype does not tick GitHub.** It shows in "Not ticked in GitHub yet", and I tick it on GitHub later. Stage 2 will do it.
+- **Until `WRITE_BACK_DRY_RUN` is `"0"`, ticking in Anytype does not tick GitHub.** It shows in "Not ticked in GitHub yet", and on the Sync status page under **Would tick in GitHub**.
+- **Only ticks go back to GitHub.** A task I add, reword or delete in Anytype stays an Anytype matter, as in stage 1. The 19 Dec design's "What I did" text in the log line, and adding tasks from Anytype, are not built.
+- **A tick on a line I change on GitHub in the same 5 minutes is not written.** Reworded, moved to another file, removed, or, for a line that is in its file more than once, any change to that file's task lines: GitHub wins, the tick in Anytype is set back, and the Sync status page lists it. I tick it again if I still mean it.
+- **One narrow case can write a tick twice.** GitHub takes the commit but its answer is lost, the writer's check of `main` fails too, and I untick that line on GitHub before the next run. That run then sees my Anytype tick as new and writes it again, with a second `Did` line.
+- **The log line holds the task's title,** links shown as their text and cut at 300 characters, and the source. An untick adds a `Reopened` line; it does not take the `Did` line away.
+- **The write-back's commits are not signed.** They carry my name because the key is mine.
 - **The Anytype API v2 is a preview and may change.** anytype-cli is pinned, so nothing changes until I upgrade it.
 - **The first run checks above are not done yet.** Until they are, the program has only been tested against a fake.
 - **If the cluster is down at 06:00,** that morning's pick is skipped. Uptime Kuma says so.
