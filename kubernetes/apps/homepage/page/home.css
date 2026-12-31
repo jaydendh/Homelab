@@ -2135,6 +2135,18 @@ header .seg button {
   border: 1px solid #ffffff40;
   pointer-events: none;
 }
+#cityhint {
+  position: fixed;
+  z-index: 21;
+  right: 16px;
+  bottom: 16px;
+  max-width: calc(100vw - 32px);
+  padding: 9px 14px;
+  font-size: 14.5px;
+  background: #0b0c0fdb;
+  border: 1px solid #ffffff26;
+  pointer-events: none;
+}
 #over span {
   color: var(--soft);
   font-size: 14.5px;
@@ -2155,6 +2167,13 @@ header .seg button {
   }
   #cityfold {
     display: block;
+  }
+  #cityhint {
+    top: 72px;
+    right: 10px;
+    left: 10px;
+    bottom: auto;
+    text-align: center;
   }
   #citybar {
     left: 10px;
