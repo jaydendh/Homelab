@@ -24,7 +24,7 @@ This project is part of my [Homelab](../../../README.md). The design is in [2026
 | Updates | Every app with the version that runs, the newest one, and the release notes in between. A button copies a request, which I paste in the homelab chat: Claude makes the pull request, and I merge it |
 | AI | How busy, full, hot and hungry the RTX 3090 is, which models are there and on the card, how fast they answer, and how much each security agent used them |
 | Security | The [security hub](../security/README.md), behind its own password: weak spots to review, alerts, and a chat with the agents that look for them |
-| Setlist | This week's tasks from my task app, and how the week is going. To change one, it leads to Setlist |
+| Setlist | A small [Setlist](https://github.com/jaydendh/setlist): this week's tasks to tick and untick, what to take on next, and how the week is going |
 | Agent office | A building with an office for each agent. A click shows what an agent does and has done, and lets me change its look and name. A click on its laptop shows the commands it runs |
 | Trading bot, YouTube Shorts | "Coming soon", until they exist |
 
@@ -42,7 +42,7 @@ This project is part of my [Homelab](../../../README.md). The design is in [2026
 | Agents | The [agent office](../agent-office/README.md), `/api/people` | 3 seconds |
 | Roadmap | [roadmap-progress](../roadmap-progress/README.md) | 1 minute |
 | Latest changes | GitHub's public list of commits, without a key | 15 minutes |
-| This week's tasks | Setlist's `/api/week`, when it has a key | 1 minute |
+| This week's tasks | Setlist's `/api/week`, when it has a key. A click on a task goes to `/api/week/change` | 1 minute |
 | Security | The [security hub](../security/README.md), only while somebody has the tab open. This program passes the questions on and keeps nothing | 10 seconds |
 | What plays, on the Overview | Jellyfin, when it has a key | 1 minute |
 | Media tab | Jellyfin, Sonarr, Radarr and Prowlarr, each when it has a key. Only while somebody has the tab open | A few seconds |
@@ -135,7 +135,8 @@ The pod reads the keys again each minute, so no restart is needed.
 ## 🔒 Security
 
 - **No login, except for the Security tab.** Anyone on the lab network or tailnet can see the rest. It shows names of pods, alerts, agents, their steps and **the commands they run**, **what Jellyfin is playing and what is being downloaded**, which versions run, my roadmap's totals, and **this week's tasks** once Setlist has its key.
-- **It only reads the lab.** What goes to the security hub is passed on, and the hub decides who may. Apart from that it takes two things. A look: from fixed lists, at most 1 KB, and only as JSON, so another website can't send one from my browser. And a line for a laptop, only with the agents' token. The page has no copy of that token: it asks the agent office whether the token is right.
+- **The Setlist tab can change my tasks, without a login.** Anyone on the lab network or tailnet can tick or untick this week's tasks, take on one of the five ideas, and undo that. Setlist refuses everything else from this key, and I can undo each change in Setlist too.
+- **Otherwise it only reads the lab.** What goes to the security hub is passed on, and the hub decides who may. Apart from my tasks and that, it takes two things. A look: from fixed lists, at most 1 KB, and only as JSON, so another website can't send one from my browser. And a line for a laptop, only with the agents' token. The page has no copy of that token: it asks the agent office whether the token is right.
 - **Hiding is not perfect.** The hook hides what looks like a password or a key: names such as `PASSWORD=` or `--token`, sign-in headers, passwords in addresses, private keys, and long runs of letters and digits. A short secret without any such sign next to it would be shown.
 - Keys stay in the pod. Each one is only sent to its own service, and a redirect is never followed.
 - Text from outside is always shown as text. The page's policy allows no script except its own files, and no connection except to the program.

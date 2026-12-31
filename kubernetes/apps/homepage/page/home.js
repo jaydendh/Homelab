@@ -6,7 +6,7 @@ import { ai, startAi } from "./ai.js";
 import { media as mediaTab, startMedia } from "./media.js";
 import { startUpdates, updates } from "./updates.js";
 import { security, startSecurity } from "./security.js";
-import { setlist, week } from "./setlist.js";
+import { setlist, startSetlist, week } from "./setlist.js";
 import { moves, rest, sky } from "./sky.js";
 
 const EVERY = 15000;
@@ -190,6 +190,7 @@ startMedia();
 startUpdates();
 startAi();
 startSecurity();
+startSetlist();
 route();
 ask();
 startOffice();

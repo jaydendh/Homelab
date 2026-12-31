@@ -4,7 +4,7 @@
 # Three optional Secrets that are NOT in Git (the README tells how to make them):
 #   homepage-addresses   HOMEPAGE_VAR_OPNSENSE_URL, HOMEPAGE_VAR_PROXMOX_URL, HOMEPAGE_VAR_TRUENAS_URL
 #   homepage-media       sonarr, radarr, prowlarr, jellyfin: a key for each
-#   homepage-setlist     url, client-id, client-secret: this week's tasks from Setlist
+#   homepage-setlist     url, client-id, client-secret: this week's tasks from Setlist, to see and tick
 # Without them the page still works; what they are for shows as not checked.
 apiVersion: apps/v1
 kind: Deployment
@@ -23,7 +23,7 @@ spec:
       labels:
         app: homepage
       annotations:
-        homepage/program: "2"   # one higher after a change to homepage.py, tabs.py or site.json: Argo CD then starts a new pod
+        homepage/program: "3"   # one higher after a change to homepage.py, tabs.py or site.json: Argo CD then starts a new pod
     spec:
       serviceAccountName: default          # said out loud: leaving it out would keep the old account
       automountServiceAccountToken: false  # the program never talks to the Kubernetes API

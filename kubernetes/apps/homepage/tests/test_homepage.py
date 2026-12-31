@@ -521,8 +521,9 @@ class Web(Case):
 
 
 class SetlistTest(Case):
-    WEEK = {"today": "2026-12-30", "monday": "2026-12-28", "due": 3, "readAt": "x", "tasks": [
-        {"title": "<b>x</b>", "area": "Music", "done": False, "status": "started", "pinned": True, "due": None, "secret": "y"}]}
+    WEEK = {"today": "2026-12-30", "monday": "2026-12-28", "due": 3, "readAt": "x", "room": 4, "ideas": [
+        {"id": "i1", "title": "Next", "area": "Music", "why": "Due soon", "secret": "y"}], "tasks": [
+        {"id": "t1", "title": "<b>x</b>", "area": "Music", "done": False, "status": "started", "pinned": True, "due": None, "secret": "y"}]}
 
     def keys(self, **more):
         folder = tempfile.TemporaryDirectory()
@@ -538,10 +539,17 @@ class SetlistTest(Case):
     def test_the_week(self):
         fake = self.fake({"/api/week": (200, self.WEEK)})
         week = h.Setlist(self.keys(url=fake.url + "/somewhere", client_id="id", client_secret="word")).read()
-        self.assertEqual(week["tasks"], [{"title": "<b>x</b>", "area": "Music", "done": False, "status": "started", "pinned": True, "due": None}])
+        self.assertEqual(week["tasks"], [{"id": "t1", "title": "<b>x</b>", "area": "Music", "done": False, "status": "started", "pinned": True, "due": None}])
         self.assertEqual((week["due"], week["link"]), (3, fake.url + "/#week"))
         path, headers = fake.seen[0]
         self.assertEqual((path, headers["Cf-Access-Client-Id"], headers["Cf-Access-Client-Secret"]), ("/api/week", "id", "word"))
+        self.assertEqual((week["room"], week["ideas"]), (4, [{"id": "i1", "title": "Next", "area": "Music", "why": "Due soon"}]))
+
+    def test_an_older_setlist_without_ids_still_shows(self):
+        old = {**self.WEEK, "tasks": [{k: v for k, v in self.WEEK["tasks"][0].items() if k != "id"}]}
+        del old["room"], old["ideas"]
+        week = h.Setlist(self.keys(url=self.fake({"/api/week": (200, old)}).url, client_id="id", client_secret="word")).read()
+        self.assertEqual((week["tasks"][0]["id"], week["ideas"], week["room"]), ("", [], 0))
 
     def test_the_key_only_goes_to_setlist_over_https(self):
         with self.assertRaises(ValueError):
@@ -549,6 +557,59 @@ class SetlistTest(Case):
         moved = self.fake({"/api/week": (302, {})})  # Cloudflare's sign-in page, when the key is wrong
         with self.assertRaises(OSError):
             h.Setlist(self.keys(url=moved.url, client_id="id", client_secret="word")).read()
+
+
+class SetlistClicks(Case):
+    call = Web.call
+
+    def setUp(self):
+        Web.setUp(self)
+        self.seen, self.status = [], 200
+        test = self
+
+        class Fake(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                test.seen.append((self.path, json.loads(self.rfile.read(int(self.headers["Content-Length"]))), self.headers["CF-Access-Client-Id"]))
+                body = json.dumps({**SetlistTest.WEEK, "change": 7} if test.status == 200 else {"error": "x"}).encode()
+                self.send_response(test.status)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+        server = h.ThreadingHTTPServer(("127.0.0.1", 0), Fake)
+        threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.lab.setlist = h.Setlist(SetlistTest.keys(self, url=f"http://127.0.0.1:{server.server_address[1]}", client_id="id", client_secret="word"))
+
+    def click(self, body, **headers):
+        answer, text = self.call("POST", "/api/week", json.dumps(body), {"Content-Type": "application/json", **headers})
+        return answer.status, text
+
+    def test_a_click_changes_the_task_and_the_page_knows(self):
+        status, text = self.click({"do": "finish", "id": "t1", "extra": "z"})
+        self.assertEqual((status, json.loads(text)["change"]), (200, 7))
+        self.assertEqual(self.seen, [("/api/week/change", {"do": "finish", "id": "t1"}, "id")])
+        now = json.loads(self.call("GET", "/api/status")[1])["week"]
+        self.assertEqual((now["tasks"][0]["id"], now["change"]), ("t1", None))
+
+    def test_only_this_page_and_only_known_changes(self):
+        self.assertEqual(self.click({"do": "finish", "id": "t1"}, Host="evil.example")[0], 403)
+        self.assertEqual(self.click({"do": "finish", "id": "t1"}, **{"Content-Type": "text/plain"})[0], 415)
+        for bad in ({"do": "remove", "id": "t1"}, [], "x", {}):
+            self.assertEqual(self.click(bad)[0], 422)
+        self.assertEqual(self.click({"do": "finish", "id": "x" * 5000})[0], 413)
+        self.assertEqual(self.seen, [])
+        self.assertEqual(self.click({"do": "finish", "id": "t1"}, Host="home.home.lan")[0], 200)
+
+    def test_what_setlist_refuses(self):
+        for says, want in ((409, 409), (403, 502), (302, 502)):
+            self.status = says
+            self.assertEqual(self.click({"do": "finish", "id": "t1"})[0], want)
+        self.lab.setlist = h.Setlist("/nowhere")
+        self.assertEqual(self.click({"do": "finish", "id": "t1"})[0], 503)
 
 
 class SecurityTab(Case):
