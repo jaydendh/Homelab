@@ -67,6 +67,7 @@ FILES = {
                                                                                     "hull-map", "eclipse-map", "hole-map", "comet-map", "dawn-map")},
     "/vendor/LICENSES.txt": ("vendor", "LICENSES.txt", "text/plain; charset=utf-8"),
 }
+OWN_NAMES = (".home.lan", ".lab.crimsonbadger.org", "127.0.0.1", "localhost")
 HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
@@ -99,9 +100,11 @@ OPEN = _opener()
 OPEN_ANY = _opener(verify=False)
 
 
-def ask(url, headers=None, timeout=8):
-    """The JSON behind an address. Raises OSError or ValueError."""
-    request = urllib.request.Request(url, headers={"User-Agent": "homepage", "Accept": "application/json", **(headers or {})})
+def ask(url, headers=None, timeout=8, body=None):
+    """The JSON behind an address. With a body it is sent there. Raises OSError or ValueError."""
+    more = {} if body is None else {"Content-Type": "application/json"}
+    request = urllib.request.Request(url, None if body is None else json.dumps(body).encode(),
+                                     {"User-Agent": "homepage", "Accept": "application/json", **more, **(headers or {})})
     with OPEN.open(request, timeout=timeout) as answer:
         body = answer.read(ANSWER_LIMIT + 1)
     if len(body) > ANSWER_LIMIT:
@@ -151,6 +154,9 @@ class Part:
             return
         if self.error and self.at:
             log.info("%s: answers again", self.name)
+        self.put(value)
+
+    def put(self, value):
         self.value, self.at, self.error = value, self.clock(), None
 
     def now(self):
@@ -520,7 +526,7 @@ def read_roadmap(base):
 
 
 class Setlist:
-    """This week's tasks from Setlist, my task app. It is behind Cloudflare, and this key can only read them."""
+    """This week's tasks from Setlist, my task app. It is behind Cloudflare, and this key can only see them, tick them and take on more."""
 
     def __init__(self, folder):
         self.folder = Path(folder)
@@ -534,15 +540,26 @@ class Setlist:
     def ready(self):
         return all(self.key(k) for k in ("url", "client-id", "client-secret"))
 
-    def read(self):
-        if not self.ready():
-            return None
+    def ask(self, path, body=None):
         url = urllib.parse.urlsplit(self.key("url"))
         if url.scheme != "https" and url.hostname != "127.0.0.1":
             raise ValueError("the key never travels in the open")
-        w = ask(f"{url.scheme}://{url.netloc}/api/week", {"CF-Access-Client-Id": self.key("client-id"), "CF-Access-Client-Secret": self.key("client-secret")}, 10)
+        w = ask(f"{url.scheme}://{url.netloc}{path}", {"CF-Access-Client-Id": self.key("client-id"), "CF-Access-Client-Secret": self.key("client-secret")}, 10 if body is None else 25, body)
         return {"today": str(w["today"]), "monday": str(w["monday"]), "due": int(w["due"]), "link": f"{url.scheme}://{url.netloc}/#week",
-                "tasks": [{"title": str(t["title"]), "area": str(t["area"]), "done": t["done"] is True, "status": str(t["status"]), "pinned": t["pinned"] is True, "due": t["due"] and str(t["due"])} for t in w["tasks"][:100]]}
+                "change": w.get("change"), "room": int(w.get("room") or 0),
+                "ideas": [{k: str(i[k]) for k in ("id", "title", "area", "why")} for i in w.get("ideas", [])[:10]],
+                "tasks": [{"id": str(t.get("id") or ""), "title": str(t["title"]), "area": str(t["area"]), "done": t["done"] is True, "status": str(t["status"]), "pinned": t["pinned"] is True, "due": t["due"] and str(t["due"])} for t in w["tasks"][:100]]}
+
+    def read(self):
+        return self.ask("/api/week") if self.ready() else None
+
+    def change(self, wish):
+        """Finish, reopen or take on a task, or undo that. Setlist decides what is allowed. The new week, or ValueError."""
+        if not isinstance(wish, dict) or wish.get("do") not in ("finish", "reopen", "take", "undo"):
+            raise ValueError("not a change")
+        if not self.ready():
+            raise ConnectionError("Setlist is not connected")
+        return self.ask("/api/week/change", {k: wish[k] for k in ("do", "id", "change") if k in wish})
 
 
 class Security:
@@ -1075,6 +1092,27 @@ def handler(lab, files):
                 return self.send(503, b"the security hub does not answer", Connection="close")
             self.send(status, answer, "application/json", Cache_Control="no-store", Connection="close", **({"Set_Cookie": cookie} if cookie else {}))
 
+        def week(self):
+            """A click in the small Setlist. The page has no login, so Setlist's key is what limits it."""
+            if not (self.headers.get("Host") or "").partition(":")[0].endswith(OWN_NAMES):
+                return self.send(403, b"not this page", Connection="close")  # another website with this address behind its name
+            if self.headers.get("Content-Type", "").partition(";")[0].strip().lower() != "application/json":
+                return self.send(415, b"JSON only", Connection="close")
+            size = self.headers.get("Content-Length", "")
+            if not size.isdecimal() or int(size) > LOOK_LIMIT:
+                return self.send(413, b"too large", Connection="close")
+            try:
+                week = lab.setlist.change(json.loads(self.rfile.read(int(size))))
+            except urllib.error.HTTPError as err:
+                err.close()
+                return self.send(409 if err.code == 409 else 502, b"Setlist did not do it", Connection="close")
+            except (ValueError, RecursionError, KeyError, TypeError):
+                return self.send(422, b"not a change", Connection="close")
+            except (OSError, http.client.HTTPException):
+                return self.send(503, b"Setlist does not answer", Connection="close")
+            lab.parts["week"].put({**week, "change": None})
+            self.json(week)
+
         def take(self, limit, keep, word):
             """Reads a JSON body and gives it to `keep`, which refuses it with a ValueError."""
             # Another website can't send this type without a permission this server never gives.
@@ -1105,6 +1143,8 @@ def handler(lab, files):
                     return self.send(413, b"too large", Connection="close")
                 with lab.security.few:
                     return self.security("POST", body=self.rfile.read(int(size)))
+            if self.path == "/api/week":
+                return self.week()
             if self.path != "/api/screen":
                 return self.send(404, b"not found", Connection="close")
             try:
