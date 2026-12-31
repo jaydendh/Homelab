@@ -457,7 +457,7 @@ test("update-files: the files again, the resolver step, the syntax check before 
   const r = w.run(["update-files"], ""); // no input at all: it asks for nothing
   assert.equal(r.status, 0, r.out);
   const pushed = w.calls().filter((c) => c[0] === "pct" && c[1] === "push").map((c) => c[4]);
-  assert.deepEqual(pushed.sort(), ["/etc/nftables.conf", "/etc/opencode/office.js", "/etc/opencode/opencode.json", "/etc/profile.d/code-workspace.sh", "/etc/systemd/system/code-gate.service", "/etc/systemd/system/code-server.service", "/usr/local/lib/code-gate/gate.mjs"]);
+  assert.deepEqual(pushed.sort(), ["/etc/nftables.conf.new", "/etc/opencode/office.js", "/etc/opencode/opencode.json", "/etc/profile.d/code-workspace.sh", "/etc/systemd/system/code-gate.service", "/etc/systemd/system/code-server.service", "/usr/local/lib/code-gate/gate.mjs"]);
   const script = w.calls().map((c) => c.join(" ")).join("\n");
   assert.ok(script.includes("touch /etc/.pve-ignore.resolv.conf"));
   const i = script.indexOf("nft -c -f /etc/nftables.conf");
@@ -540,8 +540,8 @@ test("set-addresses: an option that is left out keeps the value that is there", 
   assert.equal(body(envWrites(w)[0]), "GATE_AI_URL=http://old-ai:8080\nGATE_OFFICE_URL=https://new-office.example\n");
   w.done();
   w = ours({ FAKE_ENV_FILE: "GATE_AI_URL=http://old-ai:8080\nGATE_OFFICE_URL=http://old-office\n" });
-  r = w.run(["set-addresses", "--ai-url", "http://other-ai:9000"], "");
-  assert.equal(body(envWrites(w)[0]), "GATE_AI_URL=http://other-ai:9000\nGATE_OFFICE_URL=http://old-office\n");
+  r = w.run(["set-addresses", "--ai-url", "http://other-ai:8080"], "");
+  assert.equal(body(envWrites(w)[0]), "GATE_AI_URL=http://other-ai:8080\nGATE_OFFICE_URL=http://old-office\n");
   w.done();
   // only one set: only that line is written (the other one stays the default in gate.mjs)
   w = ours();
@@ -561,7 +561,7 @@ test("set-addresses: a damaged line in the old file is not carried over", () => 
 test("set-addresses: odd addresses are refused before anything is written or restarted", () => {
   const bad = [
     "ftp://host", "http://", "host", "http://host/", "http://host/path", "http://user@host", "http://user:pw@host:80", "http://host:",
-    "http://host:0", "http://host:99999", "http://host:08080", "https://host?x=1", "http://host#a", "http://ho st", "http://host;id", "http://host$(id)",
+    "http://host:0", "http://host:99999", "http://host:08080", "http://host:1", "http://host:22", "http://host:7070", "http://host:8081", "https://host:65535", "http://host:81", "http://host:4430", "http://host:80800", "https://host?x=1", "http://host#a", "http://ho st", "http://host;id", "http://host$(id)",
     "http://[::1]:80", "http://-host", "http://host-", "http://host\\evil", "javascript:alert(1)", "http://host:80:80", "", " http://host",
   ];
   for (const u of bad) {
@@ -582,7 +582,7 @@ test("set-addresses: odd addresses are refused before anything is written or res
 });
 
 test("set-addresses: good forms are accepted (http or https, a host name or an IPv4 address, an optional port)", () => {
-  for (const u of ["http://ai-box", "https://ai.example.org", "http://192.0.2.5:8080", "http://host:1", "http://host:65535", "https://a.b-c.d:443"]) {
+  for (const u of ["http://ai-box", "https://ai.example.org", "http://192.0.2.5:8080", "http://host:80", "https://a.b-c.d:443", "http://host:8080"]) {
     const w = ours();
     const r = w.run(["set-addresses", "--ai-url", u], "");
     assert.equal(r.status, 0, `${u}: ${r.out}`);
@@ -655,4 +655,36 @@ test("the unit reads /etc/code-gate.env if it exists, and the gate may use ports
   const nft = fs.readFileSync(new URL("../files/nftables.conf", import.meta.url), "utf8");
   assert.ok(nft.split("\n").some((l) => /^\s*meta skuid gate tcp dport \{ 80, 443, 8080 \} accept/.test(l)));
   assert.ok(!nft.split("\n").some((l) => /meta skuid coder.*(80|8080)/.test(l) && !/oifname "lo"/.test(l) && !/^\s*#/.test(l)), "coder gets no new port");
+});
+
+test("the firewall file goes in under a temporary name, is checked there, and only then replaces the rules in use (create and update-files)", () => {
+  const order = (log) => {
+    const a = log.indexOf("nft -c -f /etc/nftables.conf.new");
+    const b = log.indexOf("mv /etc/nftables.conf.new /etc/nftables.conf\n");
+    const c = log.indexOf("systemctl restart nftables.service");
+    assert.ok(a > 0 && b > a && c > b, `order: check ${a}, move ${b}, restart ${c}`);
+    assert.ok(!/nft -c -f \/etc\/nftables\.conf\s/.test(log.replace(/\/etc\/nftables\.conf\.new/g, "")), "only the new file is checked");
+  };
+  let w = world();
+  assert.equal(w.run([], ANSWERS()).status, 0);
+  let log = fs.readFileSync(path.join(w.state, "argv.log"), "utf8");
+  order(log);
+  const pushes = w.calls().filter((c) => c[0] === "pct" && c[1] === "push").map((c) => c[4]);
+  assert.ok(pushes.includes("/etc/nftables.conf.new") && !pushes.includes("/etc/nftables.conf"));
+  w.done();
+  w = ours();
+  assert.equal(w.run(["update-files"], "").status, 0);
+  order(fs.readFileSync(path.join(w.state, "argv.log"), "utf8"));
+  w.done();
+});
+
+test("a firewall file that fails the check is not moved into place", () => {
+  const w = ours({ FAKE_FAIL_ON: "nft -c -f" });
+  const r = w.run(["update-files"], "");
+  assert.notEqual(r.status, 0);
+  // the check and the move are one script with set -e: the check is first, so the move is never reached
+  const log = fs.readFileSync(path.join(w.state, "argv.log"), "utf8");
+  assert.ok(log.indexOf("nft -c -f /etc/nftables.conf.new") < log.indexOf("mv /etc/nftables.conf.new"));
+  assert.match(r.out, /It failed at this step: Starting the firewall and the services/);
+  w.done();
 });

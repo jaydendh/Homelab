@@ -1,6 +1,6 @@
 # 📊 Roadmap progress dashboard on k3s
 
-> A small program that counts the finished and open tasks in my private roadmap on GitHub and shows my progress as a dashboard, in the Progress tab of my homepage.
+> A small program that counts the finished and open tasks in my private roadmap on GitHub and shows my progress as a dashboard. My homepage shows the totals and links to it.
 
 This project is part of my [Homelab](../../../README.md). My roadmap is a private GitHub repository with one Markdown file per area. Each file has a task list under headings. This program counts the ticked and unticked tasks, also over the last 12 weeks, and serves a dashboard page with the numbers: how far I am, how it moved over time, and where. It is managed by [Argo CD](../../argocd/README.md), which deploys any change pushed to this folder.
 
@@ -15,7 +15,7 @@ This project is part of my [Homelab](../../../README.md). My roadmap is a privat
 | **Image** | `python:3.15.3-alpine3.25`. The program and the page are mounted from a ConfigMap, so no image to build |
 | **Deployed by** | Argo CD, automated sync from this folder on `main` |
 | **Address** | `https://progress.lab.crimsonbadger.org`, for anyone on my lab network or tailnet |
-| **Used by** | The Progress tab of the [homepage](../homepage/README.md), which shows this page in a frame |
+| **Used by** | The [homepage](../homepage/README.md), which reads the totals and the weeks from `/dashboard.json` and links to this page |
 | **Needs** | A Secret that is not in Git, with the roadmap's name and a read-only GitHub key |
 | **Time zone** | The variable `TIMEZONE` in [deployment.yaml](deployment.yaml): `America/Chicago` |
 
@@ -73,7 +73,7 @@ If a check fails, the last complete numbers stay. They are never mixed with a ha
 
 ```mermaid
 flowchart TD
-    B["My browser<br/>Progress tab of the homepage"] -->|"https://progress.lab.crimsonbadger.org"| T["Traefik<br/>Ingress"]
+    B["My browser"] -->|"https://progress.lab.crimsonbadger.org"| T["Traefik<br/>Ingress"]
     T --> S["Service roadmap-progress<br/>ClusterIP, port 80"]
     S --> P["Pod roadmap-progress<br/>runs progress.py"]
     P -->|"HTTPS, every 10 minutes, no redirects"| G["api.github.com<br/>my private roadmap"]
@@ -81,7 +81,7 @@ flowchart TD
     K["Secret roadmap-progress<br/>not in Git"] -->|"mounted at /secret"| P
 ```
 
-The homepage only holds the frame. My browser loads the page and its numbers straight from this program, through Traefik.
+My browser loads the page and its numbers straight from this program, through Traefik. The homepage asks for the numbers inside the cluster.
 
 | Object | File | Question it answers |
 |---|---|---|

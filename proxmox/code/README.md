@@ -55,7 +55,7 @@ The gate knows four routes and nothing else (everything else is a `404`): `POST 
 | User | Can reach | Can't reach |
 |---|---|---|
 | **`coder`** (editor, terminal, agents) | The gate on `127.0.0.1:7070`. Name lookups, through the local resolver only. The internet on TCP 443 and 22, **public IPv4 addresses only**. Its own servers on loopback (ports 1024 and up) | Every private, shared (`100.64.0.0/10`), link-local and multicast IPv4 address, and **all IPv6** except loopback: not Proxmox, not OPNsense, not the cluster, not the chat page directly, no DNS server of its own choice. The key files |
-| **`gate`** | Name lookups and TCP 443 (the chat page and the office are in the lab, behind Traefik) | Everything else |
+| **`gate`** | Name lookups and TCP 80, 443 and 8080 (the chat page and the office are in the lab, behind Traefik, or at a plain http address, see `set-addresses`) | Everything else |
 | **root, `_apt`, the resolver** | What updates need: names, TCP 80 and 443 | Everything else |
 | **Anybody, from outside** | TCP 8080 (the editor), ping, and DHCP answers | Everything else. There is no SSH server |
 
@@ -82,7 +82,9 @@ You can also leave the key for later: the script accepts an empty key and `setup
 
 ### 2. The context size, in the `ai` container
 
-Ollama's default context depends on the GPU's memory, and a coding agent needs a lot more (OpenCode is told 64,000 tokens in [files/opencode.json](files/opencode.json)). In the `ai` container on megatron:
+Nothing has to be done here. On the 24 GB card Ollama gives `gemma4:26b` a context of **32768** tokens by default, and `ollama ps` shows `100% GPU` with about 19.7 GB used in total. [files/opencode.json](files/opencode.json) tells OpenCode 32000, a little less, and that works.
+
+Raising it is optional. Ollama suggests 64,000 for coding agents, but a bigger context needs more of the card's memory, and the card is shared with Jellyfin. To try it, in the `ai` container on megatron:
 
 ```bash
 pct enter 103
@@ -100,7 +102,7 @@ Environment="OLLAMA_CONTEXT_LENGTH=64000"
 systemctl restart ollama
 ```
 
-While the agent is working, run `ollama ps`. It must show `CONTEXT 64000` and `100% GPU`. If it shows less, or part of the model is on the CPU, lower both `OLLAMA_CONTEXT_LENGTH` and `limit.context` in [files/opencode.json](files/opencode.json) to the same smaller number. A model on the CPU is far too slow for an agent.
+While the agent is working, run `ollama ps`. It must still say `100% GPU` and the new `CONTEXT`. Only then raise `limit.context` in [files/opencode.json](files/opencode.json) to the same number (a little less is fine) and run `bash setup.sh update-files`. If part of the model moves to the CPU, go back: a model on the CPU is far too slow for an agent.
 
 ### 3. Get the folder onto megatron
 
@@ -144,7 +146,9 @@ What it does, in order:
 
 1. In OPNsense, give the container a **DHCP reservation**, so its address never changes (the EndpointSlice holds it).
 2. Make the EndpointSlice `code-megatron` with that address: [kubernetes/apps/code](../../kubernetes/apps/code/README.md).
-3. Open `https://code.lab.crimsonbadger.org` and sign in with the password.
+3. Open `https://code.lab.crimsonbadger.org` (or `http://code.home.lan`, which is the name that resolves while the lab names are not finished) and sign in with the password. Over plain `http` the password crosses the lab network unencrypted, and some editor features, such as the clipboard, may not work.
+
+**The lab's `https` names must work first.** `*.lab.crimsonbadger.org` needs a record in the lab's DNS and a certificate from Traefik that browsers and the container trust. Until both are there, the page opens by `code.home.lan` only, and the gate can't reach the chat page and the office by their `https` names: the two checks about that fail until you run `set-addresses` (see below). On a container made by an earlier version of this folder, run `bash setup.sh update-files` **before** `set-addresses`: it brings the firewall rules and the unit that `set-addresses` needs.
 
 After `pct reboot 104`, the container and the page should come back by themselves. Try it once.
 
@@ -188,7 +192,7 @@ It accepts only `http://` or `https://`, a host name or address and an optional 
 - **The office.** `http://office.home.lan` works, but the token then crosses the lab network **unencrypted**. It only allows sending events and the team list (see the [office README](../../kubernetes/apps/agent-office/README.md)), so that is the whole damage if someone reads it.
 - **Going back.** When DNS and the certificate work, run `set-addresses` again with the `https://` names, or delete `/etc/code-gate.env` in the container and restart `code-gate`. The built-in defaults then apply.
 
-The firewall lets the gate use TCP 80, 443 and 8080 for this. `coder` gets no new port. The checks have two lines that tell you when the gate can't reach either page (they need no key), with a hint to run `set-addresses`.
+The address must use port 80, 443 or 8080 (or none): those are the ports the gate's firewall allows, and `set-addresses` refuses any other. On a container made by an earlier version of this folder, run `bash setup.sh update-files` first. `coder` gets no new port. The checks have two lines that tell you when the gate can't reach either page (they need no key), with a hint to run `set-addresses`.
 
 ### Change a secret
 
@@ -211,9 +215,9 @@ They work on an existing container that carries the script's marker (`/etc/code-
 - **OpenCode's asking is a convenience, not a wall.** It asks before commands, web pages and edits of its own settings. A command I approve can still change files, and a new agent file can set its own permissions. The settings are in `/etc/opencode`, owned by root (OpenCode's managed settings folder), so a project's own file can't turn the questions off. **The walls are the users, the firewall and the container.** `reviewer` is offered only read tools.
 - **The gate holds the secrets, but the agents can use them.** An agent can send model requests and office events, as `coder`, through the gate. That is the point. What it can't do is take the key away.
 - **No sudo, no cluster login, no GitHub login.** Private repositories come through the gate later.
-- **The model's coding quality is not tested yet.** OpenCode was tested against a fake model, not the real one. If `gemma4:26b` is too weak, try another model that fits the card.
+- **The model's coding quality is only lightly tested.** Two small tasks went well (below), and I found one gap in the first by reading the code. Its `reviewer` mostly described the code, so read what the agents write. If `gemma4:26b` is too weak, try another model that fits the card.
 - **No backup of the container yet.** The projects are in `/home/coder/projects`. Push what matters somewhere safe.
-- **What is proven, and what is not.** The script has run for real on `megatron` (Proxmox VE 9.2.2): the container was made, and the checks passed (14 of 14 at the first run). Then `update-files` and a reboot (`pct reboot 104`) each ran with 19 of 19 checks passing, and `set-addresses` with 21 of 21, so the gate reaches the chat page and the office. That proves `pct create`, `pct push` and the stdin secrets, the packages and downloads, the users, the firewall with `meta skuid` in an unprivileged container, both units with their hardening, the gate and the editor answering, and that the container, the firewall before the services and `/etc/resolv.conf` survive a restart. **Not proven yet:** a real answer from `gemma4:26b` through the gate (before the key is set the gate answers `503`); the agents showing up in the real office; the lab names `*.lab.crimsonbadger.org` themselves (they did not resolve in the lab's DNS and Traefik served a self-signed certificate when this was tried, so the gate can't use the defaults yet). The rest was tested only against fake commands and fake servers on another machine. It checks first, never destroys anything, and prints the cleanup command instead.
+- **What is proven, and what is not.** The script has run for real on `megatron` (Proxmox VE 9.2.2): the container was made, and the checks passed (14 of 14 at the first run). Then `update-files` and a reboot (`pct reboot 104`) each ran with 19 of 19 checks passing, `set-addresses` with 21 of 21, and `update-files` with the firewall file checked under a temporary name with 22 of 22. That proves `pct create`, `pct push` and the stdin secrets, the packages and downloads, the users, the firewall with `meta skuid` in an unprivileged container, both units with their hardening, the gate and the editor answering, and that the container, the firewall before the services and `/etc/resolv.conf` survive a restart. **The real model works through the gate:** `gemma4:26b` wrote a duplicate-file finder with passing tests in 73 seconds, then fixed a problem it was told about and called the `reviewer` subagent. **Not proven yet:** the agents showing up in the real agent office; the warm-up as corrected in this version (the first real run could not find `opencode` because `pct exec` has a short PATH); and the lab names `*.lab.crimsonbadger.org` themselves (they did not resolve in the lab's DNS and Traefik served a self-signed certificate when this was tried, so the gate can't use the defaults yet). The rest was tested only against fake commands and fake servers on another machine.
 - **The hardening options of the units can still differ between hosts.** If a unit fails with status `226/NAMESPACE` or `218/CAPABILITIES`, see Troubleshooting.
 - **The Open WebUI key sits in a file on the container's disk**, so a backup of the container holds it.
 
@@ -249,7 +253,7 @@ Start with `bash setup.sh check`.
 | The checks say the gate can't reach the chat page or the office (`000`) | The lab names don't resolve or the certificate isn't trusted: use `bash setup.sh set-addresses` (see above) |
 | OpenCode: `401` or `403` | The key is wrong, API keys are off in Open WebUI, the account has no API Keys permission, or the model isn't shared with the account (step 1) |
 | OpenCode: `502` from the gate | The gate can't reach the chat page: check `ai`, its EndpointSlice, and `journalctl -u code-gate` |
-| The agent is very slow, or forgets what it did | `ollama ps` shows less than `CONTEXT 64000` or less than `100% GPU` (step 2) |
+| The agent is very slow, or forgets what it did | `ollama ps` shows less than `100% GPU`, or a context smaller than `limit.context` in `opencode.json` (step 2) |
 | The agents are not in the office | `bash setup.sh set-office-token`. The office must be up too |
 | A name lookup fails for `coder` | `coder` may only ask the local resolver at `127.0.0.53`. `cat /etc/resolv.conf` in the container must say `nameserver 127.0.0.53` (the script makes it so and creates `/etc/.pve-ignore.resolv.conf`, which tells Proxmox not to rewrite the file at each start. If it is wrong anyway, run `bash setup.sh update-files`) |
 | A tool can't reach a lab address | By design. Private addresses are refused for `coder` |
@@ -271,4 +275,4 @@ pct stop 104
 pct destroy 104 --purge
 ```
 
-Then in Git, in one pull request: delete the folder `proxmox/code`, the folder `kubernetes/apps/code`, the `Code` card in [kubernetes/apps/homepage/configmap.yaml](../../kubernetes/apps/homepage/configmap.yaml), and the lines about it in the READMEs of [proxmox](../README.md), [network](../../network/README.md), [hardware](../../hardware/README.md), the [top README](../../README.md), the [agent office](../../kubernetes/apps/agent-office/README.md) and the homepage. After merging, delete the namespace `code` (`kubectl delete namespace code`, which takes the EndpointSlice with it). In Open WebUI, delete the API key of the account. Delete the DHCP reservation in OPNsense.
+Then in Git, in one pull request: delete the folder `proxmox/code`, the folder `kubernetes/apps/code`, the `code` entry, the two `code` agents and `code/claude` in [kubernetes/apps/homepage/site.json](../../kubernetes/apps/homepage/site.json), and the lines about it in the READMEs of [proxmox](../README.md), [network](../../network/README.md), [hardware](../../hardware/README.md), the [top README](../../README.md), the [agent office](../../kubernetes/apps/agent-office/README.md) and the homepage. After merging, delete the namespace `code` (`kubectl delete namespace code`, which takes the EndpointSlice with it). In Open WebUI, delete the API key of the account. Delete the DHCP reservation in OPNsense.

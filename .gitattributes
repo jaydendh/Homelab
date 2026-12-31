@@ -1,3 +1,6 @@
 *.sh text eol=lf
 images/agent-office/app/** text eol=lf
 images/agent-office/app/**/*.webp binary
+kubernetes/apps/homepage/** text eol=lf
+kubernetes/apps/homepage/vendor/** -text
+kubernetes/apps/homepage/scenes/*.webp binary

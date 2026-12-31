@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Homelab</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#050607">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231a1a1b'/%3E%3Ccircle cx='9' cy='16' r='4' fill='%2386e29b'/%3E%3Ccircle cx='23' cy='9' r='4' fill='%23f1e26a'/%3E%3Ccircle cx='23' cy='23' r='4' fill='%237aa7ff'/%3E%3C/svg%3E">
+<link rel="preload" href="/vendor/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/page/home.css">
+<script type="module" src="/page/home.js"></script>
+</head>
+<body>
+<div id="scene" aria-hidden="true"><div></div></div>
+<div class="tabs"><div class="wrap"><a class="word" href="#overview">Homelab</a><nav aria-label="Pages"><a href="#overview">Overview</a><a href="#dashboard">Dashboard</a><a href="#media">Media</a><a href="#updates">Updates</a><a href="#ai">AI</a><a href="#security">Security</a><a href="#setlist">Setlist</a><a href="#office">Agent office</a><a href="#trading">Trading bot</a><a href="#shorts">YouTube Shorts</a></nav><p id="stale" role="status"></p></div></div>
+
+<main id="overview" class="view">
+<div class="wrap">
+<header><h1 id="headline">Asking the lab</h1><p class="when"><b id="clock"></b><span id="date"></span></p><div class="nums" id="health1"></div></header>
+<div class="canvas">
+<div class="stack3">
+<section class="node"><h2>OPNsense<span id="fw"></span></h2><p class="run">The firewall in front of the cluster and the Proxmox node</p></section>
+<section class="node"><h2>Needs a look</h2><div id="issues"></div></section>
+<section class="node"><h2>Latest changes</h2><ul id="changes"></ul></section>
+</div>
+<div class="stack3">
+<a class="node" href="#dashboard" id="k3s"><h2>k3s cluster<span></span></h2><div class="bars"></div><p class="run">Runs the media apps, the agents, Grafana and Argo CD</p></a>
+<a class="node" href="#dashboard" id="vps"><h2>VPS<span></span></h2><div class="bars"></div><p class="run">Runs Setlist</p></a>
+<a class="node" href="#dashboard" id="pve"><h2>Proxmox node<span></span></h2><div class="bars"></div><p class="run">Runs TrueNAS, Jellyfin and the AI chat</p></a>
+<section class="node" id="road"><h2>Roadmap</h2><div id="roadmap"></div></section>
+</div>
+<div class="stack3">
+<a class="node" href="#office" id="vil"><h2>Agent office<span class="wait" id="ovw" hidden></span></h2><div class="shot"><canvas id="mini" width="720" height="432"></canvas></div><p><b id="ovt"></b><span id="ovs"></span></p></a>
+<section class="node media" id="med"><h2>Media</h2><div id="playing"></div></section>
+</div>
+</div>
+</div>
+<section class="serv"><div class="wrap"><div class="head"><h2>Services</h2><input id="q" type="search" placeholder="Find a service" aria-label="Find a service" autocomplete="off"></div><div class="groups"></div><p class="none" hidden>No service matches that.</p></div></section>
+</main>
+
+<main id="dashboard" class="view" hidden><div class="wrap">
+<header><h1>Dashboard</h1><div class="seg" id="range" role="group" aria-label="Time range"><button data-range="15m" aria-pressed="false">15 min</button><button data-range="1h" aria-pressed="true">Hour</button><button data-range="6h" aria-pressed="false">6 hours</button><button data-range="24h" aria-pressed="false">Day</button><button data-range="7d" aria-pressed="false">Week</button></div></header>
+<p class="note" id="nograph" role="status" hidden>Prometheus does not answer, so the graphs are old or missing.</p>
+
+<div class="place"><h2>k3s cluster</h2><p id="grafana"></p></div>
+<div class="grid"><section class="p w12"><h2>Health</h2><div class="nums" id="health2"></div><div id="trouble"></div></section>
+<section class="p w12"><div class="head"><h2>Every pod<small id="podcount"></small></h2><div class="seg" id="paint" role="group" aria-label="Colour the pods by"><button data-by="memory" aria-pressed="true">Memory</button><button data-by="cpu" aria-pressed="false">Processor</button><button data-by="restarts" aria-pressed="false">Restarts</button></div></div>
+<div class="atoms"><div id="map"></div><div id="pod"></div></div></section>
+<section class="p w6"><h2>Memory by namespace</h2><div class="chart" id="nsmemory"></div></section>
+<section class="p w6"><h2>Processor cores by namespace</h2><div class="chart" id="nscpu"></div></section>
+<section class="p w12"><div class="chips" role="group" aria-label="Machine to look at"></div><div class="inside" data-place="k3s"></div></section></div>
+
+<div class="place"><h2>Proxmox node</h2><p>megatron, Ryzen 5 5500F with an RTX 3090</p></div>
+<div class="grid"><section class="p w12"><div class="inside" data-place="proxmox"></div></section><section class="p w12"><h2>Machines on it</h2><ul id="guests"></ul></section></div>
+
+<div class="place"><h2>VPS</h2><p>Netcup server, runs Setlist</p></div>
+<div class="grid"><section class="p w12"><div class="inside" data-place="vps"></div></section><section class="p w12"><h2>What it serves</h2><ul id="serves"></ul></section></div>
+</div></main>
+
+<main id="media" class="view" hidden><div class="wrap">
+<header><h1>Media</h1><div id="reel" hidden></div></header>
+<div id="shelf"></div>
+</div></main>
+
+<main id="updates" class="view" hidden><div class="wrap">
+<header><h1>Updates</h1></header>
+<div id="versions"></div>
+</div></main>
+
+<main id="ai" class="view" hidden><div class="wrap">
+<header><h1>AI</h1><p class="when" id="aihead"></p></header>
+<div id="brain"></div>
+<section class="p" id="gpus" hidden><div class="head"><h2>Over time</h2><div class="seg" role="group" aria-label="Time range"><button data-span="1h" aria-pressed="true">Hour</button><button data-span="6h" aria-pressed="false">6 hours</button><button data-span="24h" aria-pressed="false">Day</button><button data-span="7d" aria-pressed="false">Week</button></div></div><div class="deep"><section><h4>How busy the card is</h4><div class="chart" id="gbusy"></div></section><section><h4>Memory of the card</h4><div class="chart" id="gmem"></div></section><section><h4>Temperature</h4><div class="chart" id="gtemp"></div></section><section><h4>Power</h4><div class="chart" id="gpow"></div></section></div></section>
+<div id="brain2"></div>
+</div></main>
+
+<main id="security" class="view" hidden><div class="wrap">
+<header><h1>Security</h1><div class="acts" id="secacts" hidden><p class="when" id="secnow" role="status"></p><button class="btn" id="scan">Check everything now</button><button class="btn q" id="signout">Sign out</button></div></header>
+<p class="note" id="secnote" role="status" hidden></p>
+<form class="p gate" id="gate" hidden><h2>Sign in</h2><p>This page lists the weak spots of the whole lab, so it has a password of its own.</p><label for="word">Password</label><div class="ask"><input id="word" type="password" autocomplete="current-password" required><button class="btn on">Sign in</button></div><p class="bad" id="gatebad" role="alert"></p></form>
+<div id="sec" hidden>
+<div class="grid"><section class="p w12 secsum"><div id="sums"></div><div id="report"></div></section></div>
+<div class="sides"><div class="sidemain">
+<section class="p"><div class="head"><h2>Findings<small id="fcount"></small></h2><div class="seg" id="fstate" role="group" aria-label="Which findings"><button data-state="open" aria-pressed="true">To review</button><button data-state="working" aria-pressed="false">Working on it</button><button data-state="accepted" aria-pressed="false">Accepted</button><button data-state="gone" aria-pressed="false">Fixed</button></div></div>
+<div class="tags" id="fsource" role="group" aria-label="Where"></div><div id="findings"></div></section>
+<section class="p"><div class="head"><h2>SOC alerts<small id="acount"></small></h2><p class="sub" id="discord"></p></div><div id="alerts"></div></section>
+<section class="p"><h2>What is checked</h2><ul id="cover"></ul></section>
+</div>
+<section class="p chatbox" aria-label="Chat with the agents"><h2>Talk to the agents</h2><div class="tags" id="who" role="group" aria-label="Who to talk to"></div><p class="sub" id="roomjob"></p><ol id="msgs" tabindex="0" aria-label="Messages" aria-live="polite"></ol><form id="say"><textarea id="words" rows="2" maxlength="2000" aria-label="Your message" placeholder="What should I fix first?"></textarea><button class="btn on">Send</button></form><p class="sub" id="aistate"></p></section>
+</div></div>
+</div></main>
+
+<main id="setlist" class="view" hidden><div class="wrap">
+<header><h1>This week</h1><p class="when" id="weekdays"></p></header>
+<div id="weeknote" role="status"></div>
+<div id="week"></div>
+</div></main>
+
+<main id="trading" class="view soon" hidden><div class="wrap">
+<header><h1>Trading bot</h1></header>
+<div><p>Coming soon</p><small>What the bot does and how it is doing will show up here.</small></div>
+</div></main>
+
+<main id="shorts" class="view soon" hidden><div class="wrap">
+<header><h1>YouTube Shorts</h1></header>
+<div><p>Coming soon</p><small>The videos and how they are doing will show up here.</small></div>
+</div></main>
+
+<main id="office" class="view" hidden><div class="wrap">
+<header><h1>Agent office</h1><p class="when" id="count"></p></header>
+<p class="note" id="offline" role="status" hidden></p>
+<div class="floor"><div class="stagebox"><div class="stage" id="stage"><canvas id="cv" role="img" aria-label="3D front view of the office building: lounge and printer room, server room and meeting room, an office for each agent and a roof terrace"></canvas><p id="load" role="status">Opening the office</p></div>
+<div class="camb"><button class="btn" data-cam="all">Whole office</button><button class="btn" data-cam="out" aria-label="Zoom out">&minus;</button><button class="btn" data-cam="in" aria-label="Zoom in">+</button></div><div id="lift" role="group" aria-label="Floors"></div></div>
+<section class="p det" id="det"></section></div>
+<section class="p roster"><h2>Who is here<span id="room"></span></h2><div id="ros"></div></section>
+</div></main>
+<dialog id="laptop" aria-labelledby="lapname"><div class="lap"><div class="lid"><div class="top"><div><h2 id="lapname"></h2><p class="job"></p></div><p class="at"></p><button class="btn q shut">Close</button></div><ol class="tty" tabindex="0" aria-label="What this agent ran, newest last"></ol></div><div class="deck" aria-hidden="true"></div></div></dialog>
+<noscript><p class="wrap">This page needs JavaScript.</p></noscript>
+</body>
+</html>

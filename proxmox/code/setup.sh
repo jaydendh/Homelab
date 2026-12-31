@@ -370,7 +370,8 @@ push_files() {
   push gate.mjs /usr/local/lib/code-gate/gate.mjs
   push code-gate.service /etc/systemd/system/code-gate.service
   push code-server.service /etc/systemd/system/code-server.service
-  push nftables.conf /etc/nftables.conf
+  # Under another name first: apply_and_restart checks it with nft before it replaces the rules in use
+  push nftables.conf /etc/nftables.conf.new
   push profile-code.sh /etc/profile.d/code-workspace.sh
 }
 
@@ -388,10 +389,11 @@ apply_and_restart() {
   ct_script <<'EOS'
 chown -R root:root /etc/opencode /usr/local/lib/code-gate
 chmod 0755 /etc/opencode /usr/local/lib/code-gate
-chmod 0644 /etc/opencode/* /usr/local/lib/code-gate/gate.mjs /etc/nftables.conf /etc/systemd/system/code-gate.service /etc/systemd/system/code-server.service
+chmod 0644 /etc/opencode/* /usr/local/lib/code-gate/gate.mjs /etc/nftables.conf.new /etc/systemd/system/code-gate.service /etc/systemd/system/code-server.service
 chmod 0700 /etc/code-gate; chown gate:gate /etc/code-gate
 chmod 0600 /etc/code-server/env
-nft -c -f /etc/nftables.conf
+nft -c -f /etc/nftables.conf.new
+mv /etc/nftables.conf.new /etc/nftables.conf
 systemctl daemon-reload
 systemctl enable nftables.service code-gate.service code-server.service
 systemctl restart nftables.service
@@ -512,9 +514,11 @@ Next steps:
   1. OPNsense: give the container a DHCP reservation, so its address never changes.
   2. From a PC with kubectl: make the EndpointSlice code-megatron with this address
      (commands in kubernetes/apps/code/README.md).
-  3. Open https://code.lab.crimsonbadger.org and sign in with the password.
+  3. Open https://code.lab.crimsonbadger.org (or http://code.home.lan while the lab names do not work)
+     and sign in with the password.
   4. If you left the Open WebUI key or the office token empty: setup.sh set-ai-key, setup.sh set-office-token.
-  5. In the ai container, set OLLAMA_CONTEXT_LENGTH=64000 (see proxmox/code/README.md).
+  5. Context size: Ollama gives gemma4:26b 32768 on the 24 GB card by default, and that works. Raising it
+     (OLLAMA_CONTEXT_LENGTH in the ai container) is optional: see proxmox/code/README.md.
   6. Check it again any time with: setup.sh check
 EOF
 }
@@ -576,10 +580,11 @@ cmd_update_files() {
   run_checks
 }
 
-# http(s)://host[:port], nothing else: no path, no user part, no odd characters
+# http(s)://host[:port], nothing else: no path, no user part, no odd characters, and a port of 80, 443 or 8080
 valid_url() {
   [[ $1 =~ ^https?://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:([0-9]{1,5}))?$ ]] || return 1
-  [ -z "${BASH_REMATCH[3]}" ] || { [ "${BASH_REMATCH[3]}" -ge 1 ] && [ "${BASH_REMATCH[3]}" -le 65535 ] && [[ ${BASH_REMATCH[3]} != 0* ]]; }
+  # The firewall lets the gate use these ports only
+  [ -z "${BASH_REMATCH[3]}" ] || [[ ${BASH_REMATCH[3]} =~ ^(80|443|8080)$ ]]
 }
 
 # Where the gate finds the chat page and the office, until the lab names and their certificate work.
@@ -589,7 +594,7 @@ cmd_set_addresses() {
   [ -n "$AI_URL" ] || [ -n "$OFFICE_URL" ] || die "give at least one of --ai-url and --office-url (http://host or https://host, with an optional :port, no path)."
   local u
   for u in "$AI_URL" "$OFFICE_URL"; do
-    [ -z "$u" ] || valid_url "$u" || die "'$u' is not an address I accept. Use http://host or https://host, with an optional :port, and nothing after it."
+    [ -z "$u" ] || valid_url "$u" || die "'$u' is not an address I accept. Use http://host or https://host, with an optional port (80, 443 or 8080 only, which are the ones the gate's firewall allows), and nothing after it."
   done
   need_our_container
   local current line ai="" office=""

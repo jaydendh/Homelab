@@ -13,7 +13,7 @@
 //   - Nothing secret is logged or answered. The log has the method, the route name and the status.
 // More routes (for example GitHub) go into ROUTES, upstreamsFrom (where it goes), MISSING (what is said when its
 // key is not there) and the tests. If it is a mode the two existing ones do not cover, handle() needs a new branch.
-// The firewall only has to change if the gate must reach something other than TCP 443.
+// The firewall only has to change if the gate must reach something other than TCP 80, 443 and 8080.
 import fs from "node:fs/promises";
 import http from "node:http";
 import https from "node:https";
@@ -24,9 +24,15 @@ const MIB = 1024 * 1024;
 
 // Where each route goes. The addresses can be changed with the environment, for the tests.
 const upstreamsFrom = (env) => ({
-  ai: new URL(env.GATE_AI_URL || "https://ai.lab.crimsonbadger.org"),
-  office: new URL(env.GATE_OFFICE_URL || "https://office.lab.crimsonbadger.org"),
+  ai: upstreamUrl(env.GATE_AI_URL || "https://ai.lab.crimsonbadger.org"),
+  office: upstreamUrl(env.GATE_OFFICE_URL || "https://office.lab.crimsonbadger.org"),
 });
+// An address must be http or https. (The error has a code only: the address itself is never printed.)
+function upstreamUrl(text) {
+  const url = new URL(text);
+  if (url.protocol !== "http:" && url.protocol !== "https:") throw Object.assign(new Error("bad upstream"), { code: "ERR_BAD_UPSTREAM" });
+  return url;
+}
 
 // mode "stream": the body goes through as it comes, both ways (a model answers token by token).
 // mode "json": the body is read whole (small), changed, and sent on with a short time limit.
@@ -245,9 +251,17 @@ export function startGate(options = {}) {
 
 // Started by systemd (or by hand): listen, and stop cleanly on SIGTERM. Not when a test imports this file.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  // Last safety net: one broken request must not take the gate down. Nothing of the error is logged (it could hold a key).
+  let gate;
+  try {
+    gate = await startGate();
+  } catch (error) {
+    // A fixed message and the error code, nothing else (an address or a path could be in the text of the error)
+    console.log(`The gate could not start (${String(error?.code ?? "unknown").replace(/[^A-Z0-9_]/g, "").slice(0, 40) || "unknown"}).`);
+    process.exit(1);
+  }
+  // Last safety net, only once the gate is running: one broken request must not take it down.
+  // Nothing of the error is logged (it could hold a key).
   process.on("uncaughtException", () => console.log("internal error in one request"));
-  const gate = await startGate();
   console.log(`listening on ${gate.server.address().address}:${gate.port}`);
   const stop = () => gate.close().then(() => process.exit(0));
   process.on("SIGTERM", stop);

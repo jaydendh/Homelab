@@ -13,7 +13,7 @@ This section is part of my [Homelab](../README.md). The machine itself is descri
 | **Host** | `megatron` |
 | **Platform** | Proxmox VE, managed through its web interface on port `8006` |
 | **Hardware** | Self-built PC, AMD Ryzen 5 5500F (6 cores, 12 threads), 32 GB of memory, 1 TB SATA SSD, 512 GB NVMe SSD, 8 TB USB disk |
-| **GPU** | NVIDIA GeForce RTX 3090, 24 GB |
+| **GPU** | NVIDIA GeForce RTX 3090, 24 GB. A [small script](gpu/README.md) sends its numbers to Prometheus |
 
 Proxmox runs the workloads that do not fit the Kubernetes nodes: the ones that need a GPU, a lot of disk, or a full operating system of their own. The k3s cluster runs on separate bare-metal machines, so a problem on the hypervisor does not take the cluster down, and the other way round.
 

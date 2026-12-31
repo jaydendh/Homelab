@@ -5,7 +5,7 @@ import http from "node:http";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { startGate } from "../files/gate.mjs";
 
@@ -417,4 +417,44 @@ test("clients that hang up while the gate waits for a key file: no crash, the co
   assert.equal(t.gate.active(), 0);
   assert.deepEqual([t.a.seen.length, t.o.seen.length], [2, 1]); // only the three real requests reached the upstreams
   await t.done();
+});
+
+// ---- starting the gate by hand, as systemd does ----
+
+const GATE_FILE = new URL("../files/gate.mjs", import.meta.url).pathname;
+function startByHand(env) {
+  return new Promise((resolve) => {
+    const child = spawn("node", [GATE_FILE], { env: { PATH: process.env.PATH, ...env }, stdio: ["ignore", "pipe", "pipe"] });
+    let out = "";
+    child.stdout.on("data", (d) => (out += d));
+    child.stderr.on("data", (d) => (out += d));
+    child.on("close", (code) => resolve({ code, out }));
+    setTimeout(() => child.kill("SIGKILL"), 8000);
+  });
+}
+
+test("a gate that can not start says so with a fixed message and the error code, and exits 1 (port taken)", async () => {
+  const taken = net.createServer();
+  await new Promise((r) => taken.listen(0, "127.0.0.1", r));
+  const r = await startByHand({ GATE_PORT: String(taken.address().port), GATE_SECRETS_DIR: "/nonexistent-secrets-SECRETDIR" });
+  taken.close();
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /^The gate could not start \(EADDRINUSE\)\.\n$/);
+  assert.ok(!r.out.includes("SECRETDIR"));
+  assert.ok(!/at |node:|Error:/.test(r.out), "no stack trace");
+});
+
+test("a gate with a bad upstream address says so with the code only, and exits 1", async () => {
+  for (const [name, value, code] of [["GATE_AI_URL", "not a url with SECRET-WORD", "ERR_INVALID_URL"], ["GATE_OFFICE_URL", "ftp://host.example/secret-path", "ERR_BAD_UPSTREAM"]]) {
+    const r = await startByHand({ GATE_PORT: "0", [name]: value });
+    assert.equal(r.code, 1, r.out);
+    assert.equal(r.out, `The gate could not start (${code}).\n`);
+    assert.ok(!/SECRET|secret-path|host\.example/.test(r.out));
+  }
+});
+
+test("the safety net for one bad request is only there once the gate runs", () => {
+  const text = fs.readFileSync(GATE_FILE, "utf8");
+  assert.ok(text.indexOf('process.on("uncaughtException"') > text.indexOf("gate = await startGate()"));
+  assert.equal(text.split('process.on("uncaughtException"').length, 2);
 });

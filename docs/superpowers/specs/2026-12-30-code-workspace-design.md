@@ -32,7 +32,7 @@ My local AI runs agents that write code: tools I can use, and things for the hom
 
 ## Limits on the agents
 
-- A firewall inside the container, by user. `coder` reaches the gate, name lookups, and ports 443 and 22 on the internet, but **no** address in the lab: not Proxmox, not OPNsense, not the cluster. `gate` also reaches Traefik on port 443.
+- A firewall inside the container, by user. `coder` reaches the gate, name lookups, and ports 443 and 22 on the internet, but **no** address in the lab: not Proxmox, not OPNsense, not the cluster. `gate` also reaches the chat page and the office on ports 80, 443 and 8080 (Traefik, or a plain http address while the lab names are not finished).
 - No sudo, no cluster login, no GitHub login. Private repos come through the gate later ([design](2026-12-30-private-repos-design.md)).
 - OpenCode asks before it runs a command. That is a convenience, not a wall: the walls are the users, the firewall and the container.
 - `coder` can read the editor's password, so it is used nowhere else.
@@ -40,9 +40,9 @@ My local AI runs agents that write code: tools I can use, and things for the hom
 
 ## Risks
 
-- How well this model codes is not known yet.
-- Ollama suggests at least 64,000 tokens of context for coding agents, which may not fit on the card. `ollama ps` must say `100% GPU`.
-- I don't know how much of megatron's memory is free. The script checks and stops if there isn't enough.
+- How well this model codes: the first real try worked. `gemma4:26b` wrote a duplicate-file finder with passing tests in 73 seconds, fixed a problem it found and called the reviewer. One try is not a measure, so keep watching.
+- Ollama suggests at least 64,000 tokens of context for coding agents. It really gives `gemma4:26b` 32768 on the 24 GB card, with `100% GPU` and 19.7 GB used in total (`ollama ps`), and that works, so OpenCode is told 32000. Raising it is optional, only while `ollama ps` still says `100% GPU`.
+- I don't know how much of megatron's memory is free. The script checks and stops if there isn't enough (it did not stop on the first real run).
 - No backup of the container yet.
 
 ## How I know it works

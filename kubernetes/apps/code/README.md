@@ -10,7 +10,7 @@ This is part of my [Homelab](../../../README.md). The app itself does not run in
 
 | | |
 |---|---|
-| **Page** | `https://code.lab.crimsonbadger.org` (lab network and tailnet only) |
+| **Page** | `https://code.lab.crimsonbadger.org` (lab network and tailnet only), and the old name `http://code.home.lan`, which is the one that resolves until the lab names are finished |
 | **Path** | Browser, Traefik, Service `code` (port 80), the container (port 8080) |
 | **Files** | [service.yaml](service.yaml), [ingress.yaml](ingress.yaml) |
 
