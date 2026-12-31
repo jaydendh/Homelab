@@ -804,6 +804,10 @@ class PageFiles(unittest.TestCase):
         for key, options in h.CHOICES.items():
             self.assertIn(f"{key}: {json.dumps(list(options))}", text)
 
+    def test_the_city_is_whole(self):
+        for f in (HERE / "city").glob("*.webp"):  # Git must not change line endings in a picture
+            self.assertEqual(int.from_bytes(f.read_bytes()[4:8], "little") + 8, f.stat().st_size, f.name)
+
     def test_every_configmap_fits(self):
         for part in (HERE / "kustomization.yaml").read_text(encoding="utf-8").split("  - name: ")[1:]:
             files = re.findall(r"^      - (\S+)$", part, re.M)
