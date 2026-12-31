@@ -2,7 +2,8 @@
 // The city itself is packed in the Setlist repository (city/README.md). Until it runs, and where it can't, the still picture shows.
 import { moves } from "./sky.js";
 
-let canvas, starting, made = null, on = false, dead = false, key = "", list = null;
+let canvas, starting, made = null, on = false, dead = false, key = "", list = null, room = { left: 0, bottom: 0 };
+let events = { pick() {}, hover() {} };
 
 // The status changes every 15 seconds, the roadmap rarely.
 export function buildings(roadmap) {
@@ -37,8 +38,9 @@ async function begin() {
     canvas = document.createElement("canvas");
     canvas.addEventListener("webglcontextlost", stop);
     document.querySelector("#scene > div").after(canvas);
-    made = await start(canvas, stop);
+    made = await start(canvas, { tooSlow: stop, pick: (b) => events.pick(b), hover: (b, x, y) => events.hover(b, x, y) });
     made.show(list);
+    made.free(room);
   } catch (e) {
     console.warn("The city stays a still picture.", e.message);
     return stop();
@@ -57,3 +59,15 @@ export function town(show) {
   made.pause(!on);
   canvas.classList.toggle("on", on);
 }
+
+/** Who hears about clicks on buildings and the mouse over them. */
+export const listen = (to) => { events = to; };
+
+/** The part of the window that no panel covers: the city moves into it. */
+export function free(space) {
+  room = space;
+  made?.free(space);
+}
+
+/** Goes to a building, or with null back to the whole city. */
+export const visit = (id) => made?.focus(id);

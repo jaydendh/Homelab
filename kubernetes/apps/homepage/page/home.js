@@ -7,6 +7,7 @@ import { media as mediaTab, mediaApps, startMedia } from "./media.js";
 import { startUpdates, updates } from "./updates.js";
 import { security, startSecurity } from "./security.js";
 import { setlist, startSetlist, week } from "./setlist.js";
+import { city, startCity } from "./city.js";
 import { moves, rest, sky } from "./sky.js";
 import { buildings, town } from "./town.js";
 
@@ -178,7 +179,7 @@ tick();
 setInterval(tick, 5000);
 
 function route() {
-  const hash = location.hash.slice(1), page = ["dashboard", "media", "updates", "ai", "security", "setlist", "office", "trading", "shorts"].includes(hash) ? hash : "overview";
+  const address = location.hash.slice(1), hash = address === "city" ? "setlist" : address, page = ["dashboard", "media", "updates", "ai", "security", "setlist", "office", "trading", "shorts"].includes(hash) ? hash : "overview";
   for (const v of $$(".view")) v.hidden = v.id !== page;
   for (const a of $$(".tabs nav a")) a.hash === `#${page}` ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
   dashboard(status, health(status?.cluster));
@@ -188,6 +189,7 @@ function route() {
   security(page === "security");
   scene(page);
   scrollTo(0, 0);
+  city(address === "city");
   far();
 }
 addEventListener("hashchange", route);
@@ -197,6 +199,7 @@ startUpdates();
 startAi();
 startSecurity();
 startSetlist();
+startCity();
 route();
 ask();
 startOffice();

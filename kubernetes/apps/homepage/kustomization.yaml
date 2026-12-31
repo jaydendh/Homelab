@@ -45,6 +45,7 @@ configMapGenerator:
       - page/blood.js
       - page/sky.js
       - page/town.js
+      - page/city.js
   - name: homepage-vendor
     namespace: homepage
     files:

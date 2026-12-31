@@ -23,7 +23,7 @@ spec:
       labels:
         app: homepage
       annotations:
-        homepage/program: "4"   # one higher after a change to homepage.py, tabs.py or site.json: Argo CD then starts a new pod
+        homepage/program: "5"   # one higher after a change to homepage.py, tabs.py or site.json: Argo CD then starts a new pod
     spec:
       serviceAccountName: default          # said out loud: leaving it out would keep the old account
       automountServiceAccountToken: false  # the program never talks to the Kubernetes API
