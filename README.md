@@ -36,7 +36,6 @@ This lab is a hands-on environment for practicing **infrastructure, networking, 
 | [kubernetes/argocd/](kubernetes/argocd/README.md) | The Argo CD install and how it manages the apps |
 | [kubernetes/monitoring/](kubernetes/monitoring/README.md) | The Prometheus and Grafana stack: Helm values, components and what is scraped |
 | [images/](images) | Container images I build myself, one folder each |
-| [vps/](vps/humanizer-mcp/README.md) | What runs on the Netcup VPS from this repository |
 
 ---
 
@@ -174,7 +173,6 @@ Each project below is deployed on this infrastructure. Some are documented in th
 | **Roadmap progress** | A small Python program that counts the finished tasks in my private roadmap on GitHub and shows my progress as a dashboard, with the totals on the homepage | [kubernetes/apps/roadmap-progress](kubernetes/apps/roadmap-progress/README.md) |
 | **Roadmap sync** (retired) | A small Node.js program next to a headless Anytype client that copies my private roadmap from GitHub into a Roadmap space on my Anytype server, deployed by Argo CD with a StatefulSet and a NetworkPolicy | [kubernetes/apps/roadmap-sync](kubernetes/apps/roadmap-sync/README.md) |
 | **Setlist's bot** | A small Node.js program that asks my task app, on a server outside the lab, how its sync is going and shows it in the agent office | [kubernetes/apps/setlist-office](kubernetes/apps/setlist-office/README.md) |
-| **Document rewriter** | A connector on my VPS that lets Claude rewrite compliance documents through humanizeai.pro, and refuses rewrites that change a requirement | [vps/humanizer-mcp](vps/humanizer-mcp/README.md) |
 | **Headlamp** | Kubernetes web UI, installed by Argo CD from the upstream Helm chart through a small wrapper chart | [kubernetes/apps/headlamp](kubernetes/apps/headlamp/README.md) |
 | **cert-manager** | Gets and renews TLS certificates from Let's Encrypt for the lab, installed by Argo CD from the upstream Helm chart through a small wrapper chart | [kubernetes/apps/cert-manager](kubernetes/apps/cert-manager/README.md) |
 | **https** | The wildcard certificate for `*.lab.crimsonbadger.org` and the Traefik setting that serves it, deployed by Argo CD from plain manifests | [kubernetes/apps/https](kubernetes/apps/https/README.md) |
