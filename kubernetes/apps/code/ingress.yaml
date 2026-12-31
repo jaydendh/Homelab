@@ -1,0 +1,19 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: code
+  namespace: code
+  labels:
+    app: code
+spec:
+  rules:
+    - host: code.lab.crimsonbadger.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: code
+                port:
+                  number: 80

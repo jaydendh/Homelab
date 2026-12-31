@@ -64,7 +64,7 @@ The root filesystem is a 100 GiB logical volume inside that LVM partition. The i
 | **Model** | Self-built PC, Gigabyte B550M K board |
 | **CPU** | AMD Ryzen 5 5500F, 6 cores, 12 threads |
 | **Memory** | 32 GB |
-| **Storage** | 1 TB KingFast SATA SSD (Proxmox and the guests), 512 GB SK hynix NVMe SSD (`nvme-vm`, the AI container), 8 TB Seagate disk in a USB bay (the TrueNAS pool) |
+| **Storage** | 1 TB KingFast SATA SSD (Proxmox and the guests), 512 GB SK hynix NVMe SSD (`nvme-vm`, the AI and code containers), 8 TB Seagate disk in a USB bay (the TrueNAS pool) |
 | **GPU** | NVIDIA GeForce RTX 3090, 24 GB, shared by the Jellyfin server (hardware video encoding with NVENC) and the AI server (language models) |
 
 It has the most memory and disk of any machine in the lab, which is why the workloads that need both run here instead of on the cluster nodes.

@@ -179,6 +179,11 @@ data:
           namespace: claude-code
           app: claude-code
           podSelector: app=claude-code
+      - Code:
+          icon: vscode
+          description: VS Code in the browser, with a coding agent for my local AI
+          href: https://code.lab.crimsonbadger.org
+          siteMonitor: http://code.code.svc.cluster.local/healthz
 
     - Machines:
       - jayden1:

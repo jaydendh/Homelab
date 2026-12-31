@@ -69,6 +69,7 @@ Every web page below opens over `https` with the [lab certificate](../kubernetes
 | `headlamp.lab.crimsonbadger.org` | [Headlamp](../kubernetes/apps/headlamp/README.md) |
 | `prometheus.lab.crimsonbadger.org` | [Prometheus](../kubernetes/monitoring/README.md) |
 | `ai.lab.crimsonbadger.org` | [AI chat page](../kubernetes/apps/ai/README.md) |
+| `code.lab.crimsonbadger.org` | [Code editor page](../kubernetes/apps/code/README.md), the container in [proxmox/code](../proxmox/code/README.md) |
 | `jellyfin.lab.crimsonbadger.org` | [Jellyfin](../kubernetes/apps/jellyfin/README.md) |
 | `mcp.home.lan` | The k3s MCP server, from its [own repository](https://github.com/jaydendh/k3s-mcp) |
 | `prowlarr`, `sonarr`, `radarr` and `qbittorrent`, each `.lab.crimsonbadger.org` | [Media stack](../kubernetes/apps/media/README.md) |
