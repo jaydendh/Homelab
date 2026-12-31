@@ -20,6 +20,7 @@ This lab is a hands-on environment for practicing **infrastructure, networking, 
 - 🚦 **Ingress and DNS** — Traefik routes by hostname, with a wildcard DNS record so new services need no DNS change
 - 📊 **Observability** — Prometheus + Grafana for metrics, dashboards, and cluster health, plus Uptime Kuma for uptime checks
 - 🔐 **Zero-trust remote access** — Tailscale (WireGuard mesh) for secure access from anywhere, no ports exposed to the internet
+- ☁️ **Off-site server** — a Netcup VPS runs what has to stay up when the lab is off
 - 💾 **Network storage** — TrueNAS serving ZFS-backed NFS shares to the cluster and media services
 
 ---
@@ -59,6 +60,8 @@ flowchart TD
         CC["Claude Code<br/>reads, restarts pods"]
         HP["Homepage<br/>one page for the lab"]
     end
+    NET --> VPS["Netcup VPS<br/>outside the house<br/>Setlist, my task app"]
+    TS -.->|"managed over Tailscale"| VPS
     GH["GitHub<br/>this repository"] -.->|"pulled by"| ARGO
     ARGO -->|"deploys"| KUMA
     ARGO -->|"deploys"| CC
@@ -76,6 +79,8 @@ flowchart TD
 | `jayden3` | k3s worker | Dell OptiPlex 7040 | Intel Core i5-6500T | 8 GB | 256 GB SSD |
 | `megatron` | Proxmox VE hypervisor | Self-built PC | AMD Ryzen 5 5500F | 32 GB | 1 TB SSD, 512 GB NVMe, 8 TB USB disk |
 | OPNsense | Firewall and router | Dell OptiPlex 3020 | Intel Core i3 | 8 GB | 256 GB |
+
+One more server sits outside the house: a rented **Netcup VPS** that runs Setlist, my task app, so it stays up when the lab is off.
 
 Full details are in [hardware/](hardware/README.md).
 
@@ -162,9 +167,10 @@ Each project below is deployed on this infrastructure. Some are documented in th
 | **Uptime Kuma** | Uptime monitoring deployed from hand-written manifests: Deployment, PVC, Service and Ingress | [kubernetes/apps/uptime-kuma](kubernetes/apps/uptime-kuma/README.md) |
 | **Anytype** (retired) | Self-hosted sync server for my notes and to-do lists, deployed by Argo CD with a StatefulSet, a LoadBalancer Service and a nightly copy of its data | [kubernetes/apps/anytype](kubernetes/apps/anytype/README.md) |
 | **Claude Code** | Claude Code in a pod that I use from the Claude app; reads the cluster, restarts apps after asking, and proposes changes through pull requests | [kubernetes/apps/claude-code](kubernetes/apps/claude-code/README.md) |
-| **Homepage** | One page for the lab: apps with status dots, machines, cluster numbers and links | [kubernetes/apps/homepage](kubernetes/apps/homepage/README.md) |
+| **Homepage** | My own page for the lab: what needs a look, every service, load of the machines, and a 3D office where my agents work, a security hub, and this week's tasks | [kubernetes/apps/homepage](kubernetes/apps/homepage/README.md) |
+| **Security hub** | Two teams of local AI agents that look for weak spots in the whole lab, watch for trouble, and tell me on Discord | [kubernetes/apps/security](kubernetes/apps/security/README.md) |
 | **Agent office** | A cozy 3D office building that shows my homelab's Claude agents as people, fed by Claude Code hooks | [kubernetes/apps/agent-office](kubernetes/apps/agent-office/README.md) |
-| **Roadmap progress** | A small Python program that counts the finished tasks in my private roadmap on GitHub and shows my progress as a dashboard in the homepage's Progress tab | [kubernetes/apps/roadmap-progress](kubernetes/apps/roadmap-progress/README.md) |
+| **Roadmap progress** | A small Python program that counts the finished tasks in my private roadmap on GitHub and shows my progress as a dashboard, with the totals on the homepage | [kubernetes/apps/roadmap-progress](kubernetes/apps/roadmap-progress/README.md) |
 | **Roadmap sync** (retired) | A small Node.js program next to a headless Anytype client that copies my private roadmap from GitHub into a Roadmap space on my Anytype server, deployed by Argo CD with a StatefulSet and a NetworkPolicy | [kubernetes/apps/roadmap-sync](kubernetes/apps/roadmap-sync/README.md) |
 | **Setlist's bot** | A small Node.js program that asks my task app, on a server outside the lab, how its sync is going and shows it in the agent office | [kubernetes/apps/setlist-office](kubernetes/apps/setlist-office/README.md) |
 | **Headlamp** | Kubernetes web UI, installed by Argo CD from the upstream Helm chart through a small wrapper chart | [kubernetes/apps/headlamp](kubernetes/apps/headlamp/README.md) |
@@ -173,6 +179,7 @@ Each project below is deployed on this infrastructure. Some are documented in th
 | **AI chat page** | Open WebUI and Ollama in a container on megatron, reached at `ai.lab.crimsonbadger.org` through a Service with no selector and a hand-made EndpointSlice | [kubernetes/apps/ai](kubernetes/apps/ai/README.md), [proxmox/ai](proxmox/ai/README.md) |
 | **Media stack** | Prowlarr, Sonarr, Radarr and qBittorrent on k3s, downloading through a VPN into the TrueNAS share that Jellyfin plays from | [kubernetes/apps/media](kubernetes/apps/media/README.md) |
 | **Jellyfin address** | An `https` name for Jellyfin, which runs in its container on megatron, through a Service with no selector and a hand-made EndpointSlice | [kubernetes/apps/jellyfin](kubernetes/apps/jellyfin/README.md) |
+| **Admin pages** | `https` names for OPNsense, Proxmox and TrueNAS, through Services with no selector and hand-made EndpointSlices | [kubernetes/apps/consoles](kubernetes/apps/consoles/README.md) |
 | **Monitoring Stack** | Prometheus + Grafana deployment, dashboards, and alert rules | [kubernetes/monitoring](kubernetes/monitoring/README.md) |
 | _more coming_ | | |
 

@@ -1,0 +1,162 @@
+# The security hub: hub.py plays the clock, Trivy looks for known holes, and the agents think with the
+# local model on megatron. All Secrets are made by hand and optional (the README tells how):
+#   security-keys       password, ai-key, targets
+#   security-hosts      one token per machine that reports: jayden1, ..., megatron, ai, vps
+#   security-discord    webhook addresses: alerts, findings, daily, agents
+#   agent-office-token  OFFICE_TOKEN
+# They are read again every time, so a new one needs no restart.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: security
+  namespace: security
+  labels:
+    app: security
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate   # one database, one writer
+  selector:
+    matchLabels:
+      app: security
+  template:
+    metadata:
+      labels:
+        app: security
+      annotations:
+        security/program: "2"   # one higher after a change to the program: Argo CD then starts a new pod
+    spec:
+      serviceAccountName: security
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 10
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # Trivy is one program without parts, so it is copied out of its own image. It is pinned by
+        # digest: in March 2026 somebody put stolen code in versions 0.69.4 to 0.69.6.
+        - name: trivy
+          image: ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+          command: [cp, /usr/local/bin/trivy, /tools/trivy]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: tools
+              mountPath: /tools
+      containers:
+        - name: hub
+          image: python:3.15.3-alpine3.25
+          imagePullPolicy: IfNotPresent
+          command: [python, /srv/app/hub.py]
+          env:
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+            - name: PYTHONUNBUFFERED
+              value: "1"
+            - name: TZ
+              value: America/Chicago
+            - name: TRIVY
+              value: /tools/trivy
+            # The standard model. team.py refuses any other one, and copies without their refusals.
+            - name: AI_MODEL
+              value: gemma4:26b
+            # Machines that may send reports. "public" means that the internet can reach it.
+            - name: HOSTS
+              value: jayden1,jayden2,jayden3,megatron,ai,jellyfin,vps:public
+            - name: SITES
+              value: setlist.crimsonbadger.org
+            - name: PAGE
+              value: https://home.lab.crimsonbadger.org/#security
+            - name: REPORT_AT
+              value: "08:00"
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 30
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: 50m
+              memory: 192Mi
+            limits:
+              memory: 1536Mi   # a scan of a large image needs most of it, for a minute
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: code
+              mountPath: /srv/app
+              readOnly: true
+            - name: tools
+              mountPath: /tools
+              readOnly: true
+            - name: data
+              mountPath: /data
+            - name: scratch
+              mountPath: /tmp
+            - name: keys
+              mountPath: /secret/keys
+              readOnly: true
+            - name: hosts
+              mountPath: /secret/hosts
+              readOnly: true
+            - name: discord
+              mountPath: /secret/discord
+              readOnly: true
+            - name: office
+              mountPath: /secret/office
+              readOnly: true
+      volumes:
+        - name: code
+          configMap:
+            name: security-code
+        - name: tools
+          emptyDir: {}
+        - name: scratch
+          emptyDir:
+            sizeLimit: 6Gi
+        - name: data
+          persistentVolumeClaim:
+            claimName: security
+        - name: keys
+          secret:
+            secretName: security-keys
+            optional: true
+            defaultMode: 0440
+        - name: hosts
+          secret:
+            secretName: security-hosts
+            optional: true
+            defaultMode: 0440
+        - name: discord
+          secret:
+            secretName: security-discord
+            optional: true
+            defaultMode: 0440
+        - name: office
+          secret:
+            secretName: agent-office-token
+            optional: true
+            defaultMode: 0440

@@ -2,9 +2,13 @@
 // sends them to the agent office. No packages. It never prints anything and
 // always ends with exit code 0, within 2 seconds.
 //
-// Privacy: this file READS only the fields named below. A prompt, a command,
-// file content, a web address, a search or an agent's instructions is never
-// copied into what is sent.
+// Privacy: this file READS only the fields named below. A prompt, file content,
+// a command's output or an agent's instructions is never copied into what is sent.
+//
+// The office itself gets no commands. Only with --screen-url, the homepage gets
+// one line for each tool an agent uses (the command, the file, the search), so
+// that its laptop in the homepage's office can show it. Passwords and keys in
+// that line are hidden first (see `mask`).
 
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, statSync, openSync, readSync, closeSync, realpathSync } from "node:fs";
@@ -184,6 +188,93 @@ export function toEvent(input, { machine, now, home, projectDir } = {}) {
     detail: detailOf(tool, ti),
     task: taskOf(input, tool, ti),
     at: Math.trunc(Number(now)),
+  };
+}
+
+// ---------- the laptop: what exactly an agent runs ----------
+
+const LINE_LIMIT = 1500;
+const HIDDEN = "[hidden]";
+const SECRET_WORD = "(?:pass(?:word|wd|phrase)?|pwd|secrets?|tokens?|credentials?|api[-_]?keys?|access[-_]?keys?|private[-_]?keys?|auth[-_]?keys?|encryption[-_]?keys?|authorization)";
+const VALUE = `(?:"(?:[^"\\\\]|\\\\.)*"|'[^']*'|[^\\s"';|&)]+)`;
+const MASKS = [
+  // a private key or certificate, also when its end was cut off
+  [/-----BEGIN [A-Z0-9 ]+-----[\s\S]*?(?:-----END [A-Z0-9 ]+-----|$)/g, HIDDEN],
+  // user:password@ in an address
+  [/([a-z][a-z0-9+.-]*:\/\/)[^\s\/@"']+@/gi, `$1${HIDDEN}@`],
+  // Bearer and Basic
+  [/\b(bearer|basic)\s+(?!\$)[A-Za-z0-9._~+\/=-]{6,}/gi, `$1 ${HIDDEN}`],
+  // header "X-Api-Key: value"
+  [new RegExp(`\\b([\\w-]{0,40}${SECRET_WORD}[\\w-]{0,40}["']?\\s*:\\s*)(?!\\s*(?:bearer|basic)\\b)${VALUE}`, "gi"), `$1${HIDDEN}`],
+  // PASSWORD=value, --token=value, "secret" = "value"
+  [new RegExp(`([\\w-]{0,40}${SECRET_WORD}[\\w-]{0,40}["']?\\s?=\\s?)${VALUE}`, "gi"), `$1${HIDDEN}`],
+  // --password value
+  [new RegExp(`(--?[\\w-]{0,40}${SECRET_WORD}[\\w-]{0,40}\\s+)(?!-)${VALUE}`, "gi"), `$1${HIDDEN}`],
+  // the values of a Secret made by hand
+  [new RegExp(`(--from-literal[= ][\\w.-]+=)${VALUE}`, "gi"), `$1${HIDDEN}`],
+  // curl -u name:password, sshpass -p, mysql -pword
+  [new RegExp(`(\\bcurl\\b[^\\n|;]*?\\s(?:-u|--user)[= ]?)${VALUE}`, "gi"), `$1${HIDDEN}`],
+  [new RegExp(`(\\bsshpass\\s+-p\\s*)${VALUE}`, "gi"), `$1${HIDDEN}`],
+  [new RegExp(`(\\b(?:mysql|mysqldump|mariadb)\\b[^\\n|;]*?\\s-p)(?=\\S)${VALUE}`, "gi"), `$1${HIDDEN}`],
+  // well-known keys, and long runs of letters and digits that look like one
+  [/\b(?:gh[pousr]_[A-Za-z0-9]{16,}|github_pat_\w{20,}|AKIA[0-9A-Z]{16}|xox[abprs]-[A-Za-z0-9-]{10,}|sk-[A-Za-z0-9_-]{16,}|eyJ[\w-]{10,}(?:\.[\w-]+)*|tskey-[\w-]+|glpat-[\w-]{16,})/g, HIDDEN],
+  [/(?<![A-Za-z0-9_])(?=[A-Za-z0-9_+=]*\d)(?=[A-Za-z0-9_+=]*[A-Za-z])[A-Za-z0-9_+]{28,}={0,2}(?![A-Za-z0-9_])/g, HIDDEN],
+];
+
+// Hides what looks like a password or a key, and keeps the rest as it is, with its line breaks.
+export function mask(value) {
+  if (typeof value !== "string") return "";
+  // Longer than what is sent, so that a secret cut in two at the limit is still seen whole.
+  let t = value.slice(0, LINE_LIMIT * 4).replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, "").replace(/[\u2028\u2029]/g, "\n");
+  for (const [pattern, to] of MASKS) t = t.replace(pattern, to);
+  t = t.trim().toWellFormed();
+  return t.length > LINE_LIMIT ? cut(t, LINE_LIMIT - 1) + "…" : t;
+}
+
+function lineOf(tool, ti) {
+  if (!isObject(ti)) return "";
+  switch (tool) {
+    case "Bash":
+    case "PowerShell":
+      return mask(ti.command);
+    case "Read":
+    case "Edit":
+    case "Write":
+      return mask(ti.file_path);
+    case "NotebookEdit":
+      return mask(ti.notebook_path);
+    case "Grep":
+    case "Glob":
+      return mask(str(ti.pattern) + (str(ti.path) ? `  in ${ti.path}` : ""));
+    case "WebFetch":
+      return mask(str(ti.url).replace(/[?#].*$/s, "")); // what comes after ? may hold a key
+    case "WebSearch":
+      return mask(ti.query);
+    case "Agent":
+      return mask(`${str(ti.subagent_type) || "general-purpose"}: ${str(ti.description)}`);
+    case "Skill":
+      return mask(ti.skill);
+    default:
+      return "";
+  }
+}
+
+const PHASES = { PreToolUse: "start", PostToolUse: "done", PostToolUseFailure: "failed" };
+
+// One line for the laptop, or null. `event` is what toEvent made of the same input.
+export function toLine(input, event) {
+  if (!event || !(event.event in PHASES) || !event.tool) return null;
+  const line = lineOf(event.tool, input.tool_input);
+  return {
+    machine: event.machine,
+    role: event.role,
+    chat: event.agent || event.session,
+    id: sha16(str(input.tool_use_id) || `${event.session} ${event.tool} ${line}`),
+    phase: PHASES[event.event],
+    tool: event.tool,
+    note: event.tool === "Bash" || event.tool === "PowerShell" ? event.detail : "",
+    line,
+    at: event.at,
   };
 }
 
@@ -396,6 +487,8 @@ async function main() {
     const left = () => limit - (Date.now() - at) - 100;
 
     const jobs = [send(base, "POST", "/api/events", token, JSON.stringify(event), left())];
+    const line = args["screen-url"] ? toLine(input, event) : null;
+    if (line) jobs.push(send(args["screen-url"].replace(/\/+$/, ""), "POST", "/api/screen", token, JSON.stringify(line), left()));
     if (event.event === "SessionStart" || event.event === "UserPromptSubmit") {
       const agents = readTeam(args["agents-dir"] || join(homedir(), ".claude", "agents"));
       let body = JSON.stringify({ machine: event.machine, agents });

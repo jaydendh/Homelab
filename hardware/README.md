@@ -85,6 +85,21 @@ OPNsense runs on a dedicated machine, so the firewall stays up when the hypervis
 
 ---
 
+## ☁️ Off-site Server
+
+Not hardware of mine: a rented VPS at Netcup, for what has to stay up when the lab is off.
+
+| | |
+|---|---|
+| **Provider** | Netcup |
+| **Runs** | Setlist, my task app, in Docker |
+| **Management** | Over Tailscale |
+| **Monitoring** | [My homepage](../kubernetes/apps/homepage/README.md) has a place for its load, which Prometheus reads through `node_exporter` |
+
+Its address stays out of this public repository.
+
+---
+
 ## 📊 Headroom
 
 Typical usage on the Kubernetes nodes with the monitoring stack, Argo CD and Uptime Kuma running:

@@ -43,11 +43,13 @@ test("the pick's settings are the example without Interrupt, with the pick's own
     for (const entry of entries) {
       for (const hook of entry.hooks) {
         hook.args = hook.args.map((arg, i, all) => (i === 0 ? "/etc/agent-office/hook/office-hook.mjs" : all[i - 1] in values ? values[all[i - 1]] : arg));
+        const screen = hook.args.indexOf("--screen-url"); // the pick shows no commands on the homepage
+        if (screen > 0) hook.args.splice(screen, 2);
         hook.args.push("--agents-dir", "/etc/agent-office/agents");
       }
     }
   }
-  assert.deepEqual(actual, expected, "pick/office/70-office.json differs from settings-example.json (minus Interrupt, with the pick's values and --agents-dir)");
+  assert.deepEqual(actual, expected, "pick/office/70-office.json differs from settings-example.json (minus Interrupt and --screen-url, with the pick's values and --agents-dir)");
 });
 
 test("the pick's team list holds roadmap-bot with the fields office.mjs sends, and nothing else", () => {
