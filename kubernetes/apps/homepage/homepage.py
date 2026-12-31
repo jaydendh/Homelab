@@ -543,7 +543,7 @@ def read_tasks(base):
 
 
 class Setlist:
-    """This week's tasks from Setlist, my task app. It is behind Cloudflare, and this key can only see them, tick them and take on more."""
+    """Tasks from Setlist, my task app. It is behind Cloudflare, and this key can only see them, tick them and take on more for this week."""
 
     def __init__(self, folder):
         self.folder = Path(folder)
@@ -557,12 +557,21 @@ class Setlist:
     def ready(self):
         return all(self.key(k) for k in ("url", "client-id", "client-secret"))
 
-    def ask(self, path, body=None):
+    def raw(self, path, timeout, body=None):
         url = urllib.parse.urlsplit(self.key("url"))
         if url.scheme != "https" and url.hostname != "127.0.0.1":
             raise ValueError("the key never travels in the open")
-        w = ask(f"{url.scheme}://{url.netloc}{path}", {"CF-Access-Client-Id": self.key("client-id"), "CF-Access-Client-Secret": self.key("client-secret")}, 10 if body is None else 25, body)
-        return {"today": str(w["today"]), "monday": str(w["monday"]), "due": int(w["due"]), "link": f"{url.scheme}://{url.netloc}/#week",
+        base = f"{url.scheme}://{url.netloc}"
+        return base, ask(base + path, {"CF-Access-Client-Id": self.key("client-id"), "CF-Access-Client-Secret": self.key("client-secret")}, timeout, body)
+
+    def building(self, area, name, n):
+        """[[finished, text, id], ...] of one part of the roadmap, as it is now."""
+        _, found = self.raw("/api/building?" + urllib.parse.urlencode({"area": area, "name": name, "n": n}), 6)
+        return [[t["done"] is True, str(t["title"]), str(t["id"])] for t in found["tasks"]]
+
+    def ask(self, path, body=None):
+        base, w = self.raw(path, 10 if body is None else 25, body)
+        return {"today": str(w["today"]), "monday": str(w["monday"]), "due": int(w["due"]), "link": f"{base}/#week",
                 "change": w.get("change"), "room": int(w.get("room") or 0),
                 "ideas": [{k: str(i[k]) for k in ("id", "title", "area", "why")} for i in w.get("ideas", [])[:10]],
                 "tasks": [{"id": str(t.get("id") or ""), "title": str(t["title"]), "area": str(t["area"]), "done": t["done"] is True, "status": str(t["status"]), "pinned": t["pinned"] is True, "due": t["due"] and str(t["due"])} for t in w["tasks"][:100]]}
@@ -990,9 +999,16 @@ class Lab:
 
     def building(self, query):
         """The tasks behind one building of the city, or None when there is no such part (any more)."""
-        parts = self.deep.shared("tasks", 30, lambda: read_tasks(self.env.get("ROADMAP_URL") or ROADMAP))
-        same, n = parts.get((query.get("area", ""), query.get("name", "")), []), query.get("n", "0")
-        return {"tasks": same[int(n)]} if re.fullmatch(r"[0-9]{1,3}", n) and int(n) < len(same) else None
+        area, name, n = query.get("area", ""), query.get("name", ""), query.get("n", "0")
+        if not re.fullmatch(r"[0-9]{1,3}", n):
+            return None
+        if self.setlist.ready():
+            try:
+                return {"tasks": self.setlist.building(area, name, int(n))}
+            except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+                pass  # away, or older than this: then the list is only to look at, up to 10 minutes old and without ids
+        same = self.deep.shared("tasks", 30, lambda: read_tasks(self.env.get("ROADMAP_URL") or ROADMAP)).get((area, name), [])
+        return {"tasks": same[int(n)]} if int(n) < len(same) else None
 
     def graphs(self, what, query):
         """An answer for the Dashboard, or None when nobody knows what is asked."""

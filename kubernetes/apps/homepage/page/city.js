@@ -1,6 +1,7 @@
 // The Setlist tab in full screen: only the city, with this week's tasks beside it. #city is its address,
 // so the Back button of a phone closes it too.
 import { $, bar, html, fill, get } from "./dom.js";
+import { onChange } from "./setlist.js";
 import { explore, free, listen, steer, visit, which } from "./town.js";
 
 const root = document.documentElement, small = matchMedia("(max-width: 760px)");
@@ -23,27 +24,39 @@ function forget() {
   $("#week").hidden = false;
 }
 
-const task = ([done, text]) => html`<li class="${done ? "task did" : "task"}"><i aria-hidden="true"></i><b>${text}</b></li>`;
+// Without an id Setlist is away: then the list is only to look at.
+const task = ([done, text, id], busy) => {
+  const kind = done ? "task did" : "task", inside = html`<i aria-hidden="true"></i><b>${text}</b>${id && id === busy && html`<small>Saving</small>`}`;
+  return id ? html`<li><button class="${kind}" role="checkbox" aria-checked="${done ? "true" : "false"}" data-do="${done ? "reopen" : "finish"}" data-id="${id}" data-title="${text}">${inside}</button></li>` : html`<li class="${kind}">${inside}</li>`;
+};
 
 // tasks: null when they can't be read, undefined while they are on their way.
-function tell(b, tasks) {
-  const part = (title, all) => all.length > 0 && html`<section class="p"><h2>${title}<small>${all.length}</small></h2><ul>${all.map(task)}</ul></section>`;
+function tell({ b, tasks }, busy = "") {
+  const part = (title, all) => all.length > 0 && html`<section class="p"><h2>${title}<small>${all.length}</small></h2><ul>${all.map((t) => task(t, busy))}</ul></section>`;
+  const box = $("#building"), focus = box.contains(document.activeElement) ? document.activeElement.dataset.id : "";
   const done = tasks ? tasks.filter((t) => t[0]).length : b.done, total = tasks?.length ?? b.total;
-  fill($("#building"), html`<section class="p"><button class="btn q" id="allcity">Back to this week</button><h2>${b.name}</h2><p class="sub">${b.area}, ${done} of ${total} done</p>${bar("Done", (100 * done) / total)}</section>
+  fill(box, html`<section class="p"><button class="btn q" id="allcity">Back to this week</button><h2>${b.name}</h2><p class="sub">${b.area}, ${done} of ${total} done</p>${bar("Done", (100 * done) / total)}</section>
 ${tasks ? [part("To do", tasks.filter((t) => !t[0])), part("Done", tasks.filter((t) => t[0]))] : html`<section class="p"><p class="sub">${tasks === null ? "The tasks can't be read right now. Click the building again in a minute." : "Reading the tasks"}</p></section>`}`);
+  if (focus) box.querySelector(`[data-id="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true }); // the row moved to the other list
 }
 
-async function look(b) {
-  chosen = b;
+async function read(it) {
+  const answer = await get(`/api/building?${new URLSearchParams({ area: it.b.area, name: it.b.name, n: it.n })}`);
+  if (chosen !== it) return; // I have clicked on by then
+  it.tasks = answer?.tasks ?? null;
+  tell(it);
+}
+
+function look(b) {
+  const it = chosen = { b, n: which(b) };
   visit(b.id);
   lower(false); // on a phone the sheet may be folded away
-  tell(b);
+  tell(it);
   $("#week").hidden = $("#over").hidden = true;
   $("#building").hidden = false;
   $("#setlist").scrollTop = 0;
   measure();
-  const answer = await get(`/api/building?${new URLSearchParams({ area: b.area, name: b.name, n: which(b) })}`);
-  if (chosen === b) tell(b, answer?.tasks ?? null); // not when I have clicked on by then
+  read(it);
 }
 
 // One line about how to move, for a while. What stays: that it is loading, or that there is no 3D here.
@@ -129,6 +142,7 @@ export function startCity() {
     if (!e.target.isConnected || e.target.closest(".p, .tabs, #weeknote, a, button, input, dialog")) return;
     enter($("#cityopen"));
   });
+  onChange((busy) => { if (chosen) busy ? tell(chosen, busy) : read(chosen); });
   listen({
     state: hint,
     pick(b) {

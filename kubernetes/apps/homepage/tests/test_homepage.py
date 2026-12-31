@@ -566,6 +566,18 @@ class SetlistTest(Case):
         week = h.Setlist(self.keys(url=self.fake({"/api/week": (200, old)}).url, client_id="id", client_secret="word")).read()
         self.assertEqual((week["tasks"][0]["id"], week["ideas"], week["room"]), ("", [], 0))
 
+    def test_a_building_comes_from_setlist_and_else_from_the_roadmap(self):
+        old = self.fake({"/tasks.json": (200, {"areas": [{"name": "A & b", "sections": [{"name": "S", "tasks": [[True, "old"]]}]}]})}).url
+        lab = h.Lab({"machines": [], "groups": []}, {"ROADMAP_URL": old})
+        where = {"area": "A & b", "name": "S"}
+        good = self.fake({"/": (200, {"tasks": [{"id": "t1", "title": "<b>", "done": False, "secret": "y"}]})})
+        lab.setlist = h.Setlist(self.keys(url=good.url, client_id="id", client_secret="word"))
+        self.assertEqual(lab.building(where), {"tasks": [[False, "<b>", "t1"]]})
+        self.assertEqual(good.seen[0][0], "/api/building?area=A+%26+b&name=S&n=0")
+        lab.setlist = h.Setlist(self.keys(url=self.fake({"/": (403, {"error": "an older Setlist"})}).url, client_id="id", client_secret="word"))
+        self.assertEqual(lab.building(where), {"tasks": [[True, "old"]]})
+        self.assertIsNone(lab.building({**where, "n": "x"}))
+
     def test_the_key_only_goes_to_setlist_over_https(self):
         with self.assertRaises(ValueError):
             h.Setlist(self.keys(url="http://setlist.example", client_id="id", client_secret="word")).read()
