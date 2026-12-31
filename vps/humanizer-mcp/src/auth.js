@@ -92,6 +92,12 @@ export function createProvider({ client, resource, isMe, storePath, clock = Date
     return found;
   }
 
+  /** The code was used before, so somebody may have copied it. */
+  function refuseUsed(found) {
+    endFamily(found.usedBy);
+    throw new InvalidGrantError("This code was used before");
+  }
+
   const provider = {
     clientsStore: { getClient: (id) => (id === client.id ? { ...registered } : undefined) },
 
@@ -112,21 +118,22 @@ export function createProvider({ client, resource, isMe, storePath, clock = Date
 
     async exchangeAuthorizationCode(_client, code, _verifier, redirectUri, asked) {
       const found = readCode(code);
-      codes.delete(hash(code));
+      if (found.usedBy) refuseUsed(found);
+      found.usedBy = newToken();
       if (redirectUri !== undefined && redirectUri !== found.redirectUri) throw new InvalidGrantError("The redirect address is another one");
       checkResource(asked);
-      return issue(newToken());
+      return issue(found.usedBy);
     },
 
     async exchangeRefreshToken(_client, token, _scopes, asked) {
       checkResource(asked);
       const found = data.refresh[hash(token)];
       if (!found || found.ends <= clock()) throw new InvalidGrantError("Sign in again");
-      if (found.used) {
-        if (clock() - found.used > REPEAT_TIME) endFamily(found.family);
+      if (found.used && clock() - found.used > REPEAT_TIME) {
+        endFamily(found.family);
         throw new InvalidGrantError("This refresh token was used before");
       }
-      found.used = clock();
+      found.used ??= clock();
       return issue(found.family);
     },
 

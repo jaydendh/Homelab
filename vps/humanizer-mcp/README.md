@@ -26,12 +26,12 @@ flowchart LR
 
 ## 🔒 What It Protects
 
-- **Never sent:** headings, tables, quotes, code, and text under eight words.
-- **Locked:** numbers with their unit, dates, IDs such as AC-2, capitals such as NIST, links, and the names in `terms.txt`. humanizeai.pro sees `[[1]]` instead.
-- **Checked:** the locked values must come back once and in order. The words shall, must, should, may, not, only and unless must stay the same in number and order. No new numbers, and about the same length.
+- **Never sent:** headings, tables, quotes, code, text under eight words, and paragraphs with a line break or a tab inside.
+- **Locked:** numbers and periods (30 days, each week), dates, IDs such as AC-2, capitals such as NIST, links, and the names in `terms.txt`. humanizeai.pro sees `[[1]]` instead.
+- **Checked:** the locked values must come back once and in order. Rule words such as shall, must, may, not, never and required must stay the same and in order. Limits and conditions such as at least, before, except, or and every must stay the same. No new numbers, no large moves in the sentence, and about the same length.
 - **If a check fails:** the original paragraph stays, with the reason.
 
-This finds many changes, but not all: "encrypt" can still become "protect". **I read every changed paragraph before a document is used.** It also doesn't replace telling somebody that AI was used, where a customer, an auditor or a policy asks for it.
+This finds many changes, but not all: "encrypt" can still become "protect", and in a short sentence two duties can still swap places. Claude compares them as well, but **I read every changed paragraph before a document is used.** It also doesn't replace telling somebody that AI was used, where a customer, an auditor or a policy asks for it.
 
 The text passes through Claude, Cloudflare, this server and humanizeai.pro. The connector saves and logs none of it. The log only counts paragraphs.
 
@@ -103,6 +103,7 @@ Then attach a Word file in a chat and write: *Rewrite this with the document rew
 
 ## ⚠️ Limits
 
+- It rather keeps an original than lets a doubtful rewrite through, so some good rewrites are refused too.
 - 20 paragraphs of up to 6,000 characters per call, and 90 seconds. Cloudflare cuts longer calls off. Claude sends a long document in several calls.
 - Claude doesn't send files to connectors that I add myself, so it reads and builds the Word file. Compare the layout with the original.
 - If Claude can't connect, look in Cloudflare under **Security > Events**: Bot Fight Mode can block Claude's servers.

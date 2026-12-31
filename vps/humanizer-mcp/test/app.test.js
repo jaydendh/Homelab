@@ -70,3 +70,25 @@ test("a huge request, broken JSON and other addresses are refused without detail
     await s.close();
   }
 });
+
+test("hanging up stops the call", async () => {
+  let n = 0;
+  const s = await start({ humanize: async (t) => (n++, await new Promise((r) => setTimeout(r, 50)), t) });
+  try {
+    const { access_token } = await signIn(s.url);
+    const paragraphs = Array.from({ length: 20 }, (_, i) => ({ id: `${i}`, kind: "body", text: "Staff must keep every key safe and tell the manager about a loss." }));
+    const stop = new AbortController();
+    const call = fetch(`${s.url}/mcp`, {
+      method: "POST", signal: stop.signal,
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${access_token}` },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "rewrite", arguments: { paragraphs } } }),
+    }).catch(() => {});
+    while (!n) await new Promise((r) => setTimeout(r, 5));
+    stop.abort();
+    await call;
+    await new Promise((r) => setTimeout(r, 300));
+    assert.ok(n <= 8, `${n} were sent`);
+  } finally {
+    await s.close();
+  }
+});

@@ -61,3 +61,12 @@ test("a network error never shows its details", async () => {
   const lost = () => new Error("connect to test-key failed");
   await assert.rejects(humanize("Some text.", setup(lost(), lost(), lost()).options), (e) => !e.message.includes("test-key"));
 });
+
+test("a slow answer isn't asked for again, because it may already count", async () => {
+  let n = 0;
+  const fetch = (_url, { signal }) => (n++, new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason))));
+  const awake = setTimeout(() => {}, 5000); // the limit alone doesn't keep Node.js running
+  await assert.rejects(humanize("Some text.", { apiKey: "k", fetch, sleep: async () => {}, oneTry: 20 }), /too long/);
+  clearTimeout(awake);
+  assert.equal(n, 1);
+});

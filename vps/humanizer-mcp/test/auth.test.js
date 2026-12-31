@@ -123,3 +123,34 @@ test("a restart keeps me signed in, and the file holds no token", async () => {
     await second.close();
   }
 });
+
+run("asking twice because an answer got lost doesn't sign me out", async ({ url, clock }) => {
+  const one = await signIn(url);
+  const answers = await Promise.all([refresh(url, one.refresh_token), refresh(url, one.refresh_token)]);
+  assert.deepEqual(answers.map((a) => a.status), [200, 200]);
+  clock.now += 30_000;
+  const late = await refresh(url, one.refresh_token);
+  assert.equal(late.status, 200);
+  assert.equal((await callMcp(url, (await late.json()).access_token)).status, 200);
+});
+
+run("a code used twice ends the first sign-in too", async ({ url }) => {
+  const c = await getCode(url);
+  const use = () => token(url, { grant_type: "authorization_code", code: c.code, code_verifier: c.verifier, redirect_uri: CALLBACK });
+  const { access_token } = await (await use()).json();
+  assert.equal((await use()).status, 400);
+  assert.equal((await callMcp(url, access_token)).status, 401);
+});
+
+run("junk from others doesn't lock me out, and one IPv6 network counts as one", async ({ url }) => {
+  const { refresh_token } = await signIn(url);
+  const junk = (ip) => fetch(`${url}/token`, { method: "POST", headers: { "cf-connecting-ip": ip }, body: new URLSearchParams({ client_id: "claude", client_secret: "no" }) });
+  let last;
+  for (let i = 0; i <= 100; i++) last = await junk(`2001:db8::${i.toString(16)}`);
+  assert.equal(last.status, 429);
+  const mine = await fetch(`${url}/token`, {
+    method: "POST", headers: { "cf-connecting-ip": "2001:db8::1" },
+    body: new URLSearchParams({ client_id: "claude", client_secret: "client-secret-for-tests", grant_type: "refresh_token", refresh_token }),
+  });
+  assert.equal(mine.status, 200);
+});

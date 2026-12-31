@@ -12,6 +12,7 @@ const oneLine = (text) => text.replace(/\s+/g, " ").trim();
 /** What would be sent for a paragraph, or why nothing is. */
 function prepare({ kind, text }, terms) {
   if (!SENT.includes(kind)) return { skip: `a ${kind} is never sent` };
+  if (/[\n\r\t\v\f\u0085\u2028\u2029]/.test(text.trim())) return { skip: "it has a line break or a tab inside" };
   let locked;
   try {
     locked = lock(oneLine(text), terms);
@@ -32,11 +33,15 @@ export function preview(paragraphs, terms) {
 
 /**
  * @param humanize (text, {signal}) => Promise<string>
+ * @param options.signal stops the work when nobody waits for it any more
  * @returns [{id, status: "rewritten" | "kept" | "skipped", text, reason}], in the order of the paragraphs
  */
-export async function rewrite(paragraphs, terms, humanize, { atOnce = 4, timeLimit = 90_000 } = {}) {
+export async function rewrite(paragraphs, terms, humanize, { atOnce = 4, timeLimit = 90_000, signal } = {}) {
   const end = new AbortController();
   const timer = setTimeout(() => end.abort(), timeLimit);
+  const hangUp = () => end.abort();
+  signal?.addEventListener("abort", hangUp, { once: true });
+  if (signal?.aborted) end.abort();
   const late = new Promise((_, reject) =>
     end.signal.addEventListener("abort", () => reject(new ApiError("there was no time left for it")), { once: true }),
   );
@@ -71,6 +76,7 @@ export async function rewrite(paragraphs, terms, humanize, { atOnce = 4, timeLim
     await Promise.all(Array.from({ length: atOnce }, worker));
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener("abort", hangUp);
     end.abort(); // nothing goes on in the background
   }
   return results;

@@ -99,3 +99,19 @@ test("an unexpected error doesn't show its text", async () => {
   assert.equal(item.status, "kept");
   assert.ok(!item.reason.includes("secret"));
 });
+
+test("a line break or a tab inside a paragraph is not lost", async () => {
+  for (const gap of ["\n", "\t", "\u2028"]) {
+    const text = `At the end of the day you must do this:${gap}lock the screen and close the door.`;
+    const [item] = await rewrite([body("x", text)], [], swap);
+    assert.deepEqual([item.status, item.text], ["skipped", text]);
+  }
+});
+
+test("nothing more is sent after Claude hangs up", async () => {
+  const hangUp = new AbortController();
+  let n = 0;
+  const items = await rewrite(many, [], async (t) => (++n === 2 && hangUp.abort(), t), { atOnce: 1, signal: hangUp.signal });
+  assert.equal(n, 2);
+  assert.equal(items.at(-1).status, "kept");
+});

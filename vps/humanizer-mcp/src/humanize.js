@@ -2,7 +2,7 @@
 
 const URL = "https://api.humanizeai.pro/v1/humanize";
 const WAITS = [2_000, 8_000];
-const ONE_TRY = 30_000;
+const ONE_TRY = 60_000;
 
 /** `stop` means that the next paragraph would fail as well. The message never holds text or the token. */
 export class ApiError extends Error {
@@ -20,12 +20,12 @@ const STOP = {
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export async function humanize(text, { apiKey, signal, fetch = globalThis.fetch, sleep = wait }) {
+export async function humanize(text, { apiKey, signal, fetch = globalThis.fetch, sleep = wait, oneTry = ONE_TRY }) {
   let problem;
   for (let turn = 0; turn <= WAITS.length; turn++) {
     if (turn) await sleep(WAITS[turn - 1]);
     signal?.throwIfAborted();
-    const limit = AbortSignal.timeout(ONE_TRY);
+    const limit = AbortSignal.timeout(oneTry);
     let answer;
     try {
       answer = await fetch(URL, {
@@ -37,6 +37,8 @@ export async function humanize(text, { apiKey, signal, fetch = globalThis.fetch,
         signal: signal ? AbortSignal.any([signal, limit]) : limit,
       });
     } catch {
+      // The site may have done the work and counted the words, so a slow answer isn't asked for again.
+      if (limit.aborted || signal?.aborted) throw new ApiError("humanizeai.pro took too long");
       problem = "humanizeai.pro can't be reached";
       continue;
     }

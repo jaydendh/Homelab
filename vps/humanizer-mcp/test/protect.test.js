@@ -40,3 +40,22 @@ test("text that already has a placeholder is refused", () => {
 test("unlock doesn't treat a dollar sign in a term as a pattern", () => {
   assert.equal(unlock("Pay [[1]] now", ["$&5"]), "Pay $&5 now");
 });
+
+test("private terms are found however Word spells them", () => {
+  const terms = ["Acme Corp", "O'Brien", "Müller", "Northwind", "Jane Doe", "Doe Ltd", "-", " "];
+  for (const text of [
+    "We asked O’Brien today", "We asked O'Brien's team", "We asked Acme-Corp today", "We asked Acme\u2011Corp today", "We asked AcmeCorp today",
+    "We asked Mu\u0308ller today", "We asked North\u00adwind today", "We asked North\u200bwind today", "We asked Northwinds today", "We asked Jane Doe Ltd today",
+  ]) {
+    const { masked, locks } = lock(text, terms);
+    assert.equal(masked.replace(/’s|'s| team/g, ""), masked.includes("team") ? "We asked [[1]]" : "We asked [[1]] today", text);
+    assert.equal(locks.length, 1);
+  }
+});
+
+test("time periods without a digit are locked", () => {
+  const found = (text) => lock(text, []).locks;
+  assert.deepEqual(found("Report it within an hour, and check it each week or every business day."), ["an hour", "each week", "every business day"]);
+  assert.deepEqual(found("It is reviewed every December and on Mondays for a ninety-day period."), ["December", "Mondays", "ninety-day"]);
+  assert.deepEqual(found("Staff may march on in may."), []);
+});
