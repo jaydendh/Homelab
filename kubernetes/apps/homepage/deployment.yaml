@@ -23,7 +23,7 @@ spec:
       labels:
         app: homepage
       annotations:
-        homepage/program: "5"   # one higher after a change to homepage.py, tabs.py or site.json: Argo CD then starts a new pod
+        homepage/program: "6"   # one higher after a change to homepage.py, tabs.py or site.json: Argo CD then starts a new pod
     spec:
       serviceAccountName: default          # said out loud: leaving it out would keep the old account
       automountServiceAccountToken: false  # the program never talks to the Kubernetes API
@@ -46,10 +46,10 @@ spec:
               value: "1"
             - name: PYTHONUNBUFFERED
               value: "1"
-            # Where the links go. Once the lab certificate and DNS work, this becomes
-            # https://{}.lab.crimsonbadger.org
+            # Where the links go. The old names, http://{}.home.lan, still answer: put that here
+            # if the certificate or the DNS of the new ones ever fails.
             - name: LINKS
-              value: "http://{}.home.lan"
+              value: "https://{}.lab.crimsonbadger.org"
             - name: PAGE_DIR
               value: /srv/page
             - name: VENDOR_DIR

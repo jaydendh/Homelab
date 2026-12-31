@@ -13,7 +13,7 @@ This project is part of my [Homelab](../../../README.md). The design is in [2026
 | **App** | [homepage.py](homepage.py) and [tabs.py](tabs.py), with only Python's standard library |
 | **Page** | [page/](page), plain HTML, CSS and JavaScript. The office is drawn with [three.js](vendor/LICENSES.txt) |
 | **Image** | `python:3.15.3-alpine3.25`. Everything else is mounted from ConfigMaps, so no image to build |
-| **Address** | `http://home.home.lan`, and `https://home.lab.crimsonbadger.org` once the lab certificate and DNS work (lab network and tailnet only) |
+| **Address** | `https://home.lab.crimsonbadger.org` (lab network and tailnet only). The old `http://home.home.lan` still answers |
 | **Deployed by** | [Argo CD](../../argocd/README.md), from this folder on `main` |
 
 | Tab | Shows |
@@ -56,7 +56,7 @@ This project is part of my [Homelab](../../../README.md). The design is in [2026
 
 - **A service, a machine or an agent's title:** [site.json](site.json). A service has a `host` (the first part of its name in the lab) or a `url`, and a `check` when it can be asked.
 - **An app on the Updates tab:** the list `updates` in [site.json](site.json): the image as Kubernetes knows it, where the newest version is (`hub` for Docker Hub, `notes` for GitHub), and the `file` that holds the version, or a `tip` when I update it by hand.
-- **Where the links go:** the variable `LINKS` in [deployment.yaml](deployment.yaml). It is `http://{}.home.lan` now, and becomes `https://{}.lab.crimsonbadger.org`. Services marked `lab_only` have no old name, so they have no link until then.
+- **Where the links go:** the variable `LINKS` in [deployment.yaml](deployment.yaml). It is `https://{}.lab.crimsonbadger.org`. To go back for a while, make it `http://{}.home.lan`: those names still answer. Services marked `lab_only` have no old name, so they lose their link then.
 - **The pictures behind the tabs:** [scenes/](scenes). I drew them with small programs of my own, in [scenes/source/](scenes/source), so nothing in them belongs to somebody else. Which tab has which one is the list `SCENES` in [home.js](page/home.js). The Setlist tab is different, see below. What moves in each one is in [sky.js](page/sky.js), which starts from the still picture and a hidden map of it (`*-map.webp`: how near things are, where the water is, where the light goes).
 - **The city behind the Setlist tab:** the same 3D city as in Setlist, with a building for each part of my roadmap. It is made in the Setlist repository: run `npm run build:homepage` there and copy `apps/web/dist-homepage/` into [city/](city). Don't edit `city.js` by hand. [town.js](page/town.js) starts it. A click on it opens the full screen with the tasks beside it, or below it on a phone ([city.js](page/city.js), address `#city`); the X, Escape or Back closes it. There I can move over the city (drag, or the arrow keys and WASD), turn it (right-drag), zoom, and click a building. The full screen always tries the real city, also where the tab itself keeps the still picture. The two still pictures (`still-*.webp`) show until it runs; their signs have invented names, because this repository is public.
 - **The page:** the files in [page/](page). The pod sees a change within a couple of minutes, without a restart.
@@ -89,7 +89,7 @@ The agents in `site.json` are always there, also when the agent office has just 
 
 The page works without these. Until then it says "Not measured", or leaves the part out.
 
-**Addresses.** This repository is public, so they are in a Secret, `homepage-addresses`. It may already exist with OPNsense's address. To add the other two (Git Bash), then delete the pod once:
+**Addresses.** This repository is public, so they are in a Secret, `homepage-addresses`. It may already exist with OPNsense's address. To use their names instead of their addresses, follow [the admin pages](../consoles/README.md). To add the other two by address (Git Bash), then delete the pod once:
 
 ```bash
 kubectl -n homepage patch secret homepage-addresses --type merge -p \

@@ -179,6 +179,7 @@ Each project below is deployed on this infrastructure. Some are documented in th
 | **AI chat page** | Open WebUI and Ollama in a container on megatron, reached at `ai.lab.crimsonbadger.org` through a Service with no selector and a hand-made EndpointSlice | [kubernetes/apps/ai](kubernetes/apps/ai/README.md), [proxmox/ai](proxmox/ai/README.md) |
 | **Media stack** | Prowlarr, Sonarr, Radarr and qBittorrent on k3s, downloading through a VPN into the TrueNAS share that Jellyfin plays from | [kubernetes/apps/media](kubernetes/apps/media/README.md) |
 | **Jellyfin address** | An `https` name for Jellyfin, which runs in its container on megatron, through a Service with no selector and a hand-made EndpointSlice | [kubernetes/apps/jellyfin](kubernetes/apps/jellyfin/README.md) |
+| **Admin pages** | `https` names for OPNsense, Proxmox and TrueNAS, through Services with no selector and hand-made EndpointSlices | [kubernetes/apps/consoles](kubernetes/apps/consoles/README.md) |
 | **Monitoring Stack** | Prometheus + Grafana deployment, dashboards, and alert rules | [kubernetes/monitoring](kubernetes/monitoring/README.md) |
 | _more coming_ | | |
 

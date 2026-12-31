@@ -887,7 +887,7 @@ class Looks:
 class Lab:
     def __init__(self, site, env=os.environ, clock=time.time):
         self.site, self.env, self.clock = site, env, clock
-        self.links = env.get("LINKS") or "http://{}.home.lan"
+        self.links = env.get("LINKS") or "https://{}.lab.crimsonbadger.org"
         self.prometheus = Prometheus(env.get("PROMETHEUS_URL") or PROMETHEUS, site["machines"])
         self.deep = Deep(self.prometheus.base, site["machines"], clock)
         self.services = Services(site["groups"], env, clock)

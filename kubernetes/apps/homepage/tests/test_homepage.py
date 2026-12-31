@@ -471,9 +471,10 @@ class Web(Case):
     def test_links(self):
         links = lambda lab: {s["id"]: s["url"] for g in lab.status()["groups"] for s in g["services"]}
         now = links(self.lab)
-        self.assertEqual((now["sonarr"], now["prometheus"], now["proxmox"]), ("http://sonarr.home.lan", "", ""))
-        later = links(h.Lab(SITE, {"LINKS": "https://{}.lab.crimsonbadger.org", "HOMEPAGE_VAR_PROXMOX_URL": "javascript:alert(1)"}))
-        self.assertEqual((later["prometheus"], later["proxmox"]), ("https://prometheus.lab.crimsonbadger.org", ""))
+        self.assertEqual((now["sonarr"], now["prometheus"], now["proxmox"]),
+                         ("https://sonarr.lab.crimsonbadger.org", "https://prometheus.lab.crimsonbadger.org", ""))
+        old = links(h.Lab(SITE, {"LINKS": "http://{}.home.lan", "HOMEPAGE_VAR_PROXMOX_URL": "javascript:alert(1)"}))
+        self.assertEqual((old["sonarr"], old["prometheus"], old["proxmox"]), ("http://sonarr.home.lan", "", ""))
 
     def test_files(self):
         for path, (_, name, kind) in h.FILES.items():

@@ -1,0 +1,55 @@
+# No selectors: these run outside the cluster. Their addresses are private, so the
+# EndpointSlices are made by hand and are not in Git (see the README).
+apiVersion: v1
+kind: Service
+metadata:
+  name: opnsense
+  namespace: consoles
+  labels:
+    app: opnsense
+  annotations:
+    traefik.ingress.kubernetes.io/service.serversscheme: https
+    traefik.ingress.kubernetes.io/service.serverstransport: consoles-own-certificate@kubernetescrd
+spec:
+  ports:
+    - name: https
+      port: 443
+      protocol: TCP
+      targetPort: 443
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: proxmox
+  namespace: consoles
+  labels:
+    app: proxmox
+  annotations:
+    traefik.ingress.kubernetes.io/service.serversscheme: https
+    traefik.ingress.kubernetes.io/service.serverstransport: consoles-own-certificate@kubernetescrd
+spec:
+  ports:
+    - name: https
+      port: 443
+      protocol: TCP
+      targetPort: 8006
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: truenas
+  namespace: consoles
+  labels:
+    app: truenas
+  annotations:
+    traefik.ingress.kubernetes.io/service.serversscheme: https
+    traefik.ingress.kubernetes.io/service.serverstransport: consoles-own-certificate@kubernetescrd
+spec:
+  ports:
+    - name: https
+      port: 443
+      protocol: TCP
+      targetPort: 443
+  type: ClusterIP

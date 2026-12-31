@@ -1,0 +1,9 @@
+# OPNsense, Proxmox and TrueNAS each made their own certificate, which nothing can verify.
+# Traefik accepts it for these three only. The browser gets the lab certificate.
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransport
+metadata:
+  name: own-certificate
+  namespace: consoles
+spec:
+  insecureSkipVerify: true
