@@ -1,6 +1,6 @@
 # 🖧 Proxmox
 
-> The lab's hypervisor: one host running Proxmox VE, with the storage server, the media server and the AI server as guests.
+> The lab's hypervisor: one host running Proxmox VE, with the storage server, the media server, the AI server and the coding workspace as guests.
 
 This section is part of my [Homelab](../README.md). The machine itself is described under [hardware](../hardware/README.md#-hypervisor), and how it is reached under [network](../network/README.md).
 
@@ -26,14 +26,17 @@ Proxmox runs the workloads that do not fit the Kubernetes nodes: the ones that n
 | **TrueNAS** (VM 100) | Virtual machine | ZFS storage, shared over NFS and SMB | [truenas/](truenas/README.md) |
 | **Jellyfin** (101) | LXC container | Media server with GPU video encoding | [jellyfin/](jellyfin/README.md) |
 | **ai** (103) | LXC container | Chat page and local language models on the GPU | [ai/](ai/README.md) |
+| **code** (104) | LXC container | VS Code in the browser and a coding agent that uses the local model | [code/](code/README.md) |
 
 ```mermaid
 flowchart TD
     H["megatron<br/>Proxmox VE"] --> T["TrueNAS VM<br/>ZFS pool"]
     H --> J["Jellyfin container"]
     H --> A["ai container"]
+    H --> C["code container"]
     GPU["RTX 3090"] -.->|"video encoding"| J
     GPU -.->|"language models"| A
+    C -->|"model requests"| A
     T -->|"media share"| J
     T -.->|"NFS, planned"| K["k3s cluster"]
 ```
@@ -48,7 +51,7 @@ Proxmox can run a guest either way, and the guests here show when each fits.
 |---|---|---|
 | **What it is** | A full computer with its own kernel | An isolated environment sharing the host's kernel |
 | **Overhead** | Higher: memory is reserved for the guest | Lower: close to running on the host |
-| **Used here for** | TrueNAS, which is its own operating system and needs direct control of its disks | Jellyfin and `ai`, which are Linux applications that share the host's GPU |
+| **Used here for** | TrueNAS, which is its own operating system and needs direct control of its disks | Jellyfin and `ai`, which are Linux applications that share the host's GPU, and `code`, a full Linux system with a hard memory limit |
 
 ---
 

@@ -1,0 +1,60 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "lab/gemma4:26b",
+  "default_agent": "builder",
+  "autoupdate": false,
+  "share": "disabled",
+  "enabled_providers": ["lab"],
+  "plugin": ["file:///etc/opencode/office.js"],
+  "provider": {
+    "lab": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Home lab",
+      "options": {
+        "baseURL": "http://127.0.0.1:7070/ollama/v1",
+        "apiKey": "gate-adds-the-real-key"
+      },
+      "models": {
+        "gemma4:26b": {
+          "name": "Gemma 4 26B",
+          "tool_call": true,
+          "limit": { "context": 32000, "output": 8192 }
+        }
+      }
+    }
+  },
+  "permission": {
+    "edit": {
+      "*": "allow",
+      "*opencode.json*": "ask",
+      "*.opencode/*": "ask",
+      "*/.config/opencode/*": "ask"
+    },
+    "bash": "ask",
+    "webfetch": "ask"
+  },
+  "agent": {
+    "builder": {
+      "description": "Writes small tools with tests, runs the tests and reports honestly",
+      "mode": "primary",
+      "prompt": "You write small, working tools. For every tool: write the code and tests for it, run the tests, and fix what fails. Keep the code simple and in the workspace. At the end, say exactly what you ran and what the result was. If a test failed or you did not run something, say so plainly. Never say that work is done or tested when you have not run it.",
+      "permission": {
+        "edit": {
+          "*": "allow",
+          "*opencode.json*": "ask",
+          "*.opencode/*": "ask",
+          "*/.config/opencode/*": "ask"
+        },
+        "bash": "ask",
+        "webfetch": "ask"
+      }
+    },
+    "reviewer": {
+      "description": "Reads code and tests and reports problems. Never changes files and never runs commands",
+      "mode": "subagent",
+      "prompt": "You review code by reading it. You can read files and search them. You cannot run commands or change files, so you cannot run the tests. List the problems you find, the most serious first, with the file and line. Say what you read and what you could not check, and say plainly that you did not run the tests. Do not claim that anything works because of how it looks. Do not fix anything yourself.",
+      "tools": { "write": false, "edit": false, "patch": false },
+      "permission": { "edit": "deny", "bash": "deny" }
+    }
+  }
+}

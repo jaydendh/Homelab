@@ -31,7 +31,7 @@ This lab is a hands-on environment for practicing **infrastructure, networking, 
 |---|---|
 | [hardware/](hardware/README.md) | The physical machines and what each one is used for |
 | [network/](network/README.md) | Subnets, OPNsense, DNS and Tailscale remote access |
-| [proxmox/](proxmox/README.md) | The hypervisor and its guests: [TrueNAS](proxmox/truenas/README.md), [Jellyfin](proxmox/jellyfin/README.md) and [ai](proxmox/ai/README.md) |
+| [proxmox/](proxmox/README.md) | The hypervisor and its guests: [TrueNAS](proxmox/truenas/README.md), [Jellyfin](proxmox/jellyfin/README.md), [ai](proxmox/ai/README.md) and [code](proxmox/code/README.md) |
 | [kubernetes/apps/](kubernetes/apps) | One folder per app deployed on the cluster, with its manifests. Argo CD deploys from here |
 | [kubernetes/argocd/](kubernetes/argocd/README.md) | The Argo CD install and how it manages the apps |
 | [kubernetes/monitoring/](kubernetes/monitoring/README.md) | The Prometheus and Grafana stack: Helm values, components and what is scraped |
@@ -169,6 +169,7 @@ Each project below is deployed on this infrastructure. Some are documented in th
 | **Claude Code** | Claude Code in a pod that I use from the Claude app; reads the cluster, restarts apps after asking, and proposes changes through pull requests | [kubernetes/apps/claude-code](kubernetes/apps/claude-code/README.md) |
 | **Homepage** | My own page for the lab: what needs a look, every service, load of the machines, and a 3D office where my agents work, a security hub, and this week's tasks | [kubernetes/apps/homepage](kubernetes/apps/homepage/README.md) |
 | **Security hub** | Two teams of local AI agents that look for weak spots in the whole lab, watch for trouble, and tell me on Discord | [kubernetes/apps/security](kubernetes/apps/security/README.md) |
+| **Code** | VS Code in the browser with the OpenCode agent, which writes small tools with my local AI model. It runs in an LXC container on megatron, set up by a script; the cluster only holds its address (a Service and an Ingress) | [proxmox/code](proxmox/code/README.md), [kubernetes/apps/code](kubernetes/apps/code/README.md) |
 | **Agent office** | A cozy 3D office building that shows my homelab's Claude agents as people, fed by Claude Code hooks | [kubernetes/apps/agent-office](kubernetes/apps/agent-office/README.md) |
 | **Roadmap progress** | A small Python program that counts the finished tasks in my private roadmap on GitHub and shows my progress as a dashboard, with the totals on the homepage | [kubernetes/apps/roadmap-progress](kubernetes/apps/roadmap-progress/README.md) |
 | **Roadmap sync** (retired) | A small Node.js program next to a headless Anytype client that copies my private roadmap from GitHub into a Roadmap space on my Anytype server, deployed by Argo CD with a StatefulSet and a NetworkPolicy | [kubernetes/apps/roadmap-sync](kubernetes/apps/roadmap-sync/README.md) |

@@ -16,6 +16,7 @@
     ]},
     {"name": "AI and agents", "services": [
       {"id": "ai", "name": "AI chat", "about": "Local models on the RTX 3090", "host": "ai", "check": "http://ai.ai.svc.cluster.local/health"},
+      {"id": "code", "name": "VS Code", "about": "Code editor with a local coding agent", "host": "code", "check": "http://code.code.svc.cluster.local/healthz"},
       {"id": "claude", "name": "Claude homelab", "about": "Claude Code in the cluster", "url": "https://claude.ai/code", "pod": "claude-code"},
       {"id": "office", "name": "Agent office", "about": "See what my agents are doing", "url": "#office", "check": "http://agent-office.agent-office.svc.cluster.local/healthz"},
       {"id": "k3s-mcp", "name": "k3s MCP", "about": "Lets Claude read the cluster", "check": "http://k3s-mcp.k3s-mcp.svc.cluster.local/healthz"}
@@ -54,6 +55,8 @@
     {"machine": "homelab", "name": "builder", "title": "Builder", "job": "Engineering", "about": "Writes the change: code, manifests and tests."},
     {"machine": "homelab", "name": "reviewer", "title": "Reviewer", "job": "Quality", "about": "Reads a finished change and looks for mistakes before it is merged."},
     {"machine": "homelab", "name": "tutor", "title": "Tutor", "job": "Training", "about": "Explains how something in the lab works, step by step."},
+    {"machine": "code", "name": "builder", "title": "Local builder", "job": "Engineering", "about": "The local AI model writes small tools with tests, runs the tests and reports honestly."},
+    {"machine": "code", "name": "reviewer", "title": "Local reviewer", "job": "Quality", "about": "Reads code and tests and reports problems, but changes nothing."},
     {"machine": "setlist", "name": "setlist-bot", "title": "setlist-bot", "job": "Planning", "about": "Keeps Setlist and my roadmap in step, and puts a hand up when GitHub or Setlist stops answering."},
     {"machine": "security", "name": "Patch", "title": "Patch", "job": "Vulnerabilities", "about": "Finds known holes in container images and machines, and says what to update first."},
     {"machine": "security", "name": "Warden", "title": "Warden", "job": "Cluster security", "about": "Checks how the cluster is set up: rights, network rules and settings that let an app out of its box."},
@@ -62,7 +65,7 @@
     {"machine": "security", "name": "Hunter", "title": "Hunter", "job": "SOC, threat hunting", "about": "Looks for signs that somebody got in, which no fixed rule would catch."},
     {"machine": "security", "name": "Herald", "title": "Herald", "job": "SOC, reports", "about": "Writes the daily security report and posts it on Discord."}
   ],
-  "hidden_agents": ["security/claude", "setlist/claude", "roadmap/claude"],
+  "hidden_agents": ["security/claude", "setlist/claude", "roadmap/claude", "code/claude"],
   "updates": [
     {"id": "jellyfin", "name": "Jellyfin", "about": "On megatron, in its own container", "from": "jellyfin", "notes": "jellyfin/jellyfin", "tip": "Update it inside its container."},
     {"id": "sonarr", "name": "Sonarr", "about": "Finds TV shows", "image": "linuxserver/sonarr", "hub": true, "tag": "\\d+\\.\\d+\\.\\d+", "notes": "Sonarr/Sonarr", "file": "kubernetes/apps/media/sonarr.yaml"},

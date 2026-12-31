@@ -1,0 +1,47 @@
+# The gate: holds the keys for the model and the office, and passes on what the agents may use.
+# Runs as its own user `gate`, which coder cannot read. The keys are in /etc/code-gate.
+[Unit]
+Description=Gate for the coding agents (model and office)
+# The firewall first, so the gate never runs without it
+After=nftables.service network-online.target
+Requires=nftables.service
+Wants=network-online.target
+
+[Service]
+User=gate
+Group=gate
+# The addresses of the chat page and the office, only if set-addresses made this file (the defaults are in gate.mjs)
+EnvironmentFile=-/etc/code-gate.env
+ExecStart=/usr/local/bin/node /usr/local/lib/code-gate/gate.mjs
+Restart=on-failure
+RestartSec=2
+# Hardening, as far as an unprivileged container with nesting allows.
+# If the unit fails with status 226/NAMESPACE, the container does not allow a mount option: remove ProtectSystem,
+# PrivateTmp, PrivateDevices and ProtectHome, one at a time. If it fails with status 218/CAPABILITIES, remove
+# CapabilityBoundingSet= and AmbientCapabilities=. After a change: systemctl daemon-reload, then restart.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+UMask=0077
+ReadOnlyPaths=/etc/code-gate
+# (no MemoryDenyWriteExecute: Node's engine needs memory it can compile code into)
+
+[Install]
+WantedBy=multi-user.target

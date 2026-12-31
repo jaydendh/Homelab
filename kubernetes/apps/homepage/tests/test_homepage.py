@@ -361,7 +361,7 @@ class AgentsTest(Case):
     def test_known_agents_are_there_before_the_office_answers(self):
         now = self.agents.now()
         self.assertFalse(now["online"])
-        self.assertEqual([a["title"] for a in now["agents"]], ["Homelab", "Scout", "Builder", "Reviewer", "Tutor", "setlist-bot", "Patch", "Warden", "Gatekeeper", "Watch", "Hunter", "Herald"])
+        self.assertEqual([a["title"] for a in now["agents"]], ["Homelab", "Scout", "Builder", "Reviewer", "Tutor", "Local builder", "Local reviewer", "setlist-bot", "Patch", "Warden", "Gatekeeper", "Watch", "Hunter", "Herald"])
         self.assertEqual({a["state"] for a in now["agents"]}, {"quiet"})
 
     def test_new_agents_get_an_office_at_the_end(self):

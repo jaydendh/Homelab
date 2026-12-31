@@ -1,0 +1,34 @@
+# The editor (VS Code in the browser), as the user `coder`. Our own unit, not the package's
+# code-server@.service, so the password comes from a file only root can read and the firewall comes first.
+[Unit]
+Description=code-server (VS Code in the browser)
+After=nftables.service network-online.target code-gate.service
+Requires=nftables.service
+Wants=network-online.target code-gate.service
+
+[Service]
+User=coder
+Group=coder
+WorkingDirectory=/home/coder
+# PASSWORD=... in a file that only root can read (systemd reads it, not coder)
+EnvironmentFile=/etc/code-server/env
+Environment=HOME=/home/coder
+# node, opencode and uv are in /usr/local/bin
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+# The agents talk to the gate (see opencode.json and office.js)
+Environment=OFFICE_URL=http://127.0.0.1:7070/office
+Environment=OFFICE_VIA_GATE=1
+ExecStart=/usr/bin/code-server --bind-addr 0.0.0.0:8080 --auth password --disable-telemetry --disable-update-check /home/coder/projects
+Restart=on-failure
+RestartSec=3
+# The agents run under this unit, so it is hardened lightly: they build things and need a normal system.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictRealtime=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target
