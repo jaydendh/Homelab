@@ -20,7 +20,7 @@ This project is part of my [Homelab](../../../README.md). The design is in [2026
 |---|---|
 | Overview | What needs a look, the firewall, the cluster, the VPS and Proxmox, the office, media, my roadmap, the latest changes, and below that all services by what they do |
 | Dashboard | Every pod as a cell on a map, with its containers' memory, processor and network. Memory and processor by namespace. For each machine: every core, kinds of work, memory, network, disk speed and space, temperature, load, and the time programs had to wait. From 15 minutes to a week. Pointing at a moment in one graph marks it in all of them |
-| Media | What plays now, what is new in the library, downloads and which one is stuck, what comes out in the next three weeks, what is still missing, and how much space is left |
+| Media | What plays now, what is new in the library, downloads and which one is stuck, what comes out in the next three weeks, what is still missing, how much space is left, and a link to each app, also when it is down |
 | Updates | Every app with the version that runs, the newest one, and the release notes in between. A button copies a request, which I paste in the homelab chat: Claude makes the pull request, and I merge it |
 | AI | How busy, full, hot and hungry the RTX 3090 is, which models are there and on the card, how fast they answer, and how much each security agent used them |
 | Security | The [security hub](../security/README.md), behind its own password: weak spots to review, alerts, and a chat with the agents that look for them |

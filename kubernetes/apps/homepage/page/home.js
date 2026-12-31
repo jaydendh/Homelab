@@ -3,7 +3,7 @@ import { dashboard, startDashboard } from "./dashboard.js";
 import { $, $$, ago, bar, fill, get, html, moment, plural, row } from "./dom.js";
 import { startOffice } from "./office.js";
 import { ai, startAi } from "./ai.js";
-import { media as mediaTab, startMedia } from "./media.js";
+import { media as mediaTab, mediaApps, startMedia } from "./media.js";
 import { startUpdates, updates } from "./updates.js";
 import { security, startSecurity } from "./security.js";
 import { setlist, startSetlist, week } from "./setlist.js";
@@ -138,6 +138,7 @@ addEventListener("scroll", far, { passive: true });
 // ---- asking, tabs, clock ----
 
 function show() {
+  mediaApps(status);
   overview();
   services();
   dashboard(status, health(status?.cluster));

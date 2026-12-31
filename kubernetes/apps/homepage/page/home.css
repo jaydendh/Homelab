@@ -2258,6 +2258,38 @@ button.task:hover > i {
 .loads .prog {
   margin: 8px 0 7px;
 }
+#mediaapps {
+  margin-top: 34px;
+}
+.apps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 0 30px;
+}
+.apps li > * {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  min-height: 44px;
+  padding: 11px 0;
+  border-top: 1px solid var(--line);
+}
+.apps b {
+  font-weight: 600;
+}
+.apps a b {
+  text-decoration: underline;
+  text-decoration-color: #ffffff73;
+  text-underline-offset: 4px;
+}
+.apps a:hover b {
+  text-decoration-color: currentColor;
+}
+.apps small {
+  grid-column: 1/-1;
+  color: var(--soft);
+  font-size: 14px;
+}
 .prog .stuck {
   background: #ff7a6b;
 }

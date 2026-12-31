@@ -67,6 +67,19 @@ ${m.health.length > 0 && html`<section class="p w12"><h2>What the apps complain 
 }
 
 export const media = tab("media", 20000, draw);
+
+// The way to each app's own page. It comes with /api/status, so it stays when an app is down or has no key.
+export function mediaApps(status) {
+  const box = $("#mediaapps");
+  box.hidden = !status;
+  if (!status) return;
+  const all = status.groups.flatMap((g) => g.services);
+  const link = (id) => { const s = all.find((x) => x.id === id); return s?.url ? html`<a class="link" href="${s.url}">${s.name}</a>` : s?.name; };
+  fill(box, html`<h2>Open the apps</h2><ul class="apps">${status.groups.find((g) => g.name === "Watch and download").services.map((s) => {
+    const inside = html`<b>${s.name}</b><span class="st ${s.up == null ? "ask" : s.up ? "" : "off"}">${s.up == null ? "Asking" : s.up ? "Up" : "Down"}</span><small>${s.about}</small>`;
+    return html`<li>${s.url ? html`<a href="${s.url}">${inside}</a>` : html`<div>${inside}</div>`}</li>`;
+  })}</ul><p class="sub more">An app that is down can't open its page. See why in ${link("argocd")} or ${link("headlamp")}.</p>`);
+}
 // A picture that doesn't load leaves the first letter of the title.
 export const startMedia = () => {
   $("#reel").onclick = (e) => {
