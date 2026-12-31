@@ -1,12 +1,15 @@
 """Counts finished and open tasks in a private GitHub repository (the roadmap).
 
-It serves only numbers and the names of areas (files) and sections (headings). It never
-returns or logs the key, the repository's name or a task's text.
+The dashboard has only numbers and the names of areas (files) and sections (headings). The text of
+the tasks is in /tasks.json alone, for my homepage's city. It never returns or logs the key or the
+repository's name, and never logs a task's text.
 
     GET /dashboard.json  ->  {"error": <fixed text or null>, "read_at": <epoch seconds or null>,
                               "data": null or {"done", "total", "percent", "sections_done",
                               "sections_total", "nearly", "weeks", "areas"}}
                              always status 200
+    GET /tasks.json      ->  {"error", "read_at", "areas": null or [{"name", "sections": [{"name",
+                              "tasks": [[<finished>, <text>], ...]}]}]}, in the dashboard's order
     GET /healthz         ->  ok
     GET /  /dashboard.css  /dashboard.js
                          ->  the dashboard page: three files that sit next to this one, read once
@@ -49,6 +52,7 @@ OLD_AFTER = 1800  # seconds after which numbers come with the reason for the fai
 WEEKS = 12
 MAX_COMMIT_BYTES = 256 * 1024  # a commit answer holds one commit, so it is small
 HEADING_MAX = 80
+TASK_MAX = 600
 PAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 PAGE_FILES = {  # request path -> (file name, content type)
     "/": ("index.html", "text/html; charset=utf-8"),
@@ -79,6 +83,8 @@ _CLOSING_HASHES = re.compile(r"(?:^|[ \t]+)#+[ \t]*$")
 # A link or image: text that may hold one level of [brackets], then an address that may hold
 # (parentheses) or be written <like this>. Nested links need more than one pass.
 _LINK = re.compile(r"!?\[((?:[^\[\]]|\[[^\[\]]*\])*)\]\((?:\s*<[^<>]*>[^()]*|(?:[^()]|\([^()]*\))*)\)")
+# _so_, but not an underscore inside a word, as in snake_case
+_ITALICS = re.compile(r"(^|[\s(])_(?=\S)([^_]*[^_\s])_(?=$|[\s).,:;!?])")
 HEADING_RAW_MAX = 2000  # a longer raw heading is cut first, so hostile lines stay fast
 _SHA = re.compile(r"[0-9a-fA-F]{40,64}")
 _REPO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
@@ -97,8 +103,19 @@ class ApiError(Exception):
 def heading_text(raw):
     """The text after a heading's opening #s, as plain text, at most 80 characters."""
     text = raw.strip()
-    cut = len(text) > HEADING_RAW_MAX
-    text = _CLOSING_HASHES.sub("", text[:HEADING_RAW_MAX])
+    return _plain(_CLOSING_HASHES.sub("", text[:HEADING_RAW_MAX]), len(text) > HEADING_RAW_MAX,
+                  HEADING_MAX) or NO_HEADING
+
+
+def task_text(raw):
+    """The text after a task's box, as plain text, at most 600 characters."""
+    text = raw.strip()
+    text = _plain(text[:HEADING_RAW_MAX], len(text) > HEADING_RAW_MAX, TASK_MAX)
+    return _ITALICS.sub(r"\1\2", text)
+
+
+def _plain(text, cut, most):
+    """Markdown as plain text on one line. cut: whether the end of `text` is missing."""
     while True:  # the address of a link is not shown; nested links go one level per pass
         plain = _LINK.sub(r"\1", text)
         if plain == text:
@@ -109,13 +126,18 @@ def heading_text(raw):
     for mark in ("*", "`", "~~"):
         text = text.replace(mark, "")
     text = " ".join(text.split())
-    if len(text) > HEADING_MAX:
-        text = text[:HEADING_MAX].rstrip() + "\u2026"
-    return text or NO_HEADING
+    if len(text) > most:
+        text = text[:most].rstrip() + "\u2026"
+    return text
 
 
 def count_sections(text):
     """Return [(heading, done, total)] in file order, for headings with tasks outside code blocks."""
+    return [s[:3] for s in read_sections(text)]
+
+
+def read_sections(text):
+    """The same as count_sections, with the tasks as a fourth part: [(finished, text), ...]."""
     sections = []
     name = NO_HEADING
     current = None  # the section that takes the next task; None until there is one
@@ -141,13 +163,15 @@ def count_sections(text):
         if heading:
             name, current = heading_text(line[heading.end():]), None
             continue
-        if _TASK.match(line):
+        task = _TASK.match(line)
+        if task:
             if current is None:
-                current = [name, 0, 0]
+                current = [name, 0, 0, []]
                 sections.append(current)
             current[2] += 1
-            if line[line.index("[") + 1] in "xX":
-                current[1] += 1
+            ticked = line[line.index("[") + 1] in "xX"
+            current[1] += ticked
+            current[3].append((ticked, task_text(line[task.end():])))
         if m and not (m.group(2)[0] == "`" and "`" in m.group(3)):
             fence = (m.group(2)[0], len(m.group(2)), item)
     return [tuple(s) for s in sections]
@@ -270,7 +294,7 @@ class _Reader:
         self.opener = _opener()
         self.old_commits, self.old_blobs = old_commits, old_blobs
         self.commits = {}  # commit sha -> {file name: blob sha}
-        self.blobs = {}  # blob sha -> count_sections of the file
+        self.blobs = {}  # blob sha -> read_sections of the file
 
     def _json(self, url, limit):
         try:
@@ -289,7 +313,7 @@ class _Reader:
                 else:
                     data = _get(self.opener, "%s/git/blobs/%s" % (self.base, sha), self.token,
                                 "application/vnd.github.raw+json", MAX_FILE_BYTES)
-                    self.blobs[sha] = count_sections(data.decode("utf-8-sig", "replace"))
+                    self.blobs[sha] = read_sections(data.decode("utf-8-sig", "replace"))
             result[name] = self.blobs[sha]
         return result
 
@@ -349,9 +373,17 @@ def _areas(current, monday_state):
         if monday_state is not None and name in monday_state:
             week = max(0, done - _file_done(monday_state[name]))
         areas.append({"name": area_name(name), "done": done, "total": total, "week": week,
-                      "sections": [{"name": n, "done": d, "total": t} for n, d, t in sections]})
+                      "sections": [{"name": n, "done": d, "total": t} for n, d, t, _ in sections]})
     areas.sort(key=lambda a: (a["name"].casefold(), a["name"]))
     return areas
+
+
+def _lists(current):
+    """The tasks themselves, in the order of _areas."""
+    lists = [{"name": area_name(name), "sections": [{"name": s[0], "tasks": s[3]} for s in sections]}
+             for name, sections in current.items() if sections]
+    lists.sort(key=lambda a: (a["name"].casefold(), a["name"]))
+    return lists
 
 
 def _nearly(areas):
@@ -367,6 +399,8 @@ def _nearly(areas):
 
 def fetch_data(api, repo, token, now, zone, old_commits, old_blobs):
     """Read the roadmap and its history. Returns (data, commits, blobs). Raises ApiError.
+
+    data["lists"] holds the tasks' text: it is for /tasks.json and not for the dashboard.
 
     commits and blobs are the caches for the next round.
     """
@@ -391,7 +425,7 @@ def fetch_data(api, repo, token, now, zone, old_commits, old_blobs):
     data = {"done": done, "total": total, "percent": done * 100 // total if total else 0,
             "sections_done": sum(1 for s in sections if s["done"] == s["total"]),
             "sections_total": len(sections), "nearly": _nearly(areas),
-            "weeks": _weeks(starts, states), "areas": areas}
+            "weeks": _weeks(starts, states), "areas": areas, "lists": _lists(current)}
     return data, reader.commits, reader.blobs
 
 
@@ -403,6 +437,7 @@ class Progress:
         self.zone = zone
         self._lock = threading.Lock()
         self._data = None
+        self._lists = None  # the tasks' text, never in _data
         self._read_at = None
         self._error = NOT_READ
         self._commits = {}
@@ -426,7 +461,7 @@ class Progress:
         repo, token = self._read("repo"), self._read("token")
         if not repo or not token:
             with self._lock:
-                self._data, self._read_at, self._error = None, None, NO_KEY
+                self._data, self._lists, self._read_at, self._error = None, None, None, NO_KEY
                 self._commits, self._blobs = {}, {}
             self._note("waiting for the key")
             return FAIL_RETRY
@@ -440,8 +475,9 @@ class Progress:
             error = CANT_READ
             log.info("unexpected error: %s", type(e).__name__)
         else:
+            lists = data.pop("lists")
             with self._lock:  # one step, so that a request never sees old and new mixed
-                self._data, self._read_at, self._error = data, int(now), None
+                self._data, self._lists, self._read_at, self._error = data, lists, int(now), None
                 self._commits, self._blobs = commits, blobs
             self._note("read the roadmap")
             return OK_RETRY
@@ -461,6 +497,12 @@ class Progress:
         elif error is None:
             error = CANT_READ  # old, and nobody has said why
         return {"error": error, "read_at": read_at, "data": copy.deepcopy(data)}
+
+    def tasks(self):
+        """The body of /tasks.json."""
+        head = self.dashboard()
+        with self._lock:
+            return {"error": head["error"], "read_at": self._read_at, "areas": self._lists}
 
 
 def refresh_loop(progress, stop):
@@ -517,6 +559,8 @@ def make_server(progress, host, port, pages=None):
             elif path == "/dashboard.json":
                 body = json.dumps(progress.dashboard()).encode()
                 self.send(200, body, "application/json")
+            elif path == "/tasks.json":
+                self.send(200, json.dumps(progress.tasks()).encode(), "application/json")
             elif path in pages:  # a fixed table: the request never names a file
                 self.send(200, *pages[path])
             else:

@@ -92,6 +92,9 @@ export function explore(show) {
 /** Keeps moving while a key is held down. */
 export const steer = (right, ahead) => made?.steer(right, ahead);
 
+/** The same names can stand twice in the roadmap: which of them a building is. */
+export const which = (b) => Math.max(0, list.filter((x) => x.area === b.area && x.name === b.name).findIndex((x) => x.done === b.done && x.total === b.total));
+
 /** Who hears about clicks on buildings and the mouse over them. */
 export const listen = (to) => { events = to; };
 

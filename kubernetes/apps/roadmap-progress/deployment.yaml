@@ -22,6 +22,8 @@ spec:
     metadata:
       labels:
         app: roadmap-progress
+      annotations:
+        roadmap-progress/program: "1"   # one higher after a change to the program or the page: Argo CD then starts a new pod
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false

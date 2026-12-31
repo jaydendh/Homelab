@@ -2000,7 +2000,7 @@ header .seg button {
 .incity {
   --shade: 0.3;
 }
-#week .p {
+:is(#week, #building) .p {
   padding: 18px 20px 22px;
   border: 1px solid #ffffff1a;
   border-radius: 16px;
@@ -2016,7 +2016,7 @@ header .seg button {
 .incity body {
   cursor: pointer;
 }
-.incity :is(.tabs, #week .p, #weeknote) {
+.incity :is(.tabs, #week .p, #building .p, #weeknote) {
   cursor: auto;
 }
 #cityopen {
@@ -2071,7 +2071,7 @@ header .seg button {
 .cityview #week .grid > * {
   grid-column: auto;
 }
-.cityview #week .p {
+.cityview :is(#week, #building) .p {
   padding: 16px 18px 18px;
 }
 .cityview .weektop {
@@ -2109,19 +2109,18 @@ header .seg button {
 #cityfold {
   display: none;
 }
-#spot {
-  display: flex;
-  gap: 10px;
-  align-items: center;
+#building {
+  display: grid;
+  gap: 12px;
 }
-#spot :is(span, small) {
-  font-weight: 500;
-  color: var(--soft);
+#building h2 {
+  overflow-wrap: anywhere;
 }
-#spot small {
-  font-size: 14px;
-  padding-left: 10px;
-  border-left: 1px solid #ffffff40;
+#building .sub {
+  margin-bottom: 10px;
+}
+#allcity {
+  margin-bottom: 14px;
 }
 #over {
   position: fixed;
@@ -2180,12 +2179,6 @@ header .seg button {
     right: 10px;
     justify-content: flex-end;
     flex-wrap: wrap;
-  }
-  #spot {
-    order: 1;
-    flex: 1 1 100%;
-    justify-content: center;
-    padding-block: 6px;
   }
 }
 .weektop {

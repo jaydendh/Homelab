@@ -1496,6 +1496,36 @@ class Server(Base):
         self.assertEqual(answer["data"]["areas"][0]["name"], "Cooking")
         self.assertEqual(answer, self.p.dashboard())
 
+    def test_tasks_json(self):
+        self.assertEqual(json.loads(self.get("/tasks.json")[1]),
+                         {"error": "not read yet", "read_at": None, "areas": None})
+        self.fake.files = {"b.md": b"# Two\n- [ ] open\n", "a.md": (
+            b"- [x] first\n# Soups\n- [X] **Leek** [soup](https://secret.example/x)\n"
+            b"  - [ ] `snake_case` _now_ <b>\n```\n- [ ] an example\n```\n# Soups\n- [ ] again\n# None\n")}
+        self.p.refresh()
+        status, body, headers = self.get("/tasks.json")
+        self.assertEqual((status, headers["Cache-Control"]), (200, "no-store"))
+        answer = json.loads(body)
+        self.assertEqual((answer["error"], answer["read_at"]), (None, NOW))
+        self.assertEqual(answer["areas"], [
+            {"name": "A", "sections": [
+                {"name": "Without a heading", "tasks": [[True, "first"]]},
+                {"name": "Soups", "tasks": [[True, "Leek soup"], [False, "snake_case now <b>"]]},
+                {"name": "Soups", "tasks": [[False, "again"]]}]},
+            {"name": "B", "sections": [{"name": "Two", "tasks": [[False, "open"]]}]}])
+        # the same parts in the same order as on the dashboard, which has no task's text
+        dashboard = self.get("/dashboard.json")[1]
+        self.assertEqual([(a["name"], s["name"], len(s["tasks"])) for a in answer["areas"] for s in a["sections"]],
+                         [(a["name"], s["name"], s["total"]) for a in json.loads(dashboard)["data"]["areas"] for s in a["sections"]])
+        self.assertNotIn(b"Leek", dashboard)
+        os.remove(os.path.join(self.secret_dir, "token"))
+        self.p.refresh()
+        self.assertEqual(json.loads(self.get("/tasks.json")[1]), {"error": "no key yet", "read_at": None, "areas": None})
+
+    def test_a_long_task_is_cut(self):
+        [(_, _, _, [(_, text)])] = progress.read_sections("- [ ] " + "w" * 1500)
+        self.assertEqual((len(text), text[-1]), (601, "\u2026"))
+
     def test_dashboard_json_is_200_for_every_error(self):
         os.remove(os.path.join(self.secret_dir, "token"))
         self.p.refresh()
@@ -1536,7 +1566,7 @@ class Server(Base):
 
     def test_nosniff_on_every_answer(self):
         self.p.refresh()
-        for path in ("/healthz", "/dashboard.json", "/nope", "/favicon.ico", "/progress.json"):
+        for path in ("/healthz", "/dashboard.json", "/tasks.json", "/nope", "/favicon.ico", "/progress.json"):
             self.assertEqual(self.get(path)[2]["X-Content-Type-Options"], "nosniff", path)
 
     def test_no_path_opens_a_file(self):
