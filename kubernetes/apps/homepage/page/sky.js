@@ -105,6 +105,16 @@ vec3 sky(vec2 u,float t){
  c+=f*vec3(.75,.92,1.)*(.0011/(r*r+.0009));c+=f*vec3(.5,.7,1.)*exp(-abs(q.y)*90.)*exp(-abs(q.x)*2.4/f)*.35;
  float g=dot(c,vec3(.2,.5,.3));return mix(vec3(g),c.bgr,.62)*vec3(.62,.49,.44);}${LAND}`,
 
+  // Setlist's town at night: rain falls, and the lights and neon flicker
+  town: `
+vec3 scene(vec2 u){
+ vec3 c=still(u);float hi=max(c.r,max(c.g,c.b)),lo=min(c.r,min(c.g,c.b)),neon=smoothstep(.15,.6,hi-lo);
+ c*=1.+go()*neon*(.55*n3(vec3(u*3.,t*1.3))-.22);
+ c=mix(c,c*twinkle(u,c),.5*(1.-neon));
+ for(float i=0.;i<3.;i++){vec2 g=vec2((u.x+u.y*.05)*(46.+22.*i)+i*7.,u.y*(2.2+.8*i)+t*(3.4-.6*i)),n=floor(g);g.y+=h1(vec2(n.x,i))*9.;n=floor(g);vec2 f=fract(g);
+  c+=go()*vec3(.30,.27,.45)*(.10-.025*i)*step(.72,h1(n+i))*smoothstep(.10,.0,abs(f.x-.5))*smoothstep(0.,.1,f.y)*smoothstep(.45,.1,f.y);}
+ return c;}`,
+
   // The planet turns under us. Cheap enough to draw it whole.
   orbit: `
 vec3 scene(vec2 u){

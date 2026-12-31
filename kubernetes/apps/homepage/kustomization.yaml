@@ -1,4 +1,4 @@
-# Deploys the homepage. The four ConfigMaps are built from the program, the page's files, the
+# Deploys the homepage. The five ConfigMaps are built from the program, the page's files, the
 # files of others and the pictures. The tests folder is not listed on purpose: it is not deployed.
 #
 # ServerSideApply: the normal way copies a whole object into an annotation, which can hold only
@@ -68,6 +68,11 @@ configMapGenerator:
       - scenes/hole-map.webp
       - scenes/comet-map.webp
       - scenes/dawn-map.webp
+  # A ConfigMap holds 1 MiB, and the others already fill most of one. The pod sees both as one folder.
+  - name: homepage-scenes-town
+    namespace: homepage
+    files:
+      - scenes/town.webp
 generatorOptions:
   disableNameSuffixHash: true
   labels:

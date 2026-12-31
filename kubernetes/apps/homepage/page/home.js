@@ -114,7 +114,7 @@ function services() {
 // ---- the picture behind a tab ----
 
 // tab -> picture, and which part of it stays in sight on a narrow screen
-const SCENES = { overview: ["saturn", 34], dashboard: ["hull", 24], media: ["eclipse", 66], updates: ["orbit", 36], ai: ["hole", 66], security: ["comet", 26], setlist: ["dawn", 60], office: ["orbit", 36], trading: ["hull", 24], shorts: ["dawn", 60] };
+const SCENES = { overview: ["saturn", 34], dashboard: ["hull", 24], media: ["eclipse", 66], updates: ["orbit", 36], ai: ["hole", 66], security: ["comet", 26], setlist: ["town", 42], office: ["orbit", 36], trading: ["hull", 24], shorts: ["dawn", 60] };
 function scene(page) {
   const box = $("#scene > div"), [name, at] = SCENES[page], old = box.lastElementChild;
   if (old?.dataset.name === name) return;

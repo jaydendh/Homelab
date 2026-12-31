@@ -57,7 +57,7 @@ This project is part of my [Homelab](../../../README.md). The design is in [2026
 - **A service, a machine or an agent's title:** [site.json](site.json). A service has a `host` (the first part of its name in the lab) or a `url`, and a `check` when it can be asked.
 - **An app on the Updates tab:** the list `updates` in [site.json](site.json): the image as Kubernetes knows it, where the newest version is (`hub` for Docker Hub, `notes` for GitHub), and the `file` that holds the version, or a `tip` when I update it by hand.
 - **Where the links go:** the variable `LINKS` in [deployment.yaml](deployment.yaml). It is `http://{}.home.lan` now, and becomes `https://{}.lab.crimsonbadger.org`. Services marked `lab_only` have no old name, so they have no link until then.
-- **The pictures behind the tabs:** [scenes/](scenes). I drew them with small programs of my own, in [scenes/source/](scenes/source), so nothing in them belongs to somebody else. Which tab has which one is the list `SCENES` in [home.js](page/home.js). What moves in each one is in [sky.js](page/sky.js), which starts from the still picture and a hidden map of it (`*-map.webp`: how near things are, where the water is, where the light goes).
+- **The pictures behind the tabs:** [scenes/](scenes). I drew them with small programs of my own, in [scenes/source/](scenes/source), so nothing in them belongs to somebody else. The Setlist tab has Setlist's own town at night (`town.webp`), with made-up names on the signs, because this repository is public. Which tab has which one is the list `SCENES` in [home.js](page/home.js). What moves in each one is in [sky.js](page/sky.js), which starts from the still picture and a hidden map of it (`*-map.webp`: how near things are, where the water is, where the light goes).
 - **The page:** the files in [page/](page). The pod sees a change within a couple of minutes, without a restart.
 - **After a change to `homepage.py`, `tabs.py` or `site.json`**, make the number `homepage/program` in [deployment.yaml](deployment.yaml) one higher in the same change. Argo CD then starts a new pod. By hand: `kubectl -n homepage delete pod -l app=homepage`
 
@@ -159,7 +159,7 @@ The first tests the program against made-up services. The second lets up to 40 a
 
 ## 🧩 Design decisions
 
-- **Four ConfigMaps with server-side apply.** three.js is bigger than the 256 KB that the normal way can handle. A ConfigMap may hold 1 MiB.
+- **Five ConfigMaps with server-side apply.** three.js is bigger than the 256 KB that the normal way can handle. A ConfigMap may hold 1 MiB.
 - **No volume.** A volume would tie the page to one node, and the page should be there when a node is not.
 - **Files of others are unchanged**, except that three addons import three.js by its address here. Versions and licenses are in [LICENSES.txt](vendor/LICENSES.txt). The surfaces and the smooth motion come from [Blood](https://github.com/anomalyco/blood)'s recipes, ported to JavaScript.
 

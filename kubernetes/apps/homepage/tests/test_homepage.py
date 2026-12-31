@@ -780,8 +780,10 @@ class PageFiles(unittest.TestCase):
         maps = {f"{n}-map" for n in re.findall(r'"(\w+)"', re.search(r"const MAPS = .*", (HERE / "page/sky.js").read_text())[0])}
         self.assertEqual(names | maps, served)
         files = [HERE / "scenes" / f"{n}.webp" for n in served]
-        self.assertLess(sum(f.stat().st_size for f in files), 900_000, "a ConfigMap holds 1 MiB")
         listed = (HERE / "kustomization.yaml").read_text()
+        for part in listed.split("  - name: ")[1:]:
+            size = sum((HERE / "scenes" / f).stat().st_size for f in re.findall(r"- scenes/(\S+)", part))
+            self.assertLess(size, 900_000, "a ConfigMap holds 1 MiB")
         for f in files:
             self.assertEqual(f.read_bytes()[8:12], b"WEBP")
             self.assertIn(f"scenes/{f.name}", listed)

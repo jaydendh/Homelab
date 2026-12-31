@@ -1989,6 +1989,20 @@ header .seg button {
 }
 
 /* ---- Setlist ---- */
+/* Dark glass, like Setlist's own panels: the town behind it is too busy for small text. */
+#week .p {
+  padding: 18px 20px 22px;
+  border: 1px solid #ffffff17;
+  border-radius: 18px;
+  background: #0b0c0fd9;
+  backdrop-filter: blur(20px);
+}
+#week .grid {
+  column-gap: 12px;
+}
+#weekdays {
+  text-shadow: 0 0 10px #050607, 0 0 3px #050607;
+}
 .weektop {
   display: grid;
   grid-template-columns: auto minmax(120px, 1fr) auto;
