@@ -72,7 +72,7 @@ Every web page below opens over `https` with the [lab certificate](../kubernetes
 | `code.lab.crimsonbadger.org` | [Code editor page](../kubernetes/apps/code/README.md), the container in [proxmox/code](../proxmox/code/README.md) |
 | `jellyfin.lab.crimsonbadger.org` | [Jellyfin](../kubernetes/apps/jellyfin/README.md) |
 | `opnsense`, `proxmox` and `truenas`, each `.lab.crimsonbadger.org` | The [admin pages](../kubernetes/apps/consoles/README.md) outside the cluster, over `https` only |
-| `mcp.home.lan` | The k3s MCP server, from its [own repository](https://github.com/jaydendh/k3s-mcp) |
+| `mcp.lab.crimsonbadger.org` | The k3s MCP server, from its [own repository](https://github.com/jaydendh/k3s-mcp) |
 | `prowlarr`, `sonarr`, `radarr` and `qbittorrent`, each `.lab.crimsonbadger.org` | [Media stack](../kubernetes/apps/media/README.md) |
 | `truenas.storage.lan` | TrueNAS itself, not Traefik: its own host override, used by the cluster to mount the media share |
 
