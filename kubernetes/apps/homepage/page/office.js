@@ -37,12 +37,12 @@ export function startOffice() {
     const top = crowd.plan.floors - 1;
     signs = [["Lounge", 3, 0], ["Printer room", 15, 0], ["Server room", 3, 1], ["Meeting room", 15, 1], ["Roof terrace", 15, top, -0.04],
       ...crowd.plan.off.map(([left, f], i) => [looks[people.findIndex((p) => p.office === i)]?.name, left + 1.5, f])]
-      .map(([text, x, f, low = 0]) => {
+      .map(([text, x, f, low = 0], i) => {
         const node = document.createElement("span");
         node.className = "rm";
         node.textContent = text ?? "Empty office";
         stage.append(node);
-        return { node, x, y: 3.06 + FLOOR * f + low, empty: text === undefined };
+        return { node, x, y: 3.06 + FLOOR * f + low, empty: text === undefined, own: i >= 5 && text !== undefined };
       });
     fill($("#lift"), html`${Array.from({ length: crowd.plan.floors }, (_, f) => html`<button data-floor="${f}" aria-label="Go to floor ${f + 1}">${f + 1}</button>`).reverse()}`);
     const n = crowd.plan.off.length - people.length;
@@ -52,13 +52,13 @@ export function startOffice() {
 
   function place() {
     const w = stage.clientWidth, scale = scene.perMetre(), taken = [];
-    for (const s of signs) {
+    for (const s of signs) { // from afar the names of the people are enough
       const at = scene.spot(s.x, s.y, 5.45);
       move(s.node, at);
-      s.node.style.opacity = scale < 33 || at[0] < 40 || at[0] > w - 40 ? 0 : s.empty ? 0.55 : 1;
+      s.node.style.opacity = scale < (s.own ? 48 : 26) || at[0] < 40 || at[0] > w - 40 ? 0 : s.empty ? 0.55 : 1;
     }
     people.forEach((p, i) => {
-      const node = labels[i], bubble = node.firstChild, at = scene.at(i), gap = w < 700 ? 60 : 70;
+      const node = labels[i], bubble = node.firstChild, at = scene.at(i), gap = w < 700 ? 60 : 96;
       while (taken.some((q) => Math.abs(q[0] - at[0]) < gap && Math.abs(q[1] - at[1]) < 23)) at[1] -= 24;
       taken.push(at);
       move(node, at);

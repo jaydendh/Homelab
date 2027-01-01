@@ -77,6 +77,8 @@ What an agent does and has done is always the agent office's own text. Where it 
 | Works with the agent that called it | Both take their laptops to the meeting room and work side by side until the work together ends. Six fit at the table, the others work at their desks |
 | Has nothing to do | Takes a break: coffee, the sofa, the roof terrace |
 
+**The world around it** ([world.js](page/world.js)) is a small town in the style of a cosy life game: shops, two cliffs with a river, a ferris wheel, a train, and a city behind. It is all drawn by the program from simple shapes, with no pictures or characters from a real game. It follows my clock: morning, day, evening and night, with lamps and lit windows in the dark, and the clock on the tower shows the time. It also follows the month: snow from December to February, blossom from March, green from June, orange leaves from September. The season is chosen when the page opens.
+
 The agents in `site.json` are always there, also when the agent office has just restarted or is offline. The page says so then.
 
 **Laptops.** A click on a laptop, or on "Look at the laptop" in an agent's profile, shows each command, file and search as it happens, with how long it took and whether it failed. The hook in [images/agent-office](../../../images/agent-office/README.md#-the-laptops) sends these lines straight to `POST /api/screen`, and hides passwords and keys first. The output of a command is never sent. A laptop keeps the last 60 lines for a day, in memory. Today only the Claude in the `claude-code` pod and its agents send them; for the others the laptop shows the steps that the office knows.
@@ -183,7 +185,7 @@ kubectl delete clusterrole/homepage clusterrolebinding/homepage
 - **GitHub allows 60 questions an hour** without a key, for the whole house. When they are used up, the page waits an hour and keeps the versions it knows.
 - **Only the security agents are counted** on the AI tab. My own chats are not, but the graphs of the card include them.
 - **Memory only.** After a restart the steps of agents who left are gone, and looks are back once a browser that knows them opens the page.
-- **A big office is heavy.** With 40 agents it draws about 1.5 million triangles. The page lowers its sharpness when the computer is too slow. Without WebGL the list and the profiles still work.
+- **A big office is heavy.** With 40 agents it draws about 1.5 million triangles, plus the town around it. The page lowers its sharpness when the computer is too slow. Without WebGL the list and the profiles still work.
 - **The pictures only move with a real graphics card.** Otherwise, or when the computer asks for less motion, or is too slow for it, the still picture stays. Nothing is drawn while the tab is hidden or scrolled far down.
 - **The city is the heaviest picture.** It loads about 2 MB, only when I open the Setlist tab, and it stops when I leave it. A slow computer gets a simpler city, and in the end the still picture.
 - **Setlist has no check.** It asks for a sign-in, so a check from here would only reach Cloudflare.

@@ -41,6 +41,7 @@ configMapGenerator:
       - page/plan.js
       - page/looks.js
       - page/scene.js
+      - page/world.js
       - page/people.js
       - page/blood.js
       - page/sky.js

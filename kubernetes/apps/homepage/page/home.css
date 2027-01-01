@@ -706,11 +706,12 @@ a.node:hover h2 {
   position: relative;
   overflow: hidden;
   border: 1px solid #ffffff33;
-  background: linear-gradient(#0c1220, #1c1d2c 45%, #4a3734 82%, #261a15);
+  border-radius: 26px;
+  background: linear-gradient(#4db4f2, #cdf1f7 60%, #8fce6a 60%, #74c05a);
 }
 .stage {
   position: relative;
-  height: clamp(560px, 74vh, 820px);
+  height: clamp(560px, 86vh, 980px);
   min-width: 0;
   aspect-ratio: auto;
   overflow: hidden;
@@ -731,7 +732,8 @@ a.node:hover h2 {
   display: grid;
   place-items: center;
   font-size: 18px;
-  color: var(--soft);
+  color: #5b4636;
+  font-weight: 600;
   text-align: center;
   padding: 24px;
   pointer-events: none;
@@ -746,22 +748,22 @@ a.node:hover h2 {
   width: 100%;
   image-rendering: auto;
 }
+/* The office speaks with round, cream-coloured signs and bubbles; the rest of the page stays as it is */
 .rm {
   position: absolute;
   left: 0;
   top: 0;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
-  color: #f7efe2;
-  margin: -9px 0 0 -70px;
-  width: 140px;
-  text-align: center;
-  line-height: 18px;
+  color: #7a5a3e;
+  background: #fff6dfe8;
+  border-radius: 99px;
+  padding: 0 9px;
+  margin: -8px 0 0;
+  translate: -50% 0;
+  white-space: nowrap;
+  line-height: 17px;
   pointer-events: none;
-  text-shadow:
-    0 1px 3px #000,
-    0 0 8px #000a;
-  transition: opacity 0.3s;
 }
 .who {
   transform: translate(-50%, 0);
@@ -786,13 +788,16 @@ a.node:hover h2 {
   white-space: nowrap;
   left: 0;
   bottom: 8px;
-  padding: 3px 9px;
+  padding: 3px 11px;
   font-size: 14px;
-  background: #17171ad9;
+  color: #fffdf4;
+  background: #3fa08bf2;
+  border-radius: 99px;
+  box-shadow: 0 2px 0 #00000026;
 }
 .who[aria-pressed="true"] span {
-  background: #fff;
-  color: #17171a;
+  background: #ffdc5e;
+  color: #5b4020;
 }
 .who:focus-visible {
   outline: 0;
@@ -806,8 +811,9 @@ a.node:hover h2 {
   bottom: 42px;
   left: var(--x, 0);
   transform: translateX(-50%);
-  background: #fff;
-  color: #17171a;
+  background: #fffbee;
+  color: #5b4636;
+  border-radius: 18px;
   font-style: normal;
   font-weight: 500;
   font-size: 15px;
@@ -1552,7 +1558,7 @@ h4 {
     grid-template-columns: 1fr;
   }
   .stage {
-    height: min(100vw, 560px);
+    height: min(135vw, 640px);
   }
   .top2 canvas {
     width: 84px;
@@ -2775,5 +2781,83 @@ button.task:hover > i {
   #reel li,
   #reel small {
     transition: none;
+  }
+}
+
+/* ---- The agent office: cream panels and round buttons, like its signs ---- */
+#office .camb .btn,
+#office #lift {
+  background: #fff8e3f2;
+  color: #6b4f36;
+  border: 0;
+  border-radius: 99px;
+  box-shadow: 0 3px 0 #00000026;
+}
+#office .camb .btn:hover {
+  background: #ffdc5e;
+}
+#office #lift {
+  border-radius: 22px;
+  padding: 6px;
+}
+#office #lift button {
+  color: #7a5a3e;
+  border-radius: 99px;
+}
+#office #lift button:hover {
+  background: #ffdc5e;
+  color: #5b4020;
+}
+#office .det {
+  --ink: #5b4232;
+  --soft: #8a6a50;
+  --line: #5b423226;
+  --warn: #b4441f;
+  --blue: #2c7f6d;
+  color: var(--ink);
+  color-scheme: light;
+  background: #fff8e3f5;
+  border: 0;
+  border-radius: 26px;
+}
+#office .det .btn {
+  background: #3a917e;
+  color: #fff;
+  border: 0;
+  border-radius: 99px;
+}
+#office .det .btn:hover {
+  background: #2f7c6b;
+}
+#office .det .btn.q {
+  background: #f0e2c0;
+  color: #5b4232;
+}
+#office .det .btn.q:hover {
+  background: #ffdc5e;
+}
+#office .det canvas,
+#office .roster canvas {
+  border-radius: 50%;
+  background: #a9dcc9;
+}
+#office .form input,
+#office .form select {
+  background: #fffdf4;
+  border: 1px solid #a58a6c;
+  border-radius: 12px;
+}
+@media (max-width: 1080px) {
+  #office .det {
+    padding: 18px;
+    margin-top: 16px;
+  }
+}
+@media (max-width: 700px) {
+  #office .camb,
+  #office #lift {
+    background: #e9d9b4;
+    border-radius: 0;
+    box-shadow: none;
   }
 }
