@@ -91,7 +91,9 @@ On Windows, a hanging name lookup can keep the hook alive for longer than its 2 
 
 ## 🏗️ The roadmap machine
 
-The `roadmap-sync` app reports as the machine `roadmap`, which gets its own floor. Two people live there:
+**Retired on 2026-12-29**, together with Anytype. Setlist replaces it, and `setlist-bot` keeps the roadmap in step. Nothing reports as `roadmap` any more, and the homepage hides roadmap-bot (`hidden_agents` in its `site.json`). This is how it was:
+
+The `roadmap-sync` app reported as the machine `roadmap`, which got its own floor. Two people lived there:
 
 - **roadmap-bot** (orange, helmet) is the sync program. It walks in during each run (every 5 minutes), reads GitHub and Anytype (reading), writes changes (typing), and goes back on a break when the run ends. It only shows fixed words and a count. It reports as a helper of a fixed session, so a plain "claude" figure (that parent session) is also on the floor for the few seconds a run lasts. A cleaner way would be a change to the office (another app and image), which is not done.
 - **The morning pick's Claude** appears at 06:00 for a few minutes, through the same hook as the homelab.
