@@ -846,5 +846,12 @@ class PageFiles(unittest.TestCase):
                 self.assertNotIn("https://", text, path.name)
 
 
+class DeploymentTest(unittest.TestCase):
+    def test_one_program_number(self):
+        # Two of them, easily left by a merge, stop Argo CD from deploying the page at all
+        text = (HERE / "deployment.yaml").read_text(encoding="utf-8")
+        self.assertEqual(len(re.findall(r"^ *homepage/program:", text, re.M)), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
