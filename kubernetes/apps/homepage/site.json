@@ -65,7 +65,7 @@
     {"machine": "security", "name": "Hunter", "title": "Hunter", "job": "SOC, threat hunting", "about": "Looks for signs that somebody got in, which no fixed rule would catch."},
     {"machine": "security", "name": "Herald", "title": "Herald", "job": "SOC, reports", "about": "Writes the daily security report and posts it on Discord."}
   ],
-  "hidden_agents": ["security/claude", "setlist/claude", "roadmap/claude", "code/claude"],
+  "hidden_agents": ["roadmap/roadmap-bot", "security/claude", "setlist/claude", "roadmap/claude", "code/claude"],
   "updates": [
     {"id": "jellyfin", "name": "Jellyfin", "about": "On megatron, in its own container", "from": "jellyfin", "notes": "jellyfin/jellyfin", "tip": "Update it inside its container."},
     {"id": "sonarr", "name": "Sonarr", "about": "Finds TV shows", "image": "linuxserver/sonarr", "hub": true, "tag": "\\d+\\.\\d+\\.\\d+", "notes": "Sonarr/Sonarr", "file": "kubernetes/apps/media/sonarr.yaml"},
