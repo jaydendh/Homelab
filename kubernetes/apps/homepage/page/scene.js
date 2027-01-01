@@ -5,6 +5,9 @@ import { RoundedBoxGeometry } from "../vendor/RoundedBoxGeometry.js";
 import { RoomEnvironment } from "../vendor/RoomEnvironment.js";
 import { RECIPES, advance, TOKENS } from "./blood.js";
 import { Person, paintGeo, place } from "./people.js";
+import { makeWorld } from "./world.js";
+import { LEFT, RIGHT, WING, slide } from "./plan.js";
+import { PLAYERS } from "./looks.js";
 const PI = Math.PI,
   srgb = (c) => 255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
 const cnv = (w, h = w) => {
@@ -84,11 +87,11 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
     gl = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
   gl.shadowMap.enabled = true;
   gl.shadowMap.type = T.PCFSoftShadowMap;
-  gl.toneMapping = T.ACESFilmicToneMapping;
-  gl.toneMappingExposure = 1.12;
+  gl.toneMapping = T.NeutralToneMapping; // keeps the friendly colours as they are
+  gl.toneMappingExposure = 1;
   let ratio = Math.min(devicePixelRatio || 1, small ? 1.75 : 2);
   const S = new T.Scene(),
-    cam = new T.PerspectiveCamera(26, 1.6, 0.5, 400),
+    cam = new T.PerspectiveCamera(26, 1.6, 1, 900),
     pm = new T.PMREMGenerator(gl);
   S.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
   S.environmentIntensity = 0.34;
@@ -110,8 +113,8 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
     384,
     384,
     [2.6, 2.6],
-    { phys: 1, bump: 0.6, clearcoat: 0.35, clearcoatRoughness: 0.24 },
-    2.1,
+    { phys: 1, bump: 0.6, clearcoat: 0.2, clearcoatRoughness: 0.4 },
+    2.7,
     [12, 2, 0.42],
   );
   await surf(
@@ -121,10 +124,10 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
     256,
     384,
     [0.6, 1.2],
-    { phys: 1, bump: 0.4, clearcoat: 0.32, clearcoatRoughness: 0.26 },
-    1.75,
+    { phys: 1, bump: 0.3, clearcoat: 0.2, clearcoatRoughness: 0.4 },
+    3.6,
   );
-  await surf("plaster", "Plastering the walls", "plaster_lime", 256, 256, [2.2, 2.2], { bump: 1.1 }, 1.12);
+  await surf("plaster", "Plastering the walls", "plaster_lime", 256, 256, [2.2, 2.2], { bump: 0.5 }, 1.7);
   await surf(
     "terrazzo",
     "Polishing the hall",
@@ -132,8 +135,8 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
     512,
     512,
     [1.25, 1.25],
-    { phys: 1, bump: 0.2, clearcoat: 0.65, clearcoatRoughness: 0.16 },
-    1.75,
+    { phys: 1, bump: 0.1, clearcoat: 0.3, clearcoatRoughness: 0.4, color: "#ffe9cf" },
+    3.4,
   );
   await surf(
     "kilim",
@@ -175,7 +178,9 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
   M.tile = std({ color: "#5b626c", roughness: 0.6 });
   M.steel = std({ color: new T.Color(0.64, 0.65, 0.67), metalness: 1, roughness: 0.3 });
   M.brass = std({ color: new T.Color(0.93, 0.7, 0.42), metalness: 0.85, roughness: 0.34 });
-  M.black = std({ color: "#1b1b1e", metalness: 0.55, roughness: 0.42 });
+  M.black = std({ color: "#3a3540", metalness: 0.3, roughness: 0.42 });
+  M.trim = std({ color: "#fff3dc", roughness: 0.7 }); // painted wood: window frames, rails, the edges of the floors
+  M.mint = std({ color: "#7cc9b4", roughness: 0.6 });
   M.glass = std({
     color: "#cfe6e2",
     transparent: true,
@@ -274,62 +279,14 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
       pools.push([v.x, v.y, v.z, s, c, a, rot]);
     };
 
-  // Windows with an evening sky
-  const sky = (() => {
-    const c = cnv(640, 400),
-      x = c.getContext("2d"),
-      g = x.createLinearGradient(0, 0, 0, 400);
-    g.addColorStop(0, "#6f93bd");
-    g.addColorStop(0.45, "#d9b79c");
-    g.addColorStop(0.72, "#f6cf98");
-    g.addColorStop(1, "#c08a6a");
-    x.fillStyle = g;
-    x.fillRect(0, 0, 640, 400);
-    x.filter = "blur(14px)";
-    x.fillStyle = "#ffeed055";
-    for (const [a, b, w] of [
-      [120, 90, 150],
-      [430, 140, 190],
-      [300, 60, 110],
-    ]) {
-      x.beginPath();
-      x.ellipse(a, b, w, 13, 0, 0, 7);
-      x.fill();
-    }
-    let n = 9;
-    const R = () => (n = (n * 16807) % 2147483647) / 2147483647;
-    [
-      ["#c99a86", 70, 3],
-      ["#a07d80", 58, 1.6],
-      ["#5f5566", 46, 0.4],
-    ].forEach(([f, h, b], k) => {
-      x.filter = `blur(${b}px)`;
-      let a = -10;
-      while (a < 650) {
-        const w = 22 + R() * 46,
-          q = h * (0.55 + R() * (R() > 0.8 ? 1.7 : 0.9));
-        x.fillStyle = f;
-        x.fillRect(a, 400 - q, w + 1, q);
-        if (k == 2) {
-          x.fillStyle = "#ffdf9f";
-          for (let y = 400 - q + 7; y < 396; y += 9) for (let u = a + 5; u < a + w - 5; u += 8) if (R() > 0.72) x.fillRect(u, y, 3, 4);
-        }
-        a += w;
-      }
-    });
-    x.filter = "none";
-    const t = tex(c, 1);
-    return t;
-  })();
-  M.sky = new T.MeshBasicMaterial({ map: sky, color: "#ffffff" });
+  // Windows: a hole in the wall with a frame. What is outside is the real little world.
   const windowAt = (x, w) => {
-    const g = new T.PlaneGeometry(w, 1.35);
-    add("sky", g, [x, 1.62, 0.012]);
-    B("walnut", x, 0.92, 0.05, w + 0.16, 0.06, 0.14, { turn: 1 });
-    B("walnut", x, 2.32, 0.03, w + 0.14, 0.07, 0.07, { turn: 1 });
-    for (const k of [-1, 1]) B("walnut", x + k * (w / 2 + 0.035), 1.62, 0.03, 0.07, 1.42, 0.07);
-    B("walnut", x, 1.62, 0.025, 0.035, 1.36, 0.04);
-    B("walnut", x, 1.75, 0.025, w, 0.03, 0.04, { turn: 1 });
+    B("glass", x, 1.62, -0.08, w, 1.35, 0.01, { r: 0 });
+    B("trim", x, 0.92, 0.05, w + 0.16, 0.06, 0.14, { turn: 1 });
+    B("trim", x, 2.32, 0.03, w + 0.14, 0.07, 0.07, { turn: 1 });
+    for (const k of [-1, 1]) B("trim", x + k * (w / 2 + 0.035), 1.62, 0.03, 0.07, 1.42, 0.07);
+    B("trim", x, 1.62, 0.025, 0.035, 1.36, 0.04);
+    B("trim", x, 1.75, 0.025, w, 0.03, 0.04, { turn: 1 });
   };
   // Things
   const plant = (x, z, s = 1, pot = "#d9d0c2") => {
@@ -488,8 +445,94 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
     B("walnut", x + s * 0.015, y, z + c * 0.015, w + 0.07, h + 0.07, 0.03, { rot: [0, ry, 0], r: 0.006 });
     add(n, new T.PlaneGeometry(w, h), [x + s * 0.034, y, z + c * 0.034], [0, ry, 0]);
   };
-  const TINT = ["#35557c", "#3f7a5c", "#b5603c", "#6d5a94", "#a34b67", "#c2963c"];
-  // ---- The building, seen from the front. 18 m wide, 5.4 m deep, four floors of 3.2 m. The front is open.
+  const TINT = ["#4f9fe0", "#45b07c", "#f0814f", "#9a7ce0", "#ee6f95", "#f0b53c"];
+  // ---- The stage and its platforms, seen from the front. plan.js says where they are; the front is open.
+  // Everything hangs in the air, DROP metres above the town square.
+  const DROP = 6,
+    WH = 2.7; // the height of a wall, so that a platform above it has room
+  // Our own sign: a round badge with a bolt and two stars
+  const badge = (x, s, front, backing) => {
+    x.fillStyle = backing;
+    x.beginPath();
+    x.arc(s / 2, s / 2, s * 0.47, 0, 7);
+    x.fill();
+    x.strokeStyle = front;
+    x.lineWidth = s * 0.055;
+    x.beginPath();
+    x.arc(s / 2, s / 2, s * 0.4, 0, 7);
+    x.stroke();
+    x.fillStyle = front;
+    x.beginPath();
+    for (const [a, b] of [[0.56, 0.17], [0.31, 0.55], [0.47, 0.55], [0.41, 0.83], [0.69, 0.43], [0.52, 0.43]]) x.lineTo(a * s, b * s);
+    x.fill();
+  };
+  const sign = (w, h, draw, o = {}) => {
+    const c = cnv(w, h);
+    draw(c.getContext("2d"), w, h);
+    return std({ map: tex(c, 1), roughness: 0.7, ...o });
+  };
+  M.badge = sign(256, 256, (x) => badge(x, 256, "#fffaf0", "#f2564b"), { transparent: true });
+  for (const k of [0, 1])
+    M["flag" + k] = sign(192, 384, (x, w, h) => {
+      x.fillStyle = PLAYERS[k];
+      x.fillRect(0, 0, w, h);
+      x.fillStyle = "#fff3dc";
+      x.fillRect(0, 0, w, 16);
+      x.fillRect(0, h - 16, w, 16);
+      x.fillStyle = "#ffffff2e";
+      for (let i = -2; i < 4; i++) {
+        x.beginPath();
+        for (const [a, b] of [[0, i * 110], [w, i * 110 - 90], [w, i * 110 - 50], [0, i * 110 + 40]]) x.lineTo(a, b);
+        x.fill();
+      }
+      x.translate(21, 110);
+      badge(x, 150, "#fffaf0", "#00000030");
+    }, { side: T.DoubleSide });
+  // The number of every player, on one sheet
+  M.number = sign(1024, 512, (x) => {
+    x.textAlign = "center";
+    x.textBaseline = "middle";
+    x.font = "italic 900 52px Archivo,sans-serif";
+    for (let i = 0; i < 40; i++) {
+      x.fillStyle = PLAYERS[i % 8];
+      x.fillRect((i % 8) * 128, (i >> 3) * 102.4, 128, 103);
+      x.fillStyle = "#fff";
+      x.fillText(`P${i + 1}`, (i % 8) * 128 + 62, (i >> 3) * 102.4 + 54);
+    }
+  });
+  const numberAt = (i, x, y, z, w) => {
+    const g = new T.PlaneGeometry(w, w * 0.8),
+      u = g.attributes.uv;
+    for (let k = 0; k < 4; k++) u.setXY(k, ((i % 8) + u.getX(k)) / 8, 1 - ((i >> 3) + 1 - u.getY(k)) / 5);
+    add("number", g, [x, y, z]);
+  };
+  // The big screen on the tower: a match clock that shows the real time
+  const board2 = cnv(768, 288),
+    boardTex = tex(board2, 1);
+  M.clock = new T.MeshBasicMaterial({ map: boardTex, toneMapped: false });
+  const showTime = (now) => {
+    const x = board2.getContext("2d"),
+      g = x.createLinearGradient(0, 0, 768, 288);
+    g.addColorStop(0, "#34306b");
+    g.addColorStop(1, "#1d4b78");
+    x.fillStyle = g;
+    x.fillRect(0, 0, 768, 288);
+    x.fillStyle = "#ffffff14";
+    for (let i = 0; i < 9; i++) {
+      x.beginPath();
+      for (const [a, b] of [[i * 110 - 60, 288], [i * 110 + 20, 0], [i * 110 + 66, 0], [i * 110 - 14, 288]]) x.lineTo(a, b);
+      x.fill();
+    }
+    x.fillStyle = "#ffd24a";
+    x.fillRect(0, 0, 768, 12);
+    x.fillRect(0, 276, 768, 12);
+    x.textAlign = "center";
+    x.textBaseline = "middle";
+    x.fillStyle = "#fff";
+    x.font = "italic 900 178px Archivo,sans-serif";
+    x.fillText(now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(/\s*[AP]M$/i, ""), 378, 156);
+    boardTex.needsUpdate = true;
+  };
   const FH = 3.2;
   let NF = plan.floors,
     t0 = NF - 1,
@@ -504,7 +547,7 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
     }
     return n;
   };
-  const WALLS = ["#b9c7da", "#bcd3c2", "#e3bfa6", "#cabfdc", "#dfb9c2", "#ead6a4"];
+  const WALLS = ["#ffc2b8", "#a9d3f2", "#ffe08f", "#aee0bd", "#ffc9a3", "#a8e3ea", "#ffc4de", "#d3c2f5"]; // the players' colours, paler
   const core = [
     [6, 2.9, 12, 5.4],
     [8.2, 0, 8.9, 2.9],
@@ -533,16 +576,17 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
   sheet.visible = false;
   S.add(sheet);
   // Light: a low sun shining in through the open front, a cool sky, lamps in the rooms
-  const sun = new T.DirectionalLight("#ffd2a0", 2.2);
+  const sun = new T.DirectionalLight("#fff0d2", 2.2),
+    dome = new T.HemisphereLight("#dff2ff", "#cbb58a", 1.5);
   sun.position.set(-3, 15.5, 24);
   sun.target.position.set(9, 5.4, 2);
   sun.castShadow = true;
   sun.shadow.mapSize.set(small ? 1536 : 3072, small ? 1536 : 3072);
-  Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 11, bottom: -11, near: 6, far: 46 });
+  Object.assign(sun.shadow.camera, { left: -18, right: 18, top: 11, bottom: -11, near: 6, far: 46 });
   sun.shadow.radius = 3.5;
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.06;
-  S.add(sun, sun.target, new T.HemisphereLight("#b4c6ea", "#7a5a42", 0.6));
+  S.add(sun, sun.target, dome);
   // Two lamps a floor while the building is low, one a floor when it is tall
   let pts0 = [];
   const lamps = () => {
@@ -551,22 +595,52 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
     const pt = (x, y, z, c, i, d) => {
       const l = new T.PointLight(c, i, d, 1.7);
       l.position.set(x, y, z);
+      l.userData.full = i;
       S.add(l);
       pts0.push(l);
     };
     if (!small && NF <= 6)
       for (const f of all())
         for (const x of [3, 15])
-          pt(x, f * FH + 2.2, 2.5, f == 1 ? (x == 3 ? "#7fa6ff" : "#ffbf7a") : x == 15 && (!f || f < t0) ? "#ffc78a" : "#ffb765", 8.5, 5.8);
+          pt(slide(f, x), f * FH + 2.2, 2.5, f == 1 ? (x == 3 ? "#7fa6ff" : "#ffbf7a") : x == 15 && (!f || f < t0) ? "#ffc78a" : "#ffb765", 13, 8);
     else {
       const n = Math.min(NF, small ? 5 : 9);
       for (let k = 0; k < n; k++) pt(9, (n == 1 ? 0 : (k * t0) / (n - 1)) * FH + 2.2, 4.4, "#ffc78a", 17, 11);
     }
     const h = TOP / 2 + 3;
-    Object.assign(sun.shadow.camera, { top: h + 2, bottom: -h - 2, left: -15, right: 15, near: 4, far: 60 + TOP });
+    Object.assign(sun.shadow.camera, { top: h + 3, bottom: -h - 4, left: -18, right: 18, near: 4, far: 70 + TOP });
     sun.position.set(-3, TOP / 2 + 9, 24 + TOP * 0.1);
     sun.target.position.set(9, TOP / 2 - 1, 2);
     sun.shadow.camera.updateProjectionMatrix();
+  };
+  // The world around the building, and what the time of day does to the light
+  const town = makeWorld({ small, month: new Date().getMonth() });
+  town.group.position.y = -DROP;
+  S.add(town.group);
+  town.tick(0);
+  let clock = -1;
+  const daylight = () => {
+    const now = new Date(),
+      minute = now.getHours() * 60 + now.getMinutes();
+    if (minute === clock) return false;
+    clock = minute;
+    const { night, gold } = town.light(minute / 60),
+      day = 1 - night,
+      c = new T.Color();
+    showTime(now);
+    for (const b of beams) b.material.opacity = 0.34 * night;
+    glowSprite.material.opacity = 0.12 + 0.5 * night;
+    sun.color.set("#fff1d6").lerp(c.set("#ffc08a"), gold * 0.8).lerp(c.set("#9fb4ff"), night);
+    sun.intensity = 0.75 + 1.55 * day;
+    dome.color.set("#e6f5ff").lerp(c.set("#ffd9c4"), gold * 0.6).lerp(c.set("#8f9ce0"), night);
+    dome.groundColor.set("#d9c79c").lerp(c.set("#7a6a80"), night);
+    dome.intensity = 1.25 + 0.5 * day;
+    S.environmentIntensity = 0.16 + 0.2 * day;
+    for (const l of pts0) l.intensity = l.userData.full * (0.7 + 0.3 * night);
+    bld?.traverse((o) => {
+      if (o.userData.full) o.material.opacity = o.userData.full * (0.25 + 0.75 * night);
+    });
+    return true;
   };
   // The elevator: a glass cab, sliding doors on every floor, a light that shows where it is
   const cab = new T.Group();
@@ -596,6 +670,314 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
     blink;
   const upper = () => Array.from({ length: NF - 2 }, (_, k) => k + 2),
     all = () => Array.from({ length: NF }, (_, k) => k);
+  const SNOW = "#f7fbff",
+    STONE = ["#b9aee0", "#a99cd6", "#c9bfe9", "#9c90cc"],
+    cap = (x, y, z, w, d) => town.snow && B("paint", x, y, z, w, 0.07, d, { c: SNOW, r: 0.03 });
+  // The stage, and the platforms that hang above it
+  const platforms = () => {
+    // The stage: a deck with an apron in front, grass on its edge, and the rock it was lifted out of the ground with
+    const mid = (LEFT + RIGHT) / 2,
+      wide = RIGHT - LEFT,
+      FRONT = 7.5;
+    B("paint", mid, -0.25, FRONT / 2 - 0.2, wide + 0.9, 0.42, FRONT + 0.9, { c: "#fff3dc", r: 0.16 });
+    B("paint", mid, -0.62, FRONT / 2 - 0.2, wide + 0.4, 0.5, FRONT + 0.3, { c: STONE[0], r: 0.2 });
+    flat("terrazzo", LEFT, 3.9, RIGHT, 5.4, 0, 0.032);
+    flat("terrazzo", 6, 0, 12, 3.9, 0, 0.03);
+    flat("oak", 0, 0, 6, 3.9, 0, 0.03, { turn: 1 });
+    flat("oak", 12, 0, 18, 3.9, 0, 0.03, { turn: 1 });
+    flat("tweed", LEFT, 0, 0, 3.9, 0, 0.03);
+    flat("walnut", 18, 0, RIGHT, 3.9, 0, 0.03, { turn: 1 });
+    B("paint", mid, -0.02, 6.45, wide + 0.1, 0.05, 1.9, { c: "#8fd0c0", r: 0.02 });
+    for (let i = 0; i < 9; i++) B("paint", LEFT + 1.5 + i * 2.98, 0.006, 6.45, 1.1, 0.02, 1.9, { c: "#a5dccd", r: 0.005, rot: [0, 0.5, 0] });
+    for (let i = 0; i < 46; i++) {
+      const x = LEFT - 0.2 + (i / 45) * (wide + 0.4);
+      O("soft", x, -0.5 - (i % 3) * 0.06, FRONT + 0.18, 0.3 + (i % 4) * 0.035, town.snow ? SNOW : ["#7cc46c", "#8ed07a", "#6ab760"][i % 3]);
+      if (i % 3 == 1) O("glow", x, -0.14, FRONT + 0.27, 0.075, PLAYERS[((i / 3) | 0) % 8]);
+    }
+    for (let i = 0; i < 90; i++) {
+      const u = rnd() * 2 - 1,
+        v = rnd() * 2 - 1,
+        out = Math.min(1, Math.hypot(u, v * 0.8)),
+        long = 0.9 + (1 - out) * 3.1 * (0.6 + rnd() * 0.5),
+        g = new T.ConeGeometry(0.85 + (1 - out) * 0.9 + rnd() * 0.4, long, 6).toNonIndexed();
+      g.computeVertexNormals();
+      add("paint", g, [mid + u * (wide / 2 - 0.5), -0.75 - long / 2, FRONT / 2 - 0.2 + v * (FRONT / 2 - 0.4)], [PI, rnd() * 3, 0], pick(STONE));
+    }
+    add("badge", new T.CircleGeometry(0.95, 40), [mid, -0.62, FRONT + 0.7]);
+    // The others: one on each side of the tower on every floor, and a bridge where there is air between them
+    for (const f of all().slice(1)) {
+      const y = f * FH;
+      for (const p of core) flat("paint", ...p, y - 0.02, 0.24, { c: "#fff3dc" }), flat("terrazzo", ...p, y, 0.03);
+      B("trim", 9, y - 0.13, 5.44, 6.1, 0.3, 0.12, { r: 0.05 });
+      for (const side of [0, 12]) {
+        const x = slide(f, side + 3),
+          c = [side ? "#3f8ff0" : "#f2564b", "#f6b92f"][f == t0 && side ? 1 : 0];
+        B("paint", x, y - 0.17, 2.64, 6.24, 0.28, 5.72, { c: "#fff3dc", r: 0.12 });
+        flat(f == 1 ? (side ? "tweed" : "tile") : f == t0 && side ? "walnut" : "oak", x - 3, 0, x + 3, f == t0 && side ? 5.4 : 3.9, y, 0.03, { turn: 1 });
+        if (!(f == t0 && side)) flat("terrazzo", x - 3, 3.9, x + 3, 5.4, y, 0.032);
+        if (f == 1 || (f == t0 && side)) B("paint", x, y - 0.17, 5.52, 6.1, 0.2, 0.1, { c, r: 0.05 });
+        // what keeps it up
+        Y("mint", x, y - 0.4, 2.9, 1, 0.66, 0.24, { n: 28 });
+        Y("glow", x, y - 0.54, 2.9, 0.56, 0.5, 0.06, { c: "#b6f4ff" });
+        pool(x, y - 0.66, 2.9, 2.3, "#7fe3ff", 0.5, "face");
+        if (f % 2) {
+          const a = side ? 12 : 6 - WING;
+          for (let i = 0; i < 11; i++) B("paint", a + 0.2 + i * 0.4, y - 0.05, 4.64, 0.37, 0.1, 1.5, { c: i % 2 ? "#ffe7b8" : "#ffd98a", r: 0.03 });
+          for (const z of [3.94, 5.34]) B("mint", a + WING / 2, y - 0.14, z, WING, 0.16, 0.12, { r: 0.05 });
+          rail(a, a + WING, y, 3.94);
+        }
+      }
+      if (f % 2) for (const [x, z0] of [[6.05, 0.1], [11.95, 3]]) {
+        B("glass", x, y + 0.5, (z0 + 3.9) / 2, 0.012, 0.9, 3.9 - z0, { r: 0 });
+        B("trim", x, y + 0.98, (z0 + 3.9) / 2, 0.07, 0.07, 3.9 - z0, { r: 0.03 });
+      }
+      const [a, b] = [slide(f, 0), slide(f, 18)];
+      rail(a, b, y, 5.36);
+      for (const x of [a + 0.03, b - 0.03]) {
+        B("glass", x, y + 0.5, 4.65, 0.012, 0.9, 1.4, { r: 0 });
+        B("trim", x, y + 0.98, 4.65, 0.07, 0.07, 1.4, { r: 0.03 });
+      }
+    }
+    plan.off.forEach(([l, f], n) => {
+      const y = f * FH;
+      B("paint", l + 1.5, y - 0.17, 5.52, 2.94, 0.2, 0.1, { c: PLAYERS[n % 8], r: 0.05 });
+      numberAt(n, l + 1.5, y - 0.17, 5.585, 0.5);
+    });
+  };
+  const rail = (a, b, y, z) => {
+    const n = Math.round((b - a) / 2.2);
+    B("glass", (a + b) / 2, y + 0.5, z, b - a, 0.9, 0.012, { r: 0 });
+    B("trim", (a + b) / 2, y + 0.98, z, b - a, 0.07, 0.07, { r: 0.03 });
+    for (let i = 0; i <= n; i++) B("trim", a + ((b - a) * i) / n, y + 0.5, z, 0.06, 0.96, 0.05, { r: 0.004 });
+  };
+  // On top of the tower: the match clock between two masts, spotlights, flags
+  const tower = () => {
+    flat("paint", 5.9, -0.1, 12.1, 5.5, TOP + 0.05, 0.26, { c: "#fff3dc" });
+    B("mint", 9, TOP + 0.05, 5.5, 6.5, 0.2, 0.14, { r: 0.06 });
+    cap(9, TOP + 0.1, 2.5, 5.9, 4.8);
+    for (const x of [6.35, 11.65]) {
+      Y("trim", x, TOP / 2 + 0.2, 0.2, 0.13, 0.13, TOP + 0.4, { n: 14 });
+      for (const z of [0.2, 5.2]) Y("trim", x, TOP - FH / 2, z, 0.1, 0.1, FH, { n: 14 });
+      Y("mint", x, TOP + 1.5, 3.2, 0.15, 0.19, 3, { n: 16 });
+      O("brass", x, TOP + 3.12, 3.2, 0.24);
+      B("black", x, TOP + 0.35, 4.9, 0.5, 0.42, 0.42, { r: 0.1, rot: [-0.5, x < 9 ? -0.4 : 0.4, 0] });
+      O("glow", x + (x < 9 ? -0.08 : 0.08), TOP + 0.45, 5.06, 0.15, "#fff4cf");
+      pool(x, TOP + 0.5, 5.2, 1.8, "#ffe2a0", 0.5, "face");
+    }
+    B("paint", 9, TOP + 1.62, 3.3, 5.4, 2.35, 0.42, { c: "#f6b92f", r: 0.16 });
+    B("paint", 9, TOP + 1.62, 3.42, 5.12, 2.06, 0.4, { c: "#fff3dc", r: 0.1 });
+    add("clock", new T.PlaneGeometry(4.8, 1.8), [9, TOP + 1.62, 3.63]);
+    cap(9, TOP + 2.84, 3.3, 5.3, 0.42);
+    B("mint", 9, TOP + 3, 3.3, 1.5, 0.3, 0.7, { r: 0.1 });
+    for (const x of [5.1, 12.9]) {
+      // flags beside the clock, each on its own arm
+      const k = x < 9 ? 1 : -1;
+      B("brass", x + k * 0.5, TOP + 2.75, 3.2, 1.3, 0.06, 0.06, { r: 0.02 });
+      add("flag" + (x < 9 ? 0 : 1), new T.PlaneGeometry(0.96, 1.92, 1, 1), [x, TOP + 1.76, 3.2]);
+    }
+  };
+  // The ends of the stage: a training corner on the left, trophies on the right, and things to pick up in front
+  const star = (r, d) => {
+    const h = new T.Shape();
+    for (let i = 0; i < 10; i++) h.lineTo(Math.sin((i * PI) / 5) * (i % 2 ? r * 0.5 : r), Math.cos((i * PI) / 5) * (i % 2 ? r * 0.5 : r));
+    return new T.ExtrudeGeometry(h, { depth: d, bevelEnabled: true, bevelSize: r * 0.09, bevelThickness: r * 0.09, bevelSegments: 2 }).translate(0, 0, -d / 2);
+  };
+  const crate = (x, z, s, r) =>
+    at3(x, 0, z, r, () => {
+      B("paint", 0, s / 2, 0, s * 0.94, s * 0.94, s * 0.94, { c: "#e0a35e", r: 0.03 });
+      for (const a of [-1, 1]) for (const b of [-1, 1]) {
+        B("paint", a * s * 0.43, s / 2, b * s * 0.43, s * 0.15, s, s * 0.15, { c: "#b8733a", r: 0.03 });
+        B("paint", 0, s / 2 + a * s * 0.43, b * s * 0.43, s, s * 0.15, s * 0.15, { c: "#b8733a", r: 0.03 });
+        B("paint", a * s * 0.43, s / 2 + b * s * 0.43, 0, s * 0.15, s * 0.15, s, { c: "#b8733a", r: 0.03 });
+      }
+      add("paint", star(s * 0.24, 0.04), [0, s / 2, s * 0.48], 0, "#fff3dc");
+      shade(0, 0, s * 1.7, s * 1.7);
+    });
+  const capsule = (x, z, r, c) =>
+    at3(x, 0.24, z, r, () => {
+      add("gloss", new T.CapsuleGeometry(0.22, 0.3, 8, 20), [0, 0, 0], [0, 0, PI / 2], "#fffdf6");
+      add("gloss", new T.CapsuleGeometry(0.226, 0.1, 8, 20), [0.1, 0, 0], [0, 0, PI / 2], c);
+      Y("brass", 0, 0, 0, 0.235, 0.235, 0.05, { rot: [0, 0, PI / 2] });
+      shade(0, 0, 1.1, 0.8, -0.22);
+    });
+  const trophy = (x, y, z, m, c, i) =>
+    at3(x, y, z, 0, () => {
+      // a small villager with a fist up, on a round foot
+      Y("walnut", 0, 0.06, 0, 0.26, 0.3, 0.12, { n: 28 });
+      Y(m, 0, 0.14, 0, 0.23, 0.25, 0.05, { c, n: 28 });
+      for (const k of [-1, 1]) Y(m, k * 0.07, 0.25, 0, 0.055, 0.06, 0.2, { c });
+      Y(m, 0, 0.44, 0, 0.1, 0.15, 0.26, { c });
+      O(m, 0, 0.73, 0, 0.19, c);
+      for (const k of i == 1 ? [-1, 1] : []) add(m, new T.ConeGeometry(0.07, 0.14, 12), [k * 0.12, 0.92, 0], [0, 0, -k * 0.4], c);
+      if (i == 2) add(m, new T.ConeGeometry(0.13, 0.24, 16), [0, 0.98, 0], 0, c);
+      if (i == 0) for (const k of [-1, 0, 1]) add(m, new T.ConeGeometry(0.05, 0.13, 8), [k * 0.09, 0.95, 0], 0, c);
+      add(m, new T.CapsuleGeometry(0.045, 0.22, 4, 10), [0.2, 0.62, 0.02], [0, 0, -0.5], c);
+      O(m, 0.27, 0.76, 0.02, 0.07, c);
+      add(m, new T.CapsuleGeometry(0.045, 0.16, 4, 10), [-0.17, 0.44, 0.05], [0, 0, -0.7], c);
+    });
+  const corners2 = () => {
+    // Training: a mat with a target, a post, and the bag (which moves, so it is made once below)
+    Y("paint", -2.2, 0.02, 1.95, 1.75, 1.75, 0.05, { c: "#f2564b", n: 48 });
+    Y("paint", -2.2, 0.03, 1.95, 1.3, 1.3, 0.05, { c: "#fff3dc", n: 48 });
+    Y("paint", -2.2, 0.04, 1.95, 0.85, 0.85, 0.05, { c: "#3f8ff0", n: 48 });
+    Y("mint", -2.2, 1.35, 1.0, 0.07, 0.09, 2.7, { n: 14 });
+    Y("mint", -2.2, 0.06, 1.0, 0.34, 0.38, 0.1);
+    B("mint", -2.2, 2.66, 1.38, 0.12, 0.12, 0.95, { r: 0.04 });
+    for (const [x, c] of [[-4.05, "#3f8ff0"], [-3.72, "#f6b92f"]]) {
+      // dumbbells on the floor
+      for (const k of [-1, 1]) Y("gloss", x, 0.14, 0.6 + k * 0.2, 0.13, 0.13, 0.12, { c, rot: [PI / 2, 0, 0] });
+      Y("steel", x, 0.14, 0.6, 0.03, 0.03, 0.4, { rot: [PI / 2, 0, 0] });
+    }
+    for (let i = 0; i <= 3; i++) {
+      const x = LEFT + 0.1 + i * 1.4;
+      Y("trim", x, 0.55, 0.06, 0.06, 0.06, 1.1, { n: 12 });
+      O("brass", x, 1.13, 0.06, 0.1);
+      Y("trim", 18.1 + i * 1.4, 0.55, 0.06, 0.06, 0.06, 1.1, { n: 12 });
+      O("brass", 18.1 + i * 1.4, 1.13, 0.06, 0.1);
+    }
+    for (const [y, c] of [[0.4, "#f2564b"], [0.68, "#fffaf0"], [0.96, "#3f8ff0"]]) for (const x of [-2.2, 20.2]) B("paint", x, y, 0.06, 4.2, 0.06, 0.05, { c, r: 0.02 });
+    // Trophies: gold in the middle
+    for (const [x, h, m, c, i] of [[20.2, 0.85, "brass", "", 0], [19.42, 0.58, "gloss", "#d4dbe6", 1], [20.98, 0.42, "gloss", "#d98a55", 2]]) {
+      B("paint", x, h / 2, 1.15, 0.76, h, 1, { c: ["#f6b92f", "#3f8ff0", "#f2564b"][i], r: 0.06 });
+      B("paint", x, h, 1.15, 0.8, 0.08, 1.04, { c: "#fff3dc", r: 0.03 });
+      add("paint", star(0.17, 0.03), [x, h / 2, 1.67], 0, "#fff3dc");
+      trophy(x, h + 0.03, 1.15, m, c, i);
+    }
+    shade(20.2, 1.2, 3.4, 2);
+    pool(20.2, 1.6, 1.3, 2.6, "#ffd98a", 0.35, "face");
+    plant(21.9, 3.35, 1, "#f6b92f");
+    // In front
+    crate(-3, 6.5, 0.72, 0.25);
+    crate(-2.15, 6.75, 0.5, -0.3);
+    capsule(1.3, 6.7, 0.35, "#3f8ff0");
+    capsule(21.3, 6.6, -0.5, "#f2564b");
+    crate(18.6, 6.5, 0.66, -0.2);
+    for (const [x, c] of [[4.6, "#f6b92f"], [14.2, "#ec6fb0"]]) {
+      // a round bumper
+      Y("gloss", x, 0.12, 6.6, 0.44, 0.5, 0.2, { c: "#fffdf6", n: 32 });
+      Y("gloss", x, 0.2, 6.6, 0.36, 0.42, 0.14, { c, n: 32 });
+      add("paint", star(0.2, 0.03), [x, 0.29, 6.6], [-PI / 2, 0, 0], "#fff3dc");
+      shade(x, 6.6, 1.6, 1.4);
+    }
+    for (const [x, s] of [[9.1, 0.3]]) {
+      // a small bomb with a fuse
+      O("gloss", x, s, 6.7, s, "#3a3a55");
+      Y("brass", x, s * 2, 6.7, 0.09, 0.1, 0.09);
+      add("paint", new T.TorusGeometry(0.12, 0.02, 8, 16, 2), [x + 0.12, s * 2 + 0.05, 6.7], [0, 0, 1.2], "#e9d9b8");
+      O("glow", x + 0.2, s * 2 + 0.15, 6.7, 0.05, "#ffb13d");
+      shade(x, 6.7, 1, 1);
+    }
+  };
+  // The bag in the training corner; it swings when somebody is at it
+  const bag = new T.Group();
+  {
+    const parts = [
+      [new T.CapsuleGeometry(0.3, 0.72, 8, 24), "#f2564b", [0, -1.1, 0]],
+      [new T.CylinderGeometry(0.308, 0.308, 0.16, 24), "#fff3dc", [0, -0.82, 0]],
+      [new T.CylinderGeometry(0.308, 0.308, 0.16, 24), "#fff3dc", [0, -1.38, 0]],
+      [new T.CylinderGeometry(0.02, 0.02, 0.5, 8), "#5b5670", [0, -0.24, 0]],
+      [star(0.17, 0.04), "#ffd24a", [0, -1.1, 0.3]],
+    ].map(([g, c, p]) => {
+      const q = place(paintGeo(g.index ? g.toNonIndexed() : g, c), p);
+      for (const k of Object.keys(q.attributes)) if (!["position", "normal", "uv", "color"].includes(k)) q.deleteAttribute(k);
+      return q;
+    });
+    const m = new T.Mesh(mergeGeometries(parts), M.soft);
+    m.castShadow = true;
+    bag.add(m);
+    bag.position.set(-2.2, 2.62, 1.75);
+    S.add(bag);
+  }
+  // The prize on top: a ball of every colour with a star in it
+  const orb = new T.Group(),
+    glowSprite = new T.Sprite(new T.SpriteMaterial({ map: soft, color: "#fff0b0", transparent: true, opacity: 0.55, blending: T.AdditiveBlending, depthWrite: false }));
+  {
+    const g = new T.SphereGeometry(0.85, 40, 28),
+      a = g.attributes.position,
+      c = new Float32Array(a.count * 3),
+      k = new T.Color();
+    for (let i = 0; i < a.count; i++) {
+      k.setHSL((Math.atan2(a.getX(i), a.getZ(i)) / (2 * PI) + a.getY(i) * 0.35 + 2) % 1, 0.95, 0.56);
+      c.set([k.r, k.g, k.b], i * 3);
+    }
+    g.setAttribute("color", new T.BufferAttribute(c, 3));
+    const ball = new T.Mesh(g, new T.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.12, clearcoat: 1, emissive: "#ffffff", emissiveIntensity: 0.12 }));
+    const mark = new T.Mesh(star(0.5, 0.1), std({ color: "#fffaf0", roughness: 0.4, emissive: "#fff0c0", emissiveIntensity: 0.5 }));
+    mark.position.z = 0.82;
+    glowSprite.scale.setScalar(4.4);
+    orb.ball = ball;
+    orb.add(ball, mark, glowSprite);
+    S.add(orb);
+  }
+  // Two stands full of people who watch, floating beside the stage
+  const fans = (() => {
+    const g = new T.Group(),
+      seats = [];
+    for (const side of [-1, 1]) {
+      const x0 = 9 + side * 20.2;
+      for (let r = 0; r < 3; r++) {
+        const w = new T.Mesh(new RoundedBoxGeometry(6.4, 0.5, 1.15, 2, 0.14), std({ color: ["#fff3dc", side < 0 ? "#f58b82" : "#86b8f5", "#fff3dc"][r], roughness: 0.7 }));
+        w.position.set(x0, 0.2 + r * 0.72, -1 - r * 1.05);
+        w.receiveShadow = true;
+        g.add(w);
+        for (let i = 0; i < 8; i++) seats.push([x0 - 2.7 + i * 0.77 + (r % 2) * 0.2, 0.45 + r * 0.72, -0.95 - r * 1.05]);
+      }
+      const k = new T.Mesh(new T.CylinderGeometry(1.5, 0.9, 0.5, 28), M.mint);
+      k.position.set(x0, -0.3, -2);
+      g.add(k);
+    }
+    const body = mergeGeometries([new T.CapsuleGeometry(0.2, 0.2, 4, 10).translate(0, 0.25, 0), new T.CapsuleGeometry(0.05, 0.24, 3, 6).rotateZ(-0.5).translate(0.27, 0.55, 0), new T.CapsuleGeometry(0.05, 0.24, 3, 6).rotateZ(0.5).translate(-0.27, 0.55, 0)]),
+      head = mergeGeometries([new T.SphereGeometry(0.27, 14, 10).translate(0, 0.72, 0), new T.SphereGeometry(0.1, 8, 6).translate(-0.2, 0.94, 0), new T.SphereGeometry(0.1, 8, 6).translate(0.2, 0.94, 0)]),
+      plain = std({ roughness: 0.85 }),
+      two = [body, head].map((q) => new T.InstancedMesh(q, plain, seats.length)),
+      c = new T.Color();
+    seats.forEach((q, i) => {
+      two[0].setColorAt(i, c.set(PLAYERS[(i * 5 + (i >> 3)) % 8]));
+      two[1].setColorAt(i, c.set(["#f3d3b0", "#c98f5e", "#fff1de", "#a9765a", "#d9dde8", "#f4b183"][(i * 7 + (i >> 2)) % 6]));
+    });
+    g.add(...two);
+    const m = new T.Matrix4();
+    g.hop = (t) => {
+      seats.forEach(([x, y, z], i) => {
+        const up = Math.max(0, Math.sin(t * 4.2 + x * 0.45)) * (0.08 + (i % 3) * 0.05);
+        m.makeRotationY(x < 9 ? 0.5 : -0.5).setPosition(x, y + up, z);
+        for (const q of two) q.setMatrixAt(i, m);
+      });
+      for (const q of two) q.instanceMatrix.needsUpdate = true;
+    };
+    for (const q of two) q.frustumCulled = false;
+    g.hop(0);
+    S.add(g);
+    return g;
+  })();
+  // Two beams in the night sky
+  const beams = [-1, 1].map((k) => {
+    const c = cnv(4, 128),
+      x = c.getContext("2d"),
+      g = x.createLinearGradient(0, 0, 0, 128);
+    g.addColorStop(0, "#fff0");
+    g.addColorStop(1, "#fff");
+    x.fillStyle = g;
+    x.fillRect(0, 0, 4, 128);
+    const m = new T.Mesh(
+      new T.CylinderGeometry(3, 0.16, 30, 24, 1, true).translate(0, 15, 0),
+      new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), color: k < 0 ? "#ffd9b0" : "#bcd8ff", transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, fog: false }),
+    );
+    m.userData.k = k;
+    m.renderOrder = 6;
+    S.add(m);
+    return m;
+  });
+  const show = (t) => {
+    // what moves on the stage
+    const busy = people.some((p) => p.kind === "train" && !p.moving);
+    bag.rotation.z = busy ? Math.sin(t * 6) * 0.16 : bag.rotation.z * 0.97;
+    orb.position.y = TOP + 4.15 + Math.sin(t * 1.3) * 0.12;
+    orb.ball.rotation.y = t * 0.6;
+    fans.position.y = FH * 0.55 + Math.sin(t * 0.7) * 0.15;
+    fans.hop(t);
+    for (const b of beams) b.rotation.set(-0.35, 0, b.userData.k * (-0.42 + Math.sin(t * 0.35 + b.userData.k) * 0.16));
+  };
   // Builds everything that stands still, for as many floors as the plan asks for
   const raise = () => {
     if (bld) {
@@ -612,101 +994,62 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
     NF = plan.floors;
     t0 = NF - 1;
     TOP = FH * NF;
-    // Slabs, with holes for the elevator and the stairs above the ground floor
-    for (const f of all()) {
-      const y = f * FH,
-        parts = f ? [[0, 0, 6, 5.4], ...core, [12, 0, 18, 5.4]] : [[0, 0, 18, 5.4]];
-      for (const p of parts) {
-        if (f) {
-          flat("paint", ...p, y - 0.02, 0.24, { c: "#e9e2d5" });
-        }
-      }
-      flat(f == 1 ? "tile" : "oak", 0, 0, 6, 3.9, y, 0.03, { turn: 1 });
-      if (f == 1) flat("tweed", 12, 0, 18, 3.9, y, 0.03);
-      else if (f == t0) flat("walnut", 12, 0, 18, 5.4, y, 0.03, { turn: 1 });
-      else flat("oak", 12, 0, 18, 3.9, y, 0.03, { turn: 1 });
-      for (const p of f ? core : [[6, 0, 12, 3.9]]) flat("terrazzo", ...p, y, 0.03);
-      flat("terrazzo", 0, 3.9, f == t0 ? 12 : 18, 5.4, y, 0.032);
-      B("black", 9, y - 0.13, 5.42, 18.2, 0.27, 0.06, { r: 0.01 });
-      B("brass", 9, y + 0.012, 5.42, 18.2, 0.02, 0.07, { r: 0.004 });
-    }
-    // Roof over the left and middle, open sky over the terrace
-    flat("paint", -0.1, -0.1, 12.1, 5.4, TOP + 0.12, 0.26, { c: "#e9e2d5" });
-    flat("paint", -0.2, -0.2, 12.2, 5.5, TOP + 0.2, 0.1, { c: "#4a4640" });
-    B("black", 5.95, TOP - 0.01, 5.42, 12.3, 0.27, 0.06, { r: 0.01 });
-    B("brass", 5.95, TOP + 0.14, 5.42, 12.3, 0.02, 0.07, { r: 0.004 });
-    for (const [a, b, w, d] of [
-      [6, -0.12, 12.4, 0.14],
-      [-0.13, 2.7, 0.14, 5.5],
-      [12.13, 2.7, 0.14, 5.5],
-    ])
-      B("plaster", a, TOP + 0.4, b, w, 0.45, d);
-    B("plaster", 7.3, TOP + 0.65, 1.5, 2.1, 0.95, 2.1);
-    B("black", 7.3, TOP + 1.14, 1.5, 2.25, 0.06, 2.25);
-    B("paint", 2.4, TOP + 0.5, 1.6, 1.5, 0.6, 1.1, { c: "#c8ccd1", r: 0.04 });
-    for (const k of [-0.35, 0.35]) {
-      Y("black", 2.4 + k, TOP + 0.82, 1.6, 0.26, 0.26, 0.05);
-    }
-    Y("steel", 10.6, TOP + 1.1, 1.2, 0.02, 0.03, 1.9);
-    for (let k = 0; k < 3; k++) B("steel", 10.6, TOP + 1.4 + k * 0.22, 1.2, 0.6 - k * 0.14, 0.02, 0.02, { r: 0.004 });
-    for (let k = 0; k < 3; k++) B("black", 4.6 + k * 1.0, TOP + 0.42, 2.2, 0.92, 0.04, 1.5, { rot: [0.5, 0, 0], r: 0.01 });
-    // Outside and back walls, dividing walls
-    B("plaster", -0.09, TOP / 2, 2.62, 0.18, TOP, 5.5);
-    B("plaster", 18.09, (FH * t0) / 2, 2.62, 0.18, FH * t0, 5.5);
+    platforms();
+    tower();
+    corners2();
     const back = (x0, x1, f, m, win) => {
       const y = f * FH,
-        h = FH - 0.26;
-      B(m, (x0 + x1) / 2, y + h / 2, -0.08, x1 - x0, h, 0.16, { r: 0 });
+        h = WH;
+      let from = x0;
+      for (const [x, w] of [...win].sort((a, b) => a[0] - b[0])) {
+        B(m, (from + x - w / 2) / 2, y + h / 2, -0.08, x - w / 2 - from, h, 0.16, { r: 0 });
+        B(m, x, y + 0.945 / 2, -0.08, w, 0.945, 0.16, { r: 0 });
+        B(m, x, y + (2.295 + h) / 2, -0.08, w, h - 2.295, 0.16, { r: 0 });
+        from = x + w / 2;
+      }
+      B(m, (from + x1) / 2, y + h / 2, -0.08, x1 - from, h, 0.16, { r: 0 });
+      B("trim", (x0 + x1) / 2, y + h, -0.06, x1 - x0 + 0.06, 0.12, 0.28, { r: 0.05 });
+      if (town.snow) B("paint", (x0 + x1) / 2, y + h + 0.09, -0.07, x1 - x0, 0.09, 0.26, { c: "#f7fbff", r: 0.04 });
       B("walnut", (x0 + x1) / 2, y + 0.06, 0.012, x1 - x0, 0.12, 0.024, { r: 0, turn: 1 });
       for (const [x, w] of win) at3(0, y, 0, 0, () => windowAt(x, w));
     };
-    const wall = (x, f) => {
-      B("plaster", x, f * FH + (FH - 0.26) / 2, 1.95, 0.1, FH - 0.26, 3.9, { r: 0 });
-      B("walnut", x, f * FH + (FH - 0.26) / 2, 3.91, 0.12, FH - 0.26, 0.05, { r: 0.008 });
+    // Low walls between the rooms, so that the whole stage can be seen
+    const wall = (x, f, h = 1.15) => {
+      B("plaster", x, f * FH + h / 2, 1.95, 0.1, h, 3.9, { r: 0 });
+      B("trim", x, f * FH + h, 1.98, 0.18, 0.1, 4, { r: 0.04 });
+      if (town.snow) B("paint", x, f * FH + h + 0.07, 1.95, 0.16, 0.06, 3.9, { c: "#f7fbff", r: 0.03 });
     };
-    for (const [x, f] of [
-      [6, 0],
-      [12, 0],
-      [6, 1],
-      [12, 1],
-      ...upper().flatMap((f) => [
-        [3, f],
-        [6, f],
-        ...(f < t0
-          ? [
-              [12, f],
-              [15, f],
-            ]
-          : []),
-      ]),
-    ])
-      wall(x, f);
-    // The wall to the terrace needs a doorway, so it is built in pieces below
-    B("plaster", 12, FH * t0 + 1.47, 1.95, 0.14, FH - 0.26, 3.9, { r: 0 });
-    B("plaster", 12, FH * t0 + 2.55, 4.65, 0.14, 0.78, 1.5, { r: 0 });
-    // Glass fronts with doorways, and a glass rail along each upper corridor
-    const front = (x0, x1, f, doors) => {
+    for (const f of all()) {
+      for (const x of [6, 12]) if (!f || f % 2) wall(slide(f, x), f);
+      for (const x of [0, 18]) wall(slide(f, x) + (x ? 0.05 : -0.05) * (f ? -1 : 0), f);
+      if (f > 1) for (const x of f < t0 ? [3, 15] : [3]) wall(slide(f, x), f);
+    }
+    // A low glass front with a gap for the door, between two round posts
+    const front = (a0, a1, f, doors) => {
       const y = f * FH,
-        h = 2.3;
+        h = 0.92,
+        x0 = slide(f, a0 + 0.01) - 0.01,
+        x1 = slide(f, a1 - 0.01) + 0.01;
       let s = x0;
       const run = (a, b) => {
         if (b - a < 0.06) return;
         const c = (a + b) / 2,
           l = b - a;
-        B("walnut", c, y + 0.06, 3.9, l, 0.12, 0.09, { r: 0.01, turn: 1 });
+        B("trim", c, y + 0.06, 3.9, l, 0.12, 0.1, { r: 0.03, turn: 1 });
         B("glass", c, y + h / 2, 3.9, l, h - 0.1, 0.012, { r: 0 });
-        const n = Math.max(1, Math.round(l / 1.3));
-        for (let i = 0; i <= n; i++) B("black", a + (l * i) / n, y + h / 2, 3.9, 0.022, h, 0.035, { r: 0.005 });
+        B("trim", c, y + h, 3.9, l, 0.09, 0.11, { r: 0.04 });
         shade(c, 3.9, l + 0.2, 0.5, y + 0.012);
       };
-      for (const d of doors) {
+      for (const at of doors) {
+        const d = slide(f, at);
         run(s, d - 0.42);
-        for (const k of [-1, 1]) B("walnut", d + k * 0.42, y + h / 2, 3.9, 0.045, h, 0.11, { r: 0.01 });
+        for (const k of [-1, 1]) {
+          Y("trim", d + k * 0.42, y + 0.55, 3.9, 0.07, 0.07, 1.1, { n: 14 });
+          O("brass", d + k * 0.42, y + 1.14, 3.9, 0.1);
+        }
         s = d + 0.42;
       }
       run(s, x1);
-      B("black", (x0 + x1) / 2, y + h, 3.9, x1 - x0, 0.035, 0.05, { r: 0.006 });
-      B("glass", (x0 + x1) / 2, y + (h + 2.94) / 2, 3.9, x1 - x0, 0.62, 0.012, { r: 0 });
     };
     front(0, 6, 0, [3.5]);
     front(12, 18, 0, [14.6]);
@@ -720,38 +1063,27 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
         front(15, 18, f, [15.5]);
       }
     }
-    for (let f = 1; f < NF; f++) {
-      const y = f * FH;
-      B("glass", 9, y + 0.5, 5.36, 18, 0.9, 0.012, { r: 0 });
-      B("brass", 9, y + 0.98, 5.36, 18, 0.03, 0.045, { r: 0.012 });
-      for (let i = 0; i <= 6; i++) B("black", i * 3, y + 0.5, 5.36, 0.022, 0.96, 0.03, { r: 0.004 });
+    // Lamps on the back walls, and their light on the floor
+    for (const [x0, f] of [[0.35, 0], [5.7, 0], [12.3, 0], [15.3, 0], [0.25, 1], [5.9, 1], [12.3, 1], ...upper().flatMap((f) => [0.3, 5.7, ...(f < t0 ? [12.3, 17.7] : [])].map((x) => [x, f]))]) {
+      const x = slide(f, x0),
+        y = f * FH + 2.3;
+      B("brass", x, y - 0.14, 0.1, 0.05, 0.05, 0.16);
+      O("glow", x, y, 0.2, 0.11, f == 1 && x0 < 6 ? "#cfe0ff" : "#ffe3b0");
+      pool(x, y, 0.24, 1.1, f == 1 && x0 < 6 ? "#8fb2ff" : "#ffb765", 0.4, "face");
     }
-    // Ceiling lights
-    for (const [x, z, f, w] of [
-      [1.5, 2, 0, 1],
-      [4.4, 2, 0, 1],
-      [13.6, 2, 0, 1],
-      [16.4, 2, 0, 1],
-      [3, 2, 1, 1.6],
-      ...upper().flatMap((f) => [1.5, 4.5, ...(f < t0 ? [13.5, 16.5] : [])].map((x) => [x, 1.9, f, 0.9])),
-      ...all().flatMap((f) => [[2.2, 4.6, f, 0.7], [9.2, 4.4, f, 0.8], ...(f < t0 ? [[15.6, 4.6, f, 0.7]] : [])]),
-    ]) {
-      const y = f * FH + FH - 0.27;
-      B("glow", x, y, z, w, 0.025, 0.09, { c: f == 1 && x == 3 ? "#cfe0ff" : "#fff0d4", r: 0.01 });
-      pool(x, f * FH + 0.02, z, 2.6, f == 1 && x == 3 ? "#8fb2ff" : "#ffcf94", 0.16);
-    }
+    for (const f of all()) for (const x0 of [1.5, 4.5, ...(f < t0 ? [13.5, 16.5] : [])]) pool(slide(f, x0), f * FH + 0.02, 2.2, 2.6, f == 1 && x0 < 6 ? "#8fb2ff" : "#ffcf94", 0.16);
     // Elevator shaft
     for (const f of all()) {
       const y = f * FH;
-      for (const x of [6.42, 8.18]) for (const z of [0.62, 2.4]) B("black", x, y + 1.6, z, 0.06, FH, 0.06, { r: 0.008 });
-      B("black", 7.3, y + 2.42, 2.42, 1.8, 0.3, 0.07, { r: 0.01 });
+      for (const x of [6.42, 8.18]) for (const z of [0.62, 2.4]) B("mint", x, y + 1.6, z, 0.09, FH, 0.09, { r: 0.008 });
+      B("mint", 7.3, y + 2.42, 2.42, 1.8, 0.3, 0.07, { r: 0.01 });
       B("brass", 7.3, y + 2.26, 2.45, 1.24, 0.03, 0.05, { r: 0.005 });
       for (const k of [-1, 1]) {
         B("steel", 7.3 + k * 0.76, y + 1.13, 2.42, 0.26, 2.26, 0.05, { r: 0.006 });
       }
       B("glass", 6.42, y + 1.6, 1.5, 0.012, FH, 1.7, { r: 0 });
       B("glass", 8.18, y + 1.6, 1.5, 0.012, FH, 1.7, { r: 0 });
-      B("black", 8.07, y + 1.12, 2.455, 0.07, 0.16, 0.02, { r: 0.006 });
+      B("mint", 8.07, y + 1.12, 2.455, 0.07, 0.16, 0.02, { r: 0.006 });
       B("plaster", 7.3, y + 1.6, 0.05, 2.6, FH, 0.1, { r: 0 });
     }
     // Stairs: up along the front, turn on the landing, back along the wall
@@ -771,24 +1103,23 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
         [1.77, 1],
         [2.83, 1],
       ])
-        B("black", 10, y + 0.72, z, L, 0.16, 0.035, { rot: [0, 0, sl], r: 0.008 });
-      for (const z of [0.67, 1.73]) B("black", 10, y + 2.32, z, L, 0.16, 0.035, { rot: [0, 0, -sl], r: 0.008 });
-      B("brass", 10, y + 1.78, 2.83, L, 0.035, 0.045, { rot: [0, 0, sl], r: 0.012 });
-      B("brass", 11.5, y + 2.56, 2.83, 0.84, 0.035, 0.045, { r: 0.012 });
-      for (let i = 0; i <= 5; i++) B("black", 8.95 + i * 0.42, y + 0.95 + (i * 0.42 * 1.6) / 2.2, 2.83, 0.02, 1.7 - 0.05, 0.02, { r: 0.004 });
+        B("trim", 10, y + 0.72, z, L, 0.16, 0.035, { rot: [0, 0, sl], r: 0.008 });
+      for (const z of [0.67, 1.73]) B("trim", 10, y + 2.32, z, L, 0.16, 0.035, { rot: [0, 0, -sl], r: 0.008 });
+      B("mint", 10, y + 1.78, 2.83, L, 0.035, 0.045, { rot: [0, 0, sl], r: 0.012 });
+      B("mint", 11.5, y + 2.56, 2.83, 0.84, 0.035, 0.045, { r: 0.012 });
+      for (let i = 0; i <= 5; i++) B("trim", 8.95 + i * 0.42, y + 0.95 + (i * 0.42 * 1.6) / 2.2, 2.83, 0.02, 1.7 - 0.05, 0.02, { r: 0.004 });
       for (const x of [11.12, 11.88]) {
-        B("black", x, y + 0.8, 2.8, 0.05, 1.6, 0.05, { r: 0.006 });
-        B("black", x, y + 2.1, 2.83, 0.02, 0.95, 0.02, { r: 0.004 });
+        B("trim", x, y + 0.8, 2.8, 0.05, 1.6, 0.05, { r: 0.006 });
+        B("trim", x, y + 2.1, 2.83, 0.02, 0.95, 0.02, { r: 0.004 });
       }
       shade(10.4, 2.3, 3, 1.3, y + 0.012);
       const Y2 = y + FH;
-      B("brass", 10.4, Y2 + 0.98, 2.92, 3, 0.03, 0.04, { r: 0.01 });
+      B("mint", 10.4, Y2 + 0.98, 2.92, 3, 0.03, 0.04, { r: 0.01 });
       B("glass", 10.4, Y2 + 0.5, 2.92, 3, 0.9, 0.012, { r: 0 });
-      for (let i = 0; i <= 3; i++) B("black", 8.95 + i * 0.98, Y2 + 0.5, 2.92, 0.022, 0.96, 0.025, { r: 0.004 });
+      for (let i = 0; i <= 3; i++) B("trim", 8.95 + i * 0.98, Y2 + 0.5, 2.92, 0.05, 0.96, 0.04, { r: 0.004 });
     }
     for (const f of all()) {
-      back(8.3, 12, f, "plaster", []);
-      if (f) at3(0, f * FH, 0, 0, () => art(10.6, 1.75, 0.02, 0.6, 0.76, f % 4));
+      rail(8.5, 11.9, f * FH, 0.06); // the stairs climb in the open air
     }
 
     // Desk set in its own frame: the person sits at 0,0 looking along +z
@@ -820,8 +1151,9 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
     plan.off.forEach(([l, f, s], n) => {
       const i = n % 6,
         y = f * FH,
+        tint = PLAYERS[n % 8],
         X = (d) => (s > 0 ? l + d : l + 3 - d);
-      back(l, l + 3, f, tintWall("w" + i, WALLS[i]), [[X(2.0), 1.35]]);
+      back(l, l + 3, f, tintWall("w" + (n % 8), WALLS[n % 8]), [[X(2.0), 1.35]]);
       at3(X(1.62), y, 1.72, s > 0 ? -PI / 2 + 0.42 : PI / 2 - 0.42, () => deskSet(i));
       at3(0, y, 0, 0, () => {
         B("kilim", X(1.35), 0.012, 2.05, 2.3, 0.014, 2.1, { r: 0.005 });
@@ -848,7 +1180,7 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
           0,
           "#d8cbb6",
         );
-        plant(X(2.62), 0.42, 0.95, TINT[i]);
+        plant(X(2.62), 0.42, 0.95, tint);
         const cx = X(0.72);
         if (i == 0) {
           B("black", cx, 0.77, 0.3, 0.32, 0.32, 0.28);
@@ -892,7 +1224,7 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
     });
 
     // Ground floor: lounge and print room
-    back(0, 6, 0, tintWall("wl", "#e2c8a6"), [[4.75, 1.7]]);
+    back(0, 6, 0, tintWall("wl", "#ffe0a8"), [[4.75, 1.7]]);
     at3(0, 0, 0, 0, () => {
       B("walnut", 1.65, 0.44, 0.42, 2.7, 0.86, 0.6, { turn: 1 });
       B("terrazzo", 1.65, 0.895, 0.43, 2.8, 0.05, 0.68, { r: 0.012 });
@@ -933,7 +1265,7 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
       pool(5.6, 1.7, 1.5, 1.5, "#ffb765", 0.4, "face");
       plant(0.45, 3.3, 1.05, "#a8583f");
     });
-    back(12, 18, 0, tintWall("wp", "#bfcfd0"), [[16.7, 1.5]]);
+    back(12, 18, 0, tintWall("wp", "#b5e3dd"), [[16.7, 1.5]]);
     at3(0, 0, 0, 0, () => {
       B("paint", 14.0, 0.34, 0.55, 0.86, 0.66, 0.62, { c: "#e3e5e8", r: 0.03 });
       B("paint", 14, 0.79, 0.55, 0.9, 0.24, 0.64, { c: "#cfd3d9", r: 0.03 });
@@ -971,8 +1303,8 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
     });
     for (const f of all().slice(1)) at3(0, f * FH, 0, 0, () => plant(11.65, 3.45, 0.95, ["#a8583f", "#d9d0c2", "#3f7a5c", "#c2963c"][f % 4]));
     // First floor: server room and meeting room
-    back(0, 6, 1, tintWall("ws", "#8d9bb5"), []);
-    at3(0, FH, 0, 0, () => {
+    back(-WING, 6 - WING, 1, tintWall("ws", "#a5b6ec"), []);
+    at3(-WING, FH, 0, 0, () => {
       for (let k = 0; k < 5; k++) {
         const x = 0.95 + k * 0.88;
         B("black", x, 1.07, 0.6, 0.78, 2.14, 0.95, { r: 0.015 });
@@ -990,8 +1322,8 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
       for (let k = 0; k < 6; k++)
         B("paint", 2.7, 2.54, 0.8 + k * 0.04, 4.6, 0.02, 0.02, { c: ["#35557c", "#b5603c", "#d2a24a", "#3f6a56", "#35557c", "#a34b67"][k], r: 0.004 });
     });
-    back(12, 18, 1, tintWall("wm", "#c8d0c0"), [[17.0, 1.2]]);
-    at3(0, FH, 0, 0, () => {
+    back(12 + WING, 18 + WING, 1, tintWall("wm", "#cdeab5"), [[17 + WING, 1.2]]);
+    at3(WING, FH, 0, 0, () => {
       B("walnut", 14.9, 0.735, 2.0, 2.7, 0.06, 1.1, { turn: 1, r: 0.028 });
       for (const k of [-1, 1]) {
         B("black", 14.9 + k * 0.9, 0.36, 2, 0.07, 0.7, 0.62);
@@ -1019,7 +1351,7 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
       plant(17.5, 0.5, 1.05, "#d9d0c2");
     });
     // Roof terrace
-    at3(0, FH * t0, 0, 0, () => {
+    at3(slide(t0, 15) - 15, FH * t0, 0, 0, () => {
       B("glass", 15, 0.55, 0.02, 6, 1, 0.012, { r: 0 });
       B("brass", 15, 1.07, 0.02, 6, 0.03, 0.045);
       for (let i = 0; i < 5; i++) B("black", 12.1 + i * 1.47, 0.55, 0.02, 0.022, 1.05, 0.03, { r: 0.004 });
@@ -1058,43 +1390,13 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
       plant(17.5, 4.9, 1.2);
       plant(12.55, 3.1, 1.1, "#35557c");
     });
-    // Outside: pavement, trees, a street lamp
-    flat("paint", -16, -1.6, 36, 8.2, -0.06, 0.3, { c: "#4b4843" });
-    for (let i = 0; i < 27; i++) B("paint", -15 + i * 1.92, -0.053, 6.75, 1.86, 0.02, 2.5, { c: i % 2 ? "#6d6862" : "#74706a", r: 0.01 });
-    B("paint", 9, -0.03, 5.75, 18.4, 0.06, 0.5, { c: "#8d867c", r: 0.02 });
-    for (const [x, z, s] of [
-      [-1.7, 4.2, 1],
-      [21.4, 3.4, 1.15],
-    ]) {
-      Y("soft", x, 1.1 * s, z, 0.07 * s, 0.12 * s, 2.4 * s, { c: "#5c4130" });
-      for (let k = 0; k < 90; k++) {
-        const a = k * 2.4,
-          h = ((k * 7) % 23) / 22,
-          y = 2.35 + h * 1.95,
-          r = (0.35 + 0.75 * Math.sin(PI * Math.min(1, h * 0.85 + 0.12))) * s * (0.55 + (0.45 * ((k * 5) % 7)) / 6);
-        add(
-          "leaf",
-          new T.IcosahedronGeometry((0.17 + rnd() * 0.13) * s, 1),
-          [x + Math.sin(a) * r, y * s, z + Math.cos(a) * r * 0.85],
-          [rnd() * 3, rnd() * 3, 0],
-          pick(["#3d6b45", "#4b7d50", "#2f5a3c", "#5a8d58"]),
-        );
-      }
-      Y("gloss", x, 0.1, z, 0.5 * s, 0.42 * s, 0.32, { c: "#6b5a4c" });
-      shade(x, z, 2.4 * s, 2 * s, -0.04);
-    }
-    Y("black", 19.7, 1.6, 6.9, 0.035, 0.05, 3.3);
-    add("glow", new T.SphereGeometry(0.17, 24, 16), [19.7, 3.38, 6.9], 0, "#ffe2a6");
-    pool(19.7, 3.38, 6.9, 1.9, "#ffb765", 0.45, "face");
-    pool(19.7, -0.03, 6.9, 3.6, "#ffb765", 0.4);
-
     // Merge everything that never moves
     for (const [m, l] of bins) {
       if (!l.length) continue;
       const o = new T.Mesh(mergeGeometries(l.map((g) => (g.index ? g.toNonIndexed() : g))), M[m]);
-      const plain = ["shade", "glow", "sky", "glass", "water", "code", "board"].includes(m);
+      const plain = ["shade", "glow", "glass", "code", "board", "clock"].includes(m);
       o.castShadow = !plain;
-      o.receiveShadow = !["shade", "glow", "sky", "code", "board"].includes(m);
+      o.receiveShadow = !["shade", "glow", "code", "board"].includes(m);
       if (m == "shade") o.renderOrder = 1;
       if (m == "glass") o.renderOrder = 4;
       bld.add(o);
@@ -1108,6 +1410,7 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
       if (r != "face") e.rotation.set(...r);
       e.renderOrder = r == "face" ? 5 : 2;
       e.userData.own = true;
+      e.userData.full = a;
       bld.add(e);
     }
     leds = new T.InstancedMesh(new T.BoxGeometry(0.018, 0.018, 0.006), new T.MeshBasicMaterial({ toneMapped: false }), 5 * 9 * 4);
@@ -1115,7 +1418,7 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
       const q = new T.Matrix4();
       for (let k = 0, n = 0; k < 5; k++)
         for (let j = 0; j < 9; j++)
-          for (let v = 0; v < 4; v++) leds.setMatrixAt(n++, q.setPosition(0.95 + k * 0.88 + 0.12 + v * 0.05, FH + 0.24 + j * 0.21, 1.09));
+          for (let v = 0; v < 4; v++) leds.setMatrixAt(n++, q.setPosition(-WING + 0.95 + k * 0.88 + 0.12 + v * 0.05, FH + 0.24 + j * 0.21, 1.09));
     }
     leds.userData.own = true;
     bld.add(leds);
@@ -1143,7 +1446,11 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
       bld.add(l);
       return { two, l };
     });
+    orb.position.set(9, TOP + 4.15, 3.3);
+    beams.forEach((b) => b.position.set(9 + b.userData.k * 2.7, TOP + 0.5, 4.6));
+    show(0);
     lamps();
+    clock = -1; // the new lamps must hear how dark it is
   };
   say("Turning the lights on");
   await rest();
@@ -1215,8 +1522,8 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
             o.pc = laptop();
             type(o.pc, false);
             S.add(o.pc.g);
-            const hit = new T.Mesh(new T.CapsuleGeometry(0.36, 1.2, 4, 8), new T.MeshBasicMaterial({ visible: false }));
-            hit.position.y = 0.9;
+            const hit = new T.Mesh(new T.CapsuleGeometry(0.36, 0.85, 4, 8), new T.MeshBasicMaterial({ visible: false }));
+            hit.position.y = 0.75;
             o.hit = hit;
             const g = new T.Group();
             g.add(hit);
@@ -1241,7 +1548,7 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
   S.add(halo);
 
   // Camera: a spring on every value, so it always glides
-  const base = { yaw: 0, pitch: 0.075, zoom: 1, tx: 9, tz: 2.7, ty: TOP / 2 + 0.1 },
+  const base = { yaw: 0, pitch: 0.105, zoom: 1, tx: 9, tz: 2.7, ty: TOP / 2 + 0.1 },
     view = Object.fromEntries(Object.keys(base).map((k) => [k, { x: base[k], v: 0 }])),
     goal = { ...base };
   let sel = -1,
@@ -1254,8 +1561,10 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
   const corners = [],
     box = () => {
       corners.length = 0;
-      for (const x of [-1.2, 19.2]) for (const z of [0, 5.4]) for (const y of [-0.1, TOP + 1.1]) corners.push(new T.Vector3(x, y, z));
-      base.ty = TOP / 2 + 0.1;
+      const room = innerWidth < 700 ? 0.3 : 1.5; // on a wide screen some of the town shows at each side
+      for (const x of [LEFT - room, RIGHT + room]) corners.push(new T.Vector3(x, -2.4, 7), new T.Vector3(x, 0, 0));
+      for (const x of [5.5, 12.5]) corners.push(new T.Vector3(x, TOP + 5.5, 3.5), new T.Vector3(x, -3.6, 5));
+      base.ty = TOP / 2 + 0.7;
     };
   box();
   const v3 = new T.Vector3();
@@ -1291,8 +1600,8 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
   };
   const clampG = () => {
     goal.yaw = Math.max(-0.75, Math.min(0.75, goal.yaw));
-    goal.pitch = Math.max(-0.05, Math.min(0.8, goal.pitch));
-    goal.zoom = Math.max(0.9, Math.min(fit / 9, goal.zoom));
+    goal.pitch = Math.max(0.02, Math.min(0.8, goal.pitch));
+    goal.zoom = Math.max(0.55, Math.min(fit / 9, goal.zoom));
   };
   const whole = () => {
     follow = false;
@@ -1383,7 +1692,7 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
       ? p.carry
         ? "carry"
         : "walk"
-      : { desk: p.agent.state === "working" ? "type" : "talk", wait: "wait", meet: p.say ? "talk" : "type", sofa: "sofa", coffee: "sip", printer: "reach", server: "reach", terrace: "sip" }[p.kind] || "stand";
+      : { desk: p.agent.state === "working" ? "type" : "talk", wait: "wait", meet: p.say ? "talk" : "type", sofa: "sofa", coffee: "sip", printer: "reach", server: "reach", terrace: "sip", train: "punch", trophy: "cheer" }[p.kind] || "stand";
   let t = 0,
     tb = 0,
     slow = 0,
@@ -1391,6 +1700,11 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
   const draw = (dt) => {
     t += dt;
     const snap = calm;
+    daylight();
+    if (!snap) {
+      town.tick(t);
+      show(t);
+    }
     people.forEach((p, i) => {
       const o = who[i],
         k = [0.32, 0];
@@ -1417,7 +1731,7 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
           ? "Mug"
           : p.carry
             ? "Paper"
-            : seated || p.kind == "printer" || p.kind == "server"
+            : seated || (["printer", "server", "train", "trophy"].includes(p.kind) && !p.moving)
               ? ""
               : L.tool,
       );
@@ -1428,7 +1742,7 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
         busy = p.agent.state == "working" && seated && !p.moving;
       if (p.bag) {
         const k = o.r.x;
-        c.g.position.set(o.x.x + Math.cos(k) * 0.27, p.y + 0.98, o.z.x - Math.sin(k) * 0.27);
+        c.g.position.set(o.x.x + Math.cos(k) * 0.27, p.y + 0.62, o.z.x - Math.sin(k) * 0.27);
         c.g.rotation.set(0, k + PI / 2, PI / 2 - 0.1, "YXZ");
       } else {
         const far = p.kind == "meet" ? 0.63 : 0.57;
@@ -1506,8 +1820,8 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
     h.head.rotation.set(0, 0, 0);
     h.root.rotation.y = full ? 0.35 : 0.28;
     PS.add(h.root);
-    const y = full ? 0.9 : 1.52;
-    pc.position.set(0, y + (full ? 0.25 : 0.05), full ? 4.6 : 1.62);
+    const y = full ? 0.78 : 1.2;
+    pc.position.set(0, y + (full ? 0.25 : 0.05), full ? 4.2 : 1.95);
     pc.lookAt(0, y, 0);
     const s = [gl.getPixelRatio(), W, H];
     gl.setPixelRatio(1);
@@ -1567,7 +1881,7 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
         ty: f * FH + 1.55,
         yaw: 0,
         pitch: 0.06,
-        zoom: Math.max(1, fit / (9.6 / (Math.tan((PI * 13) / 180) * cam.aspect * (1 - side / W)) + 2.7)),
+        zoom: Math.max(1, fit / ((f % 2 || !f ? 14.2 : 9.8) / (Math.tan((PI * 13) / 180) * cam.aspect * (1 - side / W)) + 2.7)),
       });
       wake();
     },
@@ -1607,7 +1921,7 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
       const p = people[i],
         o = who[i],
         s = o.h.pose.y.x;
-      mv.set(o.x.x, p.y + s + 0.98, o.z.x).project(cam);
+      mv.set(o.x.x, p.y + s + 1.08, o.z.x).project(cam);
       return [((mv.x + 1) / 2) * W, ((1 - mv.y) / 2) * H];
     },
     spot(x, y, z) {
@@ -1618,7 +1932,7 @@ export async function start({ stage, canvas, people, lift, plan, looks, onPick, 
     following: () => follow,
     // one frame. Returns true if something was drawn
     tick(dt) {
-      if (!W || (calm && !dirty)) return false;
+      if (!W || (calm && !daylight() && !dirty)) return false;
       dirty = false;
       if (dt > 0.001) {
         frames++;

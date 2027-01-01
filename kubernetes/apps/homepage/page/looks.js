@@ -41,6 +41,9 @@ export function defaultLook(key, title) {
   return look;
 }
 
+// The colour of every player, by office: first, second, third, as in a game for eight
+export const PLAYERS = ["#f2564b", "#3f8ff0", "#f6b92f", "#3fb868", "#f58a3c", "#2fb3c8", "#ec6fb0", "#8c6be0"];
+
 export function randomLook(name, random = Math.random) {
   const look = { name };
   for (const [k, options] of Object.entries({ ...CHOICES, ...COLORS })) look[k] = options[Math.floor(random() * options.length)];

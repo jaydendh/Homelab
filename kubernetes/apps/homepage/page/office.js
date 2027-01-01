@@ -2,9 +2,9 @@
 // crowd.js decides where people are, scene.js draws them. This file joins both to the news from the lab.
 import { Crowd, doingWord, placeWord, stateWord } from "./crowd.js";
 import { $, $$, calm, fill, get, html, moment, plural } from "./dom.js";
-import { CHOICES, Wardrobe, randomLook } from "./looks.js";
+import { CHOICES, PLAYERS, Wardrobe, randomLook } from "./looks.js";
 import { Laptop } from "./laptop.js";
-import { FLOOR } from "./plan.js";
+import { FLOOR, slide } from "./plan.js";
 
 const EVERY = 3000;
 const FIELDS = [["name", "Name"], ["size", "Build"], ["skin", "Skin"], ["cut", "Hair style"], ["hair", "Hair colour"], ["face", "Face"], ["top", "Outfit"], ["coat", "Outfit colour"], ["legs", "Trousers"], ["hat", "Headwear"], ["hatc", "Accent colour"], ["tool", "Carries"]];
@@ -35,14 +35,14 @@ export function startOffice() {
   function hang() {
     for (const s of signs) s.node.remove();
     const top = crowd.plan.floors - 1;
-    signs = [["Lounge", 3, 0], ["Printer room", 15, 0], ["Server room", 3, 1], ["Meeting room", 15, 1], ["Roof terrace", 15, top, -0.04],
+    signs = [["Training", -2.2, 0], ["Lounge", 3, 0], ["Printer room", 15, 0], ["Trophies", 20.2, 0], ["Server room", slide(1, 3), 1], ["Meeting room", slide(1, 15), 1], ["Terrace", slide(top, 15), top],
       ...crowd.plan.off.map(([left, f], i) => [looks[people.findIndex((p) => p.office === i)]?.name, left + 1.5, f])]
-      .map(([text, x, f, low = 0]) => {
+      .map(([text, x, f], i) => {
         const node = document.createElement("span");
         node.className = "rm";
         node.textContent = text ?? "Empty office";
         stage.append(node);
-        return { node, x, y: 3.06 + FLOOR * f + low, empty: text === undefined };
+        return { node, x, y: 2.6 + FLOOR * f, empty: text === undefined, own: i >= 7 && text !== undefined };
       });
     fill($("#lift"), html`${Array.from({ length: crowd.plan.floors }, (_, f) => html`<button data-floor="${f}" aria-label="Go to floor ${f + 1}">${f + 1}</button>`).reverse()}`);
     const n = crowd.plan.off.length - people.length;
@@ -52,18 +52,19 @@ export function startOffice() {
 
   function place() {
     const w = stage.clientWidth, scale = scene.perMetre(), taken = [];
-    for (const s of signs) {
-      const at = scene.spot(s.x, s.y, 5.45);
+    for (const s of signs) { // from afar the names of the people are enough
+      const at = scene.spot(s.x, s.y, 0.2);
       move(s.node, at);
-      s.node.style.opacity = scale < 33 || at[0] < 40 || at[0] > w - 40 ? 0 : s.empty ? 0.55 : 1;
+      s.node.style.opacity = scale < (s.own ? 48 : 26) || at[0] < 40 || at[0] > w - 40 ? 0 : s.empty ? 0.55 : 1;
     }
     people.forEach((p, i) => {
-      const node = labels[i], bubble = node.firstChild, at = scene.at(i), gap = w < 700 ? 60 : 70;
-      while (taken.some((q) => Math.abs(q[0] - at[0]) < gap && Math.abs(q[1] - at[1]) < 23)) at[1] -= 24;
-      taken.push(at);
+      const node = labels[i], bubble = node.firstChild, at = scene.at(i), far = scale < 16 && p.key !== chosen && p.kind !== "wait" && !p.say, half = far ? 14 : w < 700 ? 44 : 62;
+      while (taken.some((q) => Math.abs(q[0] - at[0]) < q[2] + half && Math.abs(q[1] - at[1]) < 23)) at[1] -= 24;
+      taken.push([...at, half]);
       move(node, at);
       const picked = p.key === chosen;
-      node.style.visibility = at[0] < 4 || at[0] > w - 4 || at[1] < 14 || (scale < 16 && !picked && p.kind !== "wait" && !p.say) ? "hidden" : "";
+      node.classList.toggle("far", far); // on a phone the whole stage fits, with only the numbers
+      node.style.visibility = at[0] < 4 || at[0] > w - 4 || at[1] < 14 ? "hidden" : "";
       node.style.zIndex = p.say ? 4 : picked ? 3 : 2;
       if (p.say && bubble.textContent !== p.say) bubble.textContent = p.say;
       bubble.hidden = !p.say;
@@ -133,6 +134,8 @@ export function startOffice() {
     people.forEach((p, i) => {
       const { name } = looks[i], job = name === p.agent.title ? p.agent.job : `${p.agent.title}, ${p.agent.job.toLowerCase()}`;
       labels[i].lastChild.textContent = name;
+      labels[i].lastChild.dataset.player = `P${p.office + 1}`;
+      labels[i].style.setProperty("--player", PLAYERS[p.office % PLAYERS.length]);
       labels[i].setAttribute("aria-label", `${name}, ${job}`);
       rows[i].querySelector("b").textContent = name;
       rows[i].querySelector("small").textContent = job;

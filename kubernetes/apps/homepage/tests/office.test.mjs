@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Crowd, doingWord, placeWord, stateWord } from "../page/crowd.js";
-import { Building, FLOOR } from "../page/plan.js";
+import { Building, FLOOR, LEFT, RIGHT, slide } from "../page/plan.js";
 import { CHOICES, COLORS, Wardrobe, defaultLook } from "../page/looks.js";
 
 const seeded = (n) => () => ((n = (n * 16807) % 2147483647) - 1) / 2147483646;
@@ -17,10 +17,11 @@ function run(crowd, seconds, look = () => {}) {
     crowd.step(0.05);
     for (const p of crowd.people) {
       assert.ok(Number.isFinite(p.x + p.y + p.z), `${p.key} is nowhere`);
-      assert.ok(p.x > 0.1 && p.x < 17.95 && p.z > 0.1 && p.z < 5.35, `${p.key} is outside: ${p.x} ${p.z}`);
+      assert.ok(p.x > LEFT + 0.1 && p.x < RIGHT - 0.05 && p.z > 0.1 && p.z < 5.35, `${p.key} is outside: ${p.x} ${p.z}`);
       const level = Math.abs(p.y / FLOOR - Math.round(p.y / FLOOR)) < 0.01;
       const stairs = p.x > 8.4 && p.x < 11.95 && p.z < 3, cab = p.x > 6.3 && p.x < 8.3 && p.z < 3;
       assert.ok(level || stairs || cab, `${p.key} is in the air`);
+      if (level) assert.ok(crowd.plan.solid(Math.round(p.y / FLOOR), p.x, p.z), `${p.key} walks off a platform: floor ${Math.round(p.y / FLOOR)}, ${p.x} ${p.z}`);
       if (p.ride === "on") assert.ok(Math.abs(p.y - crowd.lift.y) < 0.2, `${p.key} left the elevator`);
       moving.set(p, p.moving ? (moving.get(p) ?? 0) + 0.05 : 0);
       longest = Math.max(longest, moving.get(p));
@@ -45,6 +46,17 @@ test("every office and shared place can be reached, for 0 to 40 agents", () => {
   }
 });
 
+test("the platforms of odd floors hang further out, and only the bridges lead to them", () => {
+  const b = new Building();
+  b.draft(8);
+  assert.deepEqual([slide(2, 3), Math.round(slide(3, 3) * 10) / 10, slide(3, 9), slide(3, 15)], [3, -1.4, 9, 19.4]);
+  assert.deepEqual([b.solid(3, 4, 2), b.solid(3, 4, 4.6), b.solid(3, 0, 2), b.solid(2, 4, 2), b.solid(2, -1, 4.6), b.solid(0, -3, 2)], [false, true, true, true, false, true]);
+  for (const f of [1, 3]) for (const by of ["lift", "stairs"]) {
+    const way = b.trip({ x: 9.2, y: 0, z: 5, id: 0 }, { f, x: slide(f, 1), z: 4.6, face: 0 }, by);
+    assert.ok(way.filter((p) => !p.s && p.lift == null).every((p) => b.solid(Math.round(p.y / FLOOR), p.x, p.z)));
+  }
+});
+
 test("nobody gets stuck or lost: 6, 12 and 40 agents", () => {
   for (const [n, minutes] of [[6, 20], [12, 15], [40, 8]]) {
     const c = new Crowd({ random: seeded(n + 1) });
@@ -62,7 +74,7 @@ test("34 agents arrive at once, and some leave again on the stairs and in the el
   const { came, grew } = c.sync(many(40));
   assert.equal(came.length, 34);
   assert.ok(grew);
-  run(c, 24);
+  run(c, 48);
   const gone = c.people.filter((p) => p.ride || p.path[0]?.s).map((p) => p.key);
   assert.ok(gone.length > 2);
   c.sync(many(40).filter((a) => !gone.includes(a.key)));

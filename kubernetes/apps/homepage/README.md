@@ -25,7 +25,7 @@ This project is part of my [Homelab](../../../README.md). The design is in [2026
 | AI | How busy, full, hot and hungry the RTX 3090 is, which models are there and on the card, how fast they answer, and how much each security agent used them |
 | Security | The [security hub](../security/README.md), behind its own password: weak spots to review, alerts, and a chat with the agents that look for them |
 | Setlist | A small [Setlist](https://github.com/jaydendh/setlist): this week's tasks to tick and untick, what to take on next, and how the week is going |
-| Agent office | A building with an office for each agent. A click shows what an agent does and has done, and lets me change its look and name. A click on its laptop shows the commands it runs |
+| Agent office | A floating stage with platforms, and an office for each agent. A click shows what an agent does and has done, and lets me change its look and name. A click on its laptop shows the commands it runs |
 | Trading bot, YouTube Shorts | "Coming soon", until they exist |
 
 ---
@@ -70,12 +70,16 @@ This project is part of my [Homelab](../../../README.md). The design is in [2026
 
 What an agent does and has done is always the agent office's own text. Where it stands is for show:
 
-| The agent | In the building |
+| The agent | On the stage |
 |---|---|
 | Works alone | Is at the laptop on its own desk, the whole time |
 | Waits for me | Sits at the desk with a hand up |
 | Works with the agent that called it | Both take their laptops to the meeting room and work side by side until the work together ends. Six fit at the table, the others work at their desks |
-| Has nothing to do | Takes a break: coffee, the sofa, the roof terrace |
+| Has nothing to do | Takes a break: coffee, the sofa, the terrace, the training bag, the trophies |
+
+**The stage** ([plan.js](page/plan.js), [scene.js](page/scene.js)) looks like the arena of a platform fighting game: a rock that floats above the town, a tower with the elevator and the stairs, and platforms left and right of it. On even floors they touch the tower. On odd floors they hang further out, behind a bridge. Every office has a player's number and colour, and the agent's name tag shows the same. The number is the office, not a score. The big screen on the tower shows the real time. At night two beams light the sky. On a phone the name tags show only the numbers until I zoom in.
+
+**The world around it** ([world.js](page/world.js)) is a small town in the style of a cosy life game: shops, two cliffs with a river, a ferris wheel, a train, and a city behind. It is all drawn by the program from simple shapes, with no pictures or characters from a real game. It follows my clock: morning, day, evening and night, with lamps and lit windows in the dark. It also follows the month: snow from December to February, blossom from March, green from June, orange leaves from September. The season is chosen when the page opens.
 
 The agents in `site.json` are always there, also when the agent office has just restarted or is offline. The page says so then.
 
@@ -154,7 +158,7 @@ python -B -m unittest discover -s kubernetes/apps/homepage/tests
 node --test "kubernetes/apps/homepage/tests/*.test.mjs"
 ```
 
-The first tests the program against made-up services. The second lets up to 40 agents walk through the building for up to 20 minutes of office time, and checks that nobody gets stuck or walks through the air.
+The first tests the program against made-up services. The second lets up to 40 agents walk over the platforms for up to 20 minutes of office time, and checks that nobody gets stuck or walks through the air.
 
 ---
 
@@ -183,7 +187,7 @@ kubectl delete clusterrole/homepage clusterrolebinding/homepage
 - **GitHub allows 60 questions an hour** without a key, for the whole house. When they are used up, the page waits an hour and keeps the versions it knows.
 - **Only the security agents are counted** on the AI tab. My own chats are not, but the graphs of the card include them.
 - **Memory only.** After a restart the steps of agents who left are gone, and looks are back once a browser that knows them opens the page.
-- **A big office is heavy.** With 40 agents it draws about 1.5 million triangles. The page lowers its sharpness when the computer is too slow. Without WebGL the list and the profiles still work.
+- **A big office is heavy.** With 40 agents it draws about 1.5 million triangles, plus the town around it. The page lowers its sharpness when the computer is too slow. Without WebGL the list and the profiles still work.
 - **The pictures only move with a real graphics card.** Otherwise, or when the computer asks for less motion, or is too slow for it, the still picture stays. Nothing is drawn while the tab is hidden or scrolled far down.
 - **The city is the heaviest picture.** It loads about 2 MB, only when I open the Setlist tab, and it stops when I leave it. A slow computer gets a simpler city, and in the end the still picture.
 - **Setlist has no check.** It asks for a sign-in, so a check from here would only reach Cloudflare.
