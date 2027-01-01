@@ -790,10 +790,43 @@ a.node:hover h2 {
   bottom: 8px;
   padding: 3px 11px;
   font-size: 14px;
-  color: #fffdf4;
-  background: #3fa08bf2;
+  color: #3b2a20;
+  background: #fff8e3f5;
   border-radius: 99px;
-  box-shadow: 0 2px 0 #00000026;
+  box-shadow:
+    0 0 0 2px var(--player, #3fa08b),
+    0 4px 0 #00000026;
+}
+.who span::before {
+  content: attr(data-player);
+  margin: -3px 7px -3px -11px;
+  padding: 3px 7px 3px 9px;
+  display: inline-block;
+  border-radius: 99px 0 0 99px;
+  background: var(--player, #3fa08b);
+  color: #1f1420;
+  font-weight: 800;
+  font-style: italic;
+}
+.who.far span {
+  font-size: 0 !important;
+  padding: 0 !important;
+}
+.who.far span::before {
+  margin: 0 !important;
+  padding: 1px 6px !important;
+  border-radius: 99px;
+  font-size: 11px;
+}
+.who span::after {
+  content: "";
+  position: absolute;
+  top: calc(100% + 1px);
+  left: 50%;
+  margin-left: -6px;
+  border: 6px solid transparent;
+  border-top-color: var(--player, #3fa08b);
+  border-bottom: 0;
 }
 .who[aria-pressed="true"] span {
   background: #ffdc5e;
@@ -1553,6 +1586,10 @@ h4 {
   .who span {
     font-size: 12.5px;
     padding: 1px 6px;
+  }
+  .who span::before {
+    margin: -1px 5px -1px -6px;
+    padding: 1px 4px 1px 6px;
   }
   #ros {
     grid-template-columns: 1fr;

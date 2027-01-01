@@ -255,6 +255,8 @@ const POSE = {
   wait: { y: 0.52, lean: 0, head: -0.08, lL: -1.5, lR: -1.5, kL: 1.5, kR: 1.5, aL: -0.5, aR: -2.85, oL: 0.06, oR: 0.12, eL: -1.1, eR: -0.18 },
   reach: { y: STAND, lean: 0.12, head: 0.22, aL: -0.7, aR: -0.95, oL: 0.05, oR: 0.05, eL: -0.75, eR: -0.6 },
   sip: { y: STAND, lean: -0.02, head: -0.02, aL: 0.02, aR: -0.45, oL: 0.1, oR: 0.1, eL: -0.2, eR: -1.7 },
+  punch: { y: STAND - 0.03, lean: 0.14, aL: -1.15, aR: -1.15, oL: 0.05, oR: 0.05, eL: -1.5, eR: -1.5, lL: -0.25, lR: 0.3, kL: 0.25, kR: 0.15 },
+  cheer: { y: STAND, lean: -0.06, head: -0.1, aL: -2.7, aR: -2.7, oL: 0.3, oR: 0.3, eL: -0.3, eR: -0.3 },
   carry: { y: STAND, lean: 0.03, aL: -0.35, aR: -0.35, oL: 0.08, oR: 0.08, eL: -1.2, eR: -0.4 },
 };
 export class Person {
@@ -387,11 +389,15 @@ export class Person {
     this.lR.rotation.x = v("lR") + w * s * 0.52;
     this.kL.rotation.x = v("kL") + w * (0.12 + 0.85 * Math.max(0, c));
     this.kR.rotation.x = v("kR") + w * (0.12 + 0.85 * Math.max(0, -c));
+    const jab = (k) => (kind == "punch" && !snap && !moving ? Math.max(0, Math.sin(q * 6 + k)) ** 3 : 0),
+      hop = kind == "cheer" && !snap && !moving ? Math.abs(Math.sin(q * 5)) : 0;
+    this.hips.position.y += hop * 0.09 + (kind == "punch" && !snap ? Math.abs(Math.sin(q * 6)) * 0.02 : 0);
     const ty = kind == "type" && !snap ? 1 : 0,
       ta = talking ? 1 : 0;
-    this.aL.rotation.set(v("aL") + w * s * 0.42 + ty * Math.sin(q * 9) * 0.018 - ta * (0.25 + Math.sin(q * 3.1) * 0.22), 0, v("oL") + ta * 0.1);
+    this.aL.rotation.set(v("aL") - jab(0) * 0.5 + w * s * 0.42 + ty * Math.sin(q * 9) * 0.018 - ta * (0.25 + Math.sin(q * 3.1) * 0.22), 0, v("oL") + ta * 0.1);
     this.aR.rotation.set(
       v("aR") -
+        jab(Math.PI) * 0.5 -
         w * s * 0.42 * (kind == "carry" ? 0.4 : 1) +
         ty * Math.sin(q * 9 + 2) * 0.018 -
         ta * (0.15 + Math.sin(q * 2.3 + 1) * 0.2) +
@@ -399,8 +405,8 @@ export class Person {
       0,
       -v("oR") - (kind == "wait" ? Math.sin(q * 3) * 0.1 : 0),
     );
-    this.eL.rotation.x = v("eL") + ty * Math.sin(q * 13) * 0.05;
-    this.eR.rotation.x = v("eR") + ty * Math.sin(q * 11 + 1) * 0.05;
+    this.eL.rotation.x = v("eL") + jab(0) * 1.4 + ty * Math.sin(q * 13) * 0.05;
+    this.eR.rotation.x = v("eR") + jab(Math.PI) * 1.4 + ty * Math.sin(q * 11 + 1) * 0.05;
     const b = (q * 0.31) % 1;
     this.eyes.scale.y = b < 0.03 && !snap ? 0.12 : 1;
   }

@@ -6,7 +6,7 @@ import { Building, FLOOR } from "./plan.js";
 
 const PI = Math.PI;
 const LINES = [(task) => (task ? `Can you take this? ${task}` : "Can you help me with this?"), () => "On it.", () => "Good. I'll keep going here."];
-const STAY = { printer: 7, server: 12, coffee: 10, sofa: 22, terrace: 16 };
+const STAY = { printer: 7, server: 12, coffee: 10, sofa: 22, terrace: 16, train: 18, trophy: 9 };
 const TOGETHER = 2.5, APART = 6; // seconds that must be true before they pack up, and before they go back
 
 export class Crowd {
@@ -142,7 +142,7 @@ export class Crowd {
     if (state === "waiting") return void this.go(p, "wait");
     if (state === "working") return void this.go(p, "desk"); // at the laptop until the work is done
     if (p.kind !== "desk") return void this.go(p, "desk");
-    const places = ["coffee", "sofa", "terrace", "coffee", "sofa", "terrace", "printer", "server", "desk"];
+    const places = ["coffee", "sofa", "terrace", "coffee", "sofa", "terrace", "train", "train", "trophy", "printer", "server", "desk"];
     if (!this.go(p, this.pick(places))) this.go(p, "desk");
   }
 
@@ -277,8 +277,8 @@ function toward(p, to, left) {
 export const stateWord = (p) =>
   ({ waiting: "Waiting for you", quiet: "No news" })[p.agent.state] ?? (p.kind === "meet" ? "Working together" : p.agent.state === "working" ? "Working" : "On a break");
 
-const PLACE = { desk: "In the office", work: "At the laptop in the office", wait: "In the office", meet: "At the table in the meeting room, with the laptop", printer: "At the printer", server: "In the server room", coffee: "At the coffee machine", sofa: "On the sofa", terrace: "On the roof terrace" };
-const WAY = { desk: "Going to the office", wait: "Going to the office", meet: "On the way to the meeting room", printer: "On the way to the printer", server: "On the way to the server room", coffee: "On the way to the coffee machine", sofa: "On the way to the lounge", terrace: "On the way to the terrace" };
+const PLACE = { desk: "In the office", work: "At the laptop in the office", wait: "In the office", meet: "At the table in the meeting room, with the laptop", printer: "At the printer", server: "In the server room", coffee: "At the coffee machine", sofa: "On the sofa", terrace: "On the terrace", train: "At the training bag", trophy: "Looking at the trophies" };
+const WAY = { desk: "Going to the office", wait: "Going to the office", meet: "On the way to the meeting room", printer: "On the way to the printer", server: "On the way to the server room", coffee: "On the way to the coffee machine", sofa: "On the way to the lounge", terrace: "On the way to the terrace", train: "On the way to the training corner", trophy: "On the way to the trophies" };
 export const placeWord = (p) => (p.path.length ? WAY[p.kind] + ({ lift: ", by elevator", stairs: ", by the stairs" }[p.by] ?? "") : PLACE[p.kind === "desk" && p.agent.state === "working" ? "work" : p.kind]);
 
 export const doingWord = (p) =>
